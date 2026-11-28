@@ -14,6 +14,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
+import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
@@ -26,6 +27,7 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndTradeItem;
 final class BlastAutoShop {
     private static final int MAX_ARMBAND_LEVEL = 10;
 
+    private enum Priority { BAG, ALCHEMIZE, SUPPLY }
     private enum Payment { GOLD, STEAL }
 
     private BlastAutoShop() {}
@@ -47,9 +49,10 @@ final class BlastAutoShop {
         MasterThievesArmband armband = equippedArmband(hero);
         Thievery thievery = hero.buff(Thievery.class);
         boolean hasHolster = hero.belongings.getItem(MagicalHolster.class) != null;
+        boolean restockAlchemize = BlastAutoAlchemy.needsAlchemize(hero);
         Heap target = null;
         Payment payment = null;
-        boolean targetIsBag = false;
+        Priority targetPriority = null;
         int nearest = Integer.MAX_VALUE;
         for (Heap heap : level.heaps.valueList()) {
             int cell = heap.pos;
@@ -58,20 +61,21 @@ final class BlastAutoShop {
                     || distances[cell] == Integer.MAX_VALUE || (hero.rooted && cell != hero.pos)) continue;
 
             Item item = heap.peek();
-            boolean bag = item instanceof Bag;
-            if ((targetIsBag && !bag) || (bag == targetIsBag && distances[cell] >= nearest)) continue;
-            if (bag ? hero.belongings.getItem(item.getClass()) != null : !isSupply(item, hasHolster)) continue;
+            Priority priority = priorityFor(hero, item, hasHolster, restockAlchemize);
+            if (priority == null) continue;
+            if (targetPriority != null && (priority.compareTo(targetPriority) > 0
+                    || (priority == targetPriority && distances[cell] >= nearest))) continue;
             if (!BlastAutoPickup.canCollect(hero, item, BlastAutoPickupPolicy::isInstantPickup)) continue;
             Payment offered = paymentFor(item, armband, thievery);
             if (offered == null) continue;
 
             target = heap;
             payment = offered;
-            targetIsBag = bag;
+            targetPriority = priority;
             nearest = distances[cell];
         }
 
-        if (!targetIsBag && BlastAutoEquipment.sellSpares(hero, shop)) return true;
+        if (targetPriority != Priority.BAG && BlastAutoEquipment.sellSpares(hero, shop)) return true;
         if (target == null) return false;
         if (hero.pos != target.pos) {
             hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(target.pos, safe, distances));
@@ -94,6 +98,14 @@ final class BlastAutoShop {
         boolean pickedUp = WndTradeItem.buy(target);
         BlastLog.debug("auto-shop action=buy item=" + item.getClass().getSimpleName() + " price=" + price);
         return pickedUp;
+    }
+
+    private static Priority priorityFor(Hero hero, Item item, boolean hasHolster, boolean restockAlchemize) {
+        if (item instanceof Bag) {
+            return hero.belongings.getItem(item.getClass()) == null ? Priority.BAG : null;
+        }
+        if (item instanceof Alchemize) return restockAlchemize ? Priority.ALCHEMIZE : null;
+        return isSupply(item, hasHolster) ? Priority.SUPPLY : null;
     }
 
     private static boolean isSupply(Item item, boolean hasHolster) {

@@ -14,6 +14,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.SmallRation;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
+import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfAugmentation;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
 import com.shatteredpixel.shatteredpixeldungeon.levels.HallsLevel;
@@ -121,6 +122,24 @@ public final class BlastAutoShopTest {
         check(shop.nextStep() == -1, "Selected a ration with no space in the backpack");
     }
 
+    private static void restockAlchemize() {
+        Shop shop = new Shop();
+        shop.stock(BAG, new Alchemize().quantity(3));
+        shop.stock(SUPPLY, new Potion());
+        check(shop.nextStep() == HERO - 1, "Alchemize did not take priority when out of stock");
+
+        Alchemize carried = new Alchemize();
+        shop.hero.belongings.backpack.items.add(carried);
+        check(shop.nextStep() == HERO - 1, "Alchemize was skipped with one use left");
+
+        shop.stock(SUPPLY, new PotionBandolier());
+        check(shop.nextStep() == SUPPLY, "Alchemize took priority over a new bag");
+
+        shop.stock(SUPPLY, new Potion());
+        carried.quantity(2);
+        check(shop.nextStep() == SUPPLY, "Alchemize was selected with two uses left");
+    }
+
     private static void armband() {
         Shop shop = new Shop();
         shop.stock(BAG, new MagicalHolster());
@@ -150,6 +169,7 @@ public final class BlastAutoShopTest {
         Game.version = "test";
         supplies();
         bagsAndCapacity();
+        restockAlchemize();
         armband();
         System.out.println("BlastAutoShopTest passed");
     }

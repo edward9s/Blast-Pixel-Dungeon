@@ -152,7 +152,7 @@ final class BlastAutoAlchemy {
         AlchemistsToolkit toolkit = readyToolkit(hero);
         if (!potKnown && toolkit == null) {
             if (BlastSettings.debugLog()) {
-                if (needsRestock(hero.belongings.getItem(Alchemize.class), LOW_STOCK))
+                if (needsAlchemize(hero))
                     Restock.ALCHEMIZE.blocked("no-pot-or-ready-toolkit");
                 if (needsRestock(hero.belongings.getItem(AquaBrew.class), LOW_STOCK))
                     Restock.AQUA.blocked("no-pot-or-ready-toolkit");
@@ -305,6 +305,10 @@ final class BlastAutoAlchemy {
         PotionOfStormClouds intermediate = new PotionOfStormClouds();
         return brew(hero, potKnown, toolkit, seeds, CLOUDS, ingredients(levitation),
                 AQUA.cost(ingredients(intermediate)));
+    }
+
+    static boolean needsAlchemize(Hero hero) {
+        return needsRestock(hero.belongings.getItem(Alchemize.class), LOW_STOCK);
     }
 
     private static boolean needsRestock(Item stock, int minimum) {
