@@ -4,6 +4,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.ImpShopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
@@ -19,12 +20,17 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfAugmentation;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
+import com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.HallsLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.LastShopLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.ShopRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.ImpShopRoom;
 import com.watabou.noosa.Game;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.SparseArray;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.HashSet;
 
@@ -201,7 +207,59 @@ public final class BlastAutoShopTest {
         check(shop.nextStep() == HERO - 1, "Fully leveled, empty armband blocked a cash purchase");
     }
 
-    public static void main(String[] args) {
+    private static void impShop(Level level, ImpShopRoom room, int depth) {
+        Actor.clear();
+        Dungeon.level = level;
+        Dungeon.depth = depth;
+        Dungeon.gold = 1000;
+        Hero hero = Dungeon.hero = new Hero();
+        level.setSize(11, 11);
+        room.set(1, 1, 9, 9);
+        level.heaps = new SparseArray<>();
+        level.mobs = new HashSet<>();
+
+        ImpShopkeeper keeper = new ImpShopkeeper();
+        keeper.pos = 60;
+        level.mobs.add(keeper);
+        Heap stock = new Heap();
+        stock.pos = 59;
+        stock.type = Heap.Type.FOR_SALE;
+        stock.items.add(new Alchemize().quantity(3));
+        level.heaps.put(stock.pos, stock);
+
+        boolean[] safe = new boolean[level.length()];
+        for (int cell = 56; cell <= stock.pos; cell++) safe[cell] = true;
+        hero.pos = 56;
+        PathFinder.buildDistanceMap(hero.pos, safe);
+        check(!BlastAutoShop.chooseAction(hero, safe, PathFinder.distance.clone()),
+                "Imp shop trading started from outside at depth " + depth);
+
+        hero.pos = 58;
+        PathFinder.buildDistanceMap(hero.pos, safe);
+        check(BlastAutoShop.chooseAction(hero, safe, PathFinder.distance.clone())
+                && hero.curAction instanceof HeroAction.Move && hero.curAction.dst == stock.pos,
+                "Imp shop stock was ignored at depth " + depth);
+    }
+
+    private static void impShops() throws ReflectiveOperationException {
+        ImpShopRoom bossShop = new ImpShopRoom();
+        CityBossLevel boss = new CityBossLevel();
+        Field room = CityBossLevel.class.getDeclaredField("impShop");
+        room.setAccessible(true);
+        room.set(boss, bossShop);
+        impShop(boss, bossShop, 20);
+
+        ImpShopRoom lastShop = new ImpShopRoom();
+        LastShopLevel halls = new LastShopLevel() {
+            {
+                rooms = new ArrayList<>();
+                rooms.add(lastShop);
+            }
+        };
+        impShop(halls, lastShop, 21);
+    }
+
+    public static void main(String[] args) throws ReflectiveOperationException {
         Game.version = "test";
         supplies();
         bagsAndCapacity();
@@ -209,6 +267,7 @@ public final class BlastAutoShopTest {
         buyBombs();
         buyStylusLast();
         armband();
+        impShops();
         System.out.println("BlastAutoShopTest passed");
     }
 }
