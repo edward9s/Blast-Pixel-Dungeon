@@ -58,6 +58,7 @@ public final class BlastAutoPlay {
     private static int ignoredTargetCell = -1;
     private static int lastRetryCell = -1;
     private static String debugDecision;
+    private static boolean checkedShop;
     private static String nearbyDebugLoot;
     private static String lastLootTrace;
     private static int repeatedLootTrace;
@@ -198,6 +199,7 @@ public final class BlastAutoPlay {
         lastRetryCell = -1;
         lastLootTrace = null;
         repeatedLootTrace = 0;
+        BlastAutoShop.resetTrace();
         manualAction = false;
         manualConfirmationHero = null;
         pausedVaultDestination = -1;
@@ -332,6 +334,7 @@ public final class BlastAutoPlay {
                 || manualConfirmationHero == hero) return false;
         retainNativeManualTravel(hero);
         manualAction = false;
+        BlastAutoShop.logControl(hero, isPaused() ? "manual-finished-paused" : "manual-finished");
         return true;
     }
 
@@ -536,8 +539,10 @@ public final class BlastAutoPlay {
 
     /** The Hero.act caller enters native ready() so its map listener is restored. */
     public static boolean pauseForUser(Hero hero) {
-        return isPaused() && pausedVaultDestination < 0 && hero.curAction == null
+        boolean paused = isPaused() && pausedVaultDestination < 0 && hero.curAction == null
                 && !manualActionActive(hero) && pendingBombInputs.isEmpty();
+        if (paused) BlastAutoShop.logControl(hero, "paused");
+        return paused;
     }
 
     /** Manual targeting pauses auto play; the game menu no longer does. */
@@ -545,6 +550,7 @@ public final class BlastAutoPlay {
         if (!GameScene.manualInputPending()) return false;
         waitingForInput = true;
         hero.ready = true;
+        BlastAutoShop.logControl(hero, "waiting-for-input");
         return true;
     }
 
@@ -641,7 +647,11 @@ public final class BlastAutoPlay {
         resetForLevel(hero);
         progress.observe(hero.pos);
         BlastAutoPickup.advanceRetries();
+        checkedShop = false;
         boolean started = chooseActionOnce(hero);
+        if (!checkedShop && BlastSettings.debugLog()) {
+            BlastAutoShop.logControl(hero, "deferred-by-" + debugDecision);
+        }
         HeroAction action = hero.curAction;
         if (!(action instanceof HeroAction.PickUp) && !"vault-timed-wait".equals(debugDecision)) {
             progress.record(hero.pos, action instanceof HeroAction.Move ? action.dst : -1);
@@ -1069,6 +1079,7 @@ public final class BlastAutoPlay {
 
         // Finish local shop transactions before pickups can lead away from the shop.
         debugDecision = "shop";
+        checkedShop = true;
         if (BlastAutoShop.chooseAction(hero, idleSafe, idleDistances)) {
             progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
             return hero.curAction == null;
@@ -1362,6 +1373,7 @@ public final class BlastAutoPlay {
         lastRetryCell = -1;
         lastLootTrace = null;
         repeatedLootTrace = 0;
+        BlastAutoShop.resetTrace();
         manualAction = false;
         manualConfirmationHero = null;
         clearInterruptedTravel();
