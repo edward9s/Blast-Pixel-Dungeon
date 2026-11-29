@@ -12,7 +12,7 @@ import com.watabou.utils.PathFinder;
 
 /** Blast-only idle farming. Portable auto-play and pickup remain independent. */
 public final class BlastAutoFarming {
-    enum Action { NONE, MOVE, BOMB }
+    enum Action { NONE, MOVE, BOMB, ZAP }
 
     static final int MIN_GROWABLE_CELLS = 10;
     private BlastAutoFarming() {}
@@ -31,7 +31,12 @@ public final class BlastAutoFarming {
         // Do not repeat a blast while the previous Regrowth cloud is active.
         if (regrowthActive(level)) return Action.NONE;
 
-        // Only planting new grass requires remote mode and an available Regrowth bomb.
+        Action bomb = useBomb(hero, safe, distances, level);
+        if (bomb != Action.NONE) return bomb;
+        return BlastAutoWands.grow(hero, safe, distances) ? Action.ZAP : Action.NONE;
+    }
+
+    private static Action useBomb(Hero hero, boolean[] safe, int[] distances, Level level) {
         if (BlastRemoteBomb.isTimedMode() || hero.buff(BlastRemoteBomb.class) == null) {
             return Action.NONE;
         }
