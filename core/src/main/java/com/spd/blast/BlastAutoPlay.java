@@ -1597,17 +1597,19 @@ public final class BlastAutoPlay {
                 BlastAutoChasmRoom.flightRoom(level, hero);
 
         boolean[] vaultDanger = BlastAutoVault.imminent(hero, level, planTimedHazards);
+        int crystalExit = crystalRoute ? BlastAutoCrystalRooms.retreatExit() : -1;
+        int crystalDoor = crystalRoute ? BlastAutoCrystalRooms.retreatDoor() : -1;
         for (int cell = 0; cell < safe.length; cell++) {
             boolean crystal = crystalRoute && BlastAutoCrystalRooms.containsActive(cell);
             boolean known = level.visited[cell] || level.mapped[cell] || hero.fieldOfView[cell]
-                    || crystal;
+                    || crystal || cell == crystalDoor || cell == crystalExit;
             boolean planned = plannedRoom != null && plannedRoom.inside(level.cellToPoint(cell));
             boolean airborne = known && flightRoom != null
                     && BlastAutoSpecialRooms.flightTile(level, flightRoom, cell);
             airborne |= chasmRoom != null && BlastAutoChasmRoom.flightTile(level, chasmRoom, cell);
             boolean traversable = safe[cell]
                     || (phaseEnabled && known && BlastMovement.canPhase(cell))
-                    || (crystal && level.map[cell] == Terrain.CRYSTAL_DOOR)
+                    || (crystalRoute && BlastAutoCrystalRooms.mayPhaseDoor(cell))
                     || airborne;
             safe[cell] = (known || airborne || planned) && level.insideMap(cell) && traversable
                     && (!level.pit[cell] || airborne)

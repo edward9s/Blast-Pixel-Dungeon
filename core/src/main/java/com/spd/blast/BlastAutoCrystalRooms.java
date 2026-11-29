@@ -29,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.*;
 import com.watabou.utils.PathFinder;
+import com.watabou.utils.Point;
 import com.watabou.utils.Random;
 
 import java.util.Arrays;
@@ -63,6 +64,8 @@ final class BlastAutoCrystalRooms {
         phaseLevel = level;
         toStage = null;
         phaseMove = null;
+        // The entrance is on the perimeter. Keep the retreat active while crossing it.
+        if (leaving && withinRoom(level, phaseRoom, hero.pos)) return;
         SpecialRoom room = null;
         SpecialRoom inside = null;
         boolean canPhase = Dungeon.branch == 0
@@ -75,12 +78,12 @@ final class BlastAutoCrystalRooms {
             int pathDoors = path == null ? 0 : remainingCrystalDoors(level, path);
             if (path != null && pathDoors <= 3) {
                 if (hasUncollectedLoot(hero, level, path)) room = path;
-                if (pathDoors > 0 && path.inside(level.cellToPoint(hero.pos))) inside = path;
+                if (withinRoom(level, path, hero.pos)) inside = path;
             }
             int choiceDoors = choice == null ? 0 : remainingCrystalDoors(level, choice);
             if (choice != null && choiceDoors <= 1) {
                 if (room == null && hasUncollectedLoot(hero, level, choice)) room = choice;
-                if (choiceDoors > 0 && choice.inside(level.cellToPoint(hero.pos))) inside = choice;
+                if (withinRoom(level, choice, hero.pos)) inside = choice;
             }
         }
         lootPending = room != null;
@@ -109,12 +112,11 @@ final class BlastAutoCrystalRooms {
         }
         // Recover the exit route after reloading a save inside the room.
         if (canPhase && phaseRoom == null && inside != null && inside.entrance() != null) {
-            int entrance = level.pointToCell(inside.entrance());
             PathFinder.buildDistanceMap(hero.pos, level.passable);
-            if (PathFinder.distance[entrance] == Integer.MAX_VALUE) phaseRoom = inside;
+            if (PathFinder.distance[exitCell(level, inside)] == Integer.MAX_VALUE) phaseRoom = inside;
         }
         if (phaseRoom != null && (!ready || phaseRoom != room)
-                && containsActive(hero.pos)) {
+                && withinRoom(level, phaseRoom, hero.pos)) {
             leaving = true;
             toStage = null;
         } else {
@@ -160,10 +162,24 @@ final class BlastAutoCrystalRooms {
         return phaseLevel == Dungeon.level && phaseRoom != null;
     }
 
+    static int retreatExit() {
+        return leaving && hasRoute() ? exitCell(Dungeon.level, phaseRoom) : -1;
+    }
+
+    static int retreatDoor() {
+        return leaving && hasRoute() ? Dungeon.level.pointToCell(phaseRoom.entrance()) : -1;
+    }
+
     static boolean canCrossDoor(Hero hero, int cell) {
         return phaseMove != null && hero != null && hero.curAction == phaseMove
-                && phaseMove.dst == cell && hasRoute()
-                && Dungeon.level.map[cell] == Terrain.CRYSTAL_DOOR;
+                && phaseMove.dst == cell && mayPhaseDoor(cell);
+    }
+
+    static boolean mayPhaseDoor(int cell) {
+        if (!hasRoute()) return false;
+        Level level = Dungeon.level;
+        return (level.map[cell] == Terrain.CRYSTAL_DOOR && containsActive(cell))
+                || (level.map[cell] == Terrain.LOCKED_DOOR && cell == retreatDoor());
     }
 
     private static void move(Hero hero, int cell) {
@@ -216,7 +232,7 @@ final class BlastAutoCrystalRooms {
             }
         }
         if (target == null) {
-            return containsActive(hero.pos) && leave(hero, level, safe, distances);
+            return withinRoom(level, phaseRoom, hero.pos) && leave(hero, level, safe, distances);
         }
         if (hero.pos == destination) {
             if (target.type == Heap.Type.HEAP) {
@@ -231,8 +247,9 @@ final class BlastAutoCrystalRooms {
     }
 
     private static boolean leave(Hero hero, Level level, boolean[] safe, int[] distances) {
-        int entrance = level.pointToCell(phaseRoom.entrance());
-        if (hero.rooted || hero.pos == entrance) return false;
+        int exit = exitCell(level, phaseRoom);
+        if (hero.rooted || hero.pos == exit) return false;
+        leaving = true;
 
         boolean[] walking = safe.clone();
         for (int cell = 0; cell < walking.length; cell++) {
@@ -240,30 +257,37 @@ final class BlastAutoCrystalRooms {
         }
         PathFinder.buildDistanceMap(hero.pos, walking);
         int[] walkingDistances = PathFinder.distance.clone();
-        int exit = -1;
-        if (walkingDistances[entrance] != Integer.MAX_VALUE) {
-            exit = entrance;
-        } else {
-            int nearest = Integer.MAX_VALUE;
-            for (int cell = 0; cell < walking.length; cell++) {
-                if (walking[cell] && walkingDistances[cell] < nearest && !containsActive(cell)) {
-                    exit = cell;
-                    nearest = walkingDistances[cell];
-                }
-            }
-        }
-        if (exit >= 0) {
+        if (walkingDistances[exit] != Integer.MAX_VALUE) {
             leaveStep(hero, exit, walking, walkingDistances);
             return true;
         }
 
-        BlastAutoBarricade.Action breach = BlastAutoBarricade.openRoomExit(
-                hero, phaseRoom, entrance, walking, walkingDistances);
-        if (breach != BlastAutoBarricade.Action.NONE) return true;
+        if (safe[exit] && distances[exit] != Integer.MAX_VALUE) {
+            leaveStep(hero, exit, safe, distances);
+            return true;
+        }
 
-        if (!safe[entrance] || distances[entrance] == Integer.MAX_VALUE) return false;
-        leaveStep(hero, entrance, safe, distances);
-        return true;
+        return BlastAutoBarricade.openRoomExit(hero, phaseRoom, exit, walking, walkingDistances)
+                != BlastAutoBarricade.Action.NONE;
+    }
+
+    private static boolean withinRoom(Level level, Room room, int cell) {
+        Point tile = level.cellToPoint(cell);
+        return tile.x >= room.left && tile.x <= room.right
+                && tile.y >= room.top && tile.y <= room.bottom;
+    }
+
+    private static int exitCell(Level level, SpecialRoom room) {
+        Point door = room.entrance();
+        int x = door.x, y = door.y;
+        if (x == room.left) x--;
+        else if (x == room.right) x++;
+        else if (y == room.top) y--;
+        else if (y == room.bottom) y++;
+        else throw new IllegalStateException("Crystal room entrance is off the perimeter");
+        int exit = level.pointToCell(new Point(x, y));
+        if (!level.insideMap(exit)) throw new IllegalStateException("Crystal room exit is off the level");
+        return exit;
     }
 
     private static void leaveStep(Hero hero, int exit, boolean[] safe, int[] distances) {

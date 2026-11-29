@@ -13,6 +13,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey;
+import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
@@ -26,6 +27,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.treasur
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretChestChasmRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretHoardRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretSummoningRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.CrystalChoiceRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.TrapsRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.EmptyRoom;
@@ -361,6 +363,53 @@ public final class BlastAutoRoomVisionTest {
         check(!BlastAutoEquipment.isUsingAutomatically(), "the automatic item-use flag must be cleared");
     }
 
+    private static void crystalRetreat() throws ReflectiveOperationException {
+        Hall level = new Hall(new CrystalChoiceRoom());
+        int crystal = 5 * WIDTH + 5;
+        int outside = DOOR - 1;
+        int pocket = 8 * WIDTH + 6;
+        int start = pocket - WIDTH;
+        Hero hero = hero(level, start);
+        Arrays.fill(level.map, Terrain.WALL);
+        for (int cell : new int[] {outside, crystal - 1, crystal + 1, start - WIDTH, start, pocket}) {
+            level.map[cell] = Terrain.EMPTY;
+        }
+        level.map[DOOR] = Terrain.LOCKED_DOOR;
+        level.map[crystal] = Terrain.CRYSTAL_DOOR;
+        level.visited[outside] = false;
+        level.visited[pocket] = true;
+        level.buildFlagMaps();
+
+        Method safeCells = BlastAutoPlay.class.getDeclaredMethod("safeCells", Hero.class,
+                Blob[].class, boolean[].class, boolean.class, boolean.class);
+        safeCells.setAccessible(true);
+        boolean reachedDoor = false;
+        for (int step = 0; step < 7 && hero.pos != outside; step++) {
+            BlastAutoCrystalRooms.updatePhase(hero);
+            check(BlastAutoCrystalRooms.retreatExit() == outside,
+                    "keep the escape active until reaching the true exterior");
+            boolean[] safe = (boolean[]) safeCells.invoke(null, hero, NO_HAZARDS,
+                    new boolean[level.length()], false, true);
+            PathFinder.buildDistanceMap(hero.pos, safe);
+            check(BlastAutoCrystalRooms.collect(hero, safe, PathFinder.distance.clone()),
+                    "a trapped hero should have an escape step");
+            int next = hero.curAction.dst;
+            check(next != pocket, "a passable tile on the perimeter is not the exit");
+            if (next == DOOR) {
+                reachedDoor = true;
+                check(BlastMovement.canPhase(next), "the planned retreat can cross its locked door");
+                check(!BlastMovement.shouldUnlock(next), "escape can continue without an iron key");
+                Notes.add(new IronKey(Dungeon.depth));
+                check(BlastMovement.shouldUnlock(next), "use the iron key when it is available");
+            }
+            hero.pos = next;
+        }
+        check(reachedDoor && hero.pos == outside,
+                "the hero should go past the door to the exterior, including after reloading inside");
+        BlastAutoCrystalRooms.updatePhase(hero);
+        check(!BlastAutoCrystalRooms.hasRoute(), "the route ends outside the room");
+    }
+
     public static void main(String[] args) throws ReflectiveOperationException {
         Game.version = "test";
         GameSettings.set((Preferences) Proxy.newProxyInstance(Preferences.class.getClassLoader(),
@@ -378,6 +427,7 @@ public final class BlastAutoRoomVisionTest {
         vault();
         pausedVaultInteraction();
         lightTorch();
+        crystalRetreat();
         System.out.println("BlastAutoRoomVisionTest passed");
     }
 }

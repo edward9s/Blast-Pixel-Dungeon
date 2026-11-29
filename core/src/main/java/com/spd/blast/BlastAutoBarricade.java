@@ -106,7 +106,7 @@ final class BlastAutoBarricade {
     }
 
     /** Look for one destructible wall between the hero and an exit. */
-    static Action openRoomExit(Hero hero, Room room, int entrance, boolean[] walking,
+    static Action openRoomExit(Hero hero, Room room, int exit, boolean[] walking,
                                int[] distances) {
         if (!BlastSettings.testAutoPlay() || BlastRemoteBomb.isTimedMode()) return Action.NONE;
         BlastBombManiac maniac = BlastBombManiac.current();
@@ -118,11 +118,9 @@ final class BlastAutoBarricade {
 
         Level level = Dungeon.level;
         int width = level.width();
-        int[] fromEntrance = null;
-        if (walking[entrance]) {
-            PathFinder.buildDistanceMap(entrance, walking);
-            fromEntrance = PathFinder.distance;
-        }
+        if (!walking[exit]) return Action.NONE;
+        PathFinder.buildDistanceMap(exit, walking);
+        int[] fromExit = PathFinder.distance;
 
         Bomb bomb = maniac.bombAt(0);
         int bestWall = -1;
@@ -135,7 +133,7 @@ final class BlastAutoBarricade {
                 if (!level.insideMap(wall)
                         || !(hero.fieldOfView[wall] || level.visited[wall] || level.mapped[wall])
                         || !breakableExitWall(level, wall)
-                        || !connectsExit(level, room, wall, walking, distances, fromEntrance)) continue;
+                        || !connectsExit(wall, walking, distances, fromExit)) continue;
 
                 for (int stand = 0; stand < level.length(); stand++) {
                     if (!walking[stand] || level.pit[stand] || distances[stand] >= bestSteps
@@ -170,16 +168,15 @@ final class BlastAutoBarricade {
                 && level.blastWallStrength[cell] > 0;
     }
 
-    private static boolean connectsExit(Level level, Room room, int wall, boolean[] walking,
-                                        int[] fromHero, int[] fromEntrance) {
+    private static boolean connectsExit(int wall, boolean[] walking,
+                                        int[] fromHero, int[] fromExit) {
         boolean reachable = false;
         boolean exit = false;
         for (int offset : PathFinder.NEIGHBOURS4) {
             int cell = wall + offset;
             if (!walking[cell]) continue;
             if (fromHero[cell] != Integer.MAX_VALUE) reachable = true;
-            else if (!room.inside(level.cellToPoint(cell))
-                    || (fromEntrance != null && fromEntrance[cell] != Integer.MAX_VALUE)) exit = true;
+            else if (fromExit[cell] != Integer.MAX_VALUE) exit = true;
         }
         return reachable && exit;
     }
