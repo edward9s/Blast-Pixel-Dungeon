@@ -34,6 +34,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Thorns;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTradeItem;
 import com.watabou.noosa.audio.Sample;
+import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
 
 import java.util.ArrayList;
@@ -456,8 +457,13 @@ final class BlastAutoEquipment {
         if (shop != null) {
             int gold = Dungeon.gold;
             for (Item item : batch) WndTradeItem.sell(item, shop);
-            BlastLog.debug("auto-shop action=sell count=" + batch.size()
-                    + " gold=" + (Dungeon.gold - gold));
+            if (BlastSettings.debugLog()) {
+                Bundle data = new Bundle();
+                data.put("action", "sell");
+                data.put("count", batch.size());
+                data.put("gold_received", Dungeon.gold - gold);
+                BlastLog.debug("auto-shop", data);
+            }
         } else {
             sellBatch(hero, spell, batch, null);
         }

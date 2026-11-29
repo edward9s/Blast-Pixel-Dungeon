@@ -23,7 +23,10 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.ShopRoom;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTradeItem;
+import com.watabou.utils.Bundle;
 import com.watabou.utils.Point;
+
+import java.util.Locale;
 
 /** Trades during idle auto-play once the hero enters a shop. */
 final class BlastAutoShop {
@@ -56,7 +59,10 @@ final class BlastAutoShop {
         Point cell = level.cellToPoint(hero.pos);
         if (cell.x < shop.left || cell.x > shop.right
                 || cell.y < shop.top || cell.y > shop.bottom) return;
-        logTrace(hero, "reason=" + reason + " inside=" + shop.inside(cell));
+        Bundle data = new Bundle();
+        data.put("reason", reason);
+        data.put("inside_shop", shop.inside(cell));
+        logTrace(hero, data);
     }
 
     static boolean chooseAction(Hero hero, boolean[] safe, int[] distances) {
@@ -68,7 +74,7 @@ final class BlastAutoShop {
             return false;
         }
         if (hero.belongings.lostInventory()) {
-            logTrace(hero, "reason=lost-inventory");
+            logReason(hero, "lost-inventory");
             return false;
         }
         Shopkeeper shop = null;
@@ -79,16 +85,20 @@ final class BlastAutoShop {
             }
         }
         if (shop == null) {
-            logTrace(hero, "reason=no-shopkeeper");
+            logReason(hero, "no-shopkeeper");
             return false;
         }
 
         MasterThievesArmband armband = equippedArmband(hero);
         Thievery thievery = hero.buff(Thievery.class);
-        StringBuilder trace = BlastSettings.debugLog() ? new StringBuilder() : null;
-        if (trace != null) {
-            trace.append("gold=").append(Dungeon.gold);
-            if (armband != null) trace.append(" armband-level=").append(armband.level());
+        Bundle trace = null;
+        Bundle offers = null;
+        if (BlastSettings.debugLog()) {
+            trace = new Bundle();
+            trace.put("gold", Dungeon.gold);
+            if (armband != null) trace.put("armband_level", armband.level());
+            offers = new Bundle();
+            trace.put("offers", offers);
         }
         boolean hasHolster = hero.belongings.getItem(MagicalHolster.class) != null;
         Heap target = null;
@@ -99,11 +109,11 @@ final class BlastAutoShop {
             int cell = heap.pos;
             if (heap.type != Heap.Type.FOR_SALE || !room.inside(level.cellToPoint(cell))) continue;
             if (heap.size() != 1) {
-                logOffer(trace, heap, "mixed-pile");
+                logOffer(offers, heap, "mixed-pile");
                 continue;
             }
             if (!safe[cell] || distances[cell] == Integer.MAX_VALUE || (hero.rooted && cell != hero.pos)) {
-                logOffer(trace, heap, !safe[cell] ? "unsafe" :
+                logOffer(offers, heap, !safe[cell] ? "unsafe" :
                         distances[cell] == Integer.MAX_VALUE ? "no-path" : "rooted");
                 continue;
             }
@@ -111,20 +121,22 @@ final class BlastAutoShop {
             Item item = heap.peek();
             Priority priority = priorityFor(hero, item, hasHolster);
             if (priority == null) {
-                logOffer(trace, heap, "not-requested");
+                logOffer(offers, heap, "not-requested");
                 continue;
             }
             if (targetPriority != null && (priority.compareTo(targetPriority) > 0
                     || (priority == targetPriority && distances[cell] >= nearest))) {
-                logOffer(trace, heap, "lower-priority");
+                logOffer(offers, heap, "lower-priority");
                 continue;
             }
             if (!BlastAutoPickup.canCollect(hero, item, BlastAutoPickupPolicy::isInstantPickup)) {
-                logOffer(trace, heap, "cannot-collect");
+                logOffer(offers, heap, "cannot-collect");
                 continue;
             }
             Payment offered = paymentFor(item, armband, thievery);
-            logOffer(trace, heap, offered.name());
+            if (offers != null) {
+                logOffer(offers, heap, offered.name().toLowerCase(Locale.ROOT).replace('_', '-'));
+            }
             if (!offered.available()) continue;
 
             target = heap;
@@ -149,13 +161,13 @@ final class BlastAutoShop {
         logDecision(hero, trace, "trade", target);
 
         Item item = target.peek();
+        int quantity = item.quantity();
         if (payment == Payment.STEAL) {
             int charges = thievery.chargesToUse(item);
             if (!thievery.steal(item)) throw new IllegalStateException("Guaranteed shop theft failed");
             Item stolen = target.pickUp();
             boolean pickedUp = stolen.doPickUp(hero);
-            BlastLog.debug("auto-shop action=steal item=" + item.getClass().getSimpleName()
-                    + " charges=" + charges + " collected=" + pickedUp);
+            logTransaction("steal", item, quantity, pickedUp, "charges_used", charges);
             if (pickedUp) return true;
             level.drop(stolen, target.pos).sprite.drop();
             return false;
@@ -163,33 +175,53 @@ final class BlastAutoShop {
 
         int price = Shopkeeper.sellPrice(item);
         boolean pickedUp = WndTradeItem.buy(target);
-        BlastLog.debug("auto-shop action=buy item=" + item.getClass().getSimpleName()
-                + " price=" + price + " collected=" + pickedUp);
+        logTransaction("buy", item, quantity, pickedUp, "price_gold", price);
         return pickedUp;
     }
 
-    private static void logOffer(StringBuilder trace, Heap heap, String status) {
-        if (trace == null) return;
+    private static void logOffer(Bundle offers, Heap heap, String status) {
+        if (offers == null) return;
         Item item = heap.peek();
-        trace.append(" offer=").append(item == null ? "empty" : item.getClass().getSimpleName())
-                .append('@').append(heap.pos);
-        if (item != null) trace.append('x').append(item.quantity());
-        trace.append(':').append(status);
+        Bundle offer = new Bundle();
+        if (item != null) {
+            offer.put("item", item.getClass().getSimpleName());
+            offer.put("quantity", item.quantity());
+        }
+        offer.put("status", status);
+        offers.put(Integer.toString(heap.pos), offer);
     }
 
-    private static void logDecision(Hero hero, StringBuilder trace, String action, Heap target) {
+    private static void logDecision(Hero hero, Bundle trace, String action, Heap target) {
         if (trace == null) return;
-        trace.append(" decision=").append(action);
-        if (target != null) trace.append(" target=").append(target.pos);
-        logTrace(hero, trace.toString());
+        trace.put("decision", action);
+        if (target != null) trace.put("target_cell", target.pos);
+        logTrace(hero, trace);
     }
 
-    private static void logTrace(Hero hero, String reason) {
+    private static void logReason(Hero hero, String reason) {
         if (!BlastSettings.debugLog()) return;
-        String trace = "auto-shop depth=" + Dungeon.depth + " pos=" + hero.pos + " " + reason;
+        Bundle data = new Bundle();
+        data.put("reason", reason);
+        logTrace(hero, data);
+    }
+
+    private static void logTrace(Hero hero, Bundle data) {
+        String trace = Dungeon.depth + ":" + hero.pos + ":" + data;
         if (trace.equals(lastTrace)) return;
         lastTrace = trace;
-        BlastLog.debug(trace);
+        BlastLog.debug("auto-shop", data);
+    }
+
+    private static void logTransaction(String action, Item item, int quantity, boolean collected,
+                                       String costField, int cost) {
+        if (!BlastSettings.debugLog()) return;
+        Bundle data = new Bundle();
+        data.put("action", action);
+        data.put("item", item.getClass().getSimpleName());
+        data.put("quantity", quantity);
+        data.put("collected", collected);
+        data.put(costField, cost);
+        BlastLog.debug("auto-shop", data);
     }
 
     private static Priority priorityFor(Hero hero, Item item, boolean hasHolster) {
