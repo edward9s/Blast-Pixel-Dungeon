@@ -116,7 +116,8 @@ public final class BlastMovement {
 
     /** Open a locked door normally when a matching key is available. */
     public static boolean shouldUnlock(int cell) {
-        if (!enabled() || Dungeon.level == null || Dungeon.branch != 0
+        if ((!enabled() && !BlastAutoCrystalRooms.canCrossDoor(Dungeon.hero, cell))
+                || Dungeon.level == null || Dungeon.branch != 0
                 || !Dungeon.level.insideMap(cell)) {
             return false;
         }
