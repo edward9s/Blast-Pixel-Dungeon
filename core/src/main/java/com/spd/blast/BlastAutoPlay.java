@@ -475,8 +475,8 @@ public final class BlastAutoPlay {
         if (hero.pos == pausedVaultDestination) {
             int destination = pausedVaultDestination;
             pausedVaultDestination = -1;
-            if (level.heaps.get(destination) != null) {
-                hero.curAction = new HeroAction.PickUp(destination);
+            if (level.heaps.get(destination) != null && !hero.handle(destination)) {
+                throw new IllegalStateException("Vault interaction was rejected: " + destination);
             }
             return false;
         }
