@@ -20,6 +20,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfAugmentation;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLightning;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
 import com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.HallsLevel;
@@ -111,6 +112,32 @@ public final class BlastAutoShopTest {
         check(shop.nextStep() == SUPPLY, "Missile skipped with a holster");
         shop.mobs.clear();
         check(shop.nextStep() == -1, "Trade attempted without a shopkeeper");
+    }
+
+    private static void buyWands() {
+        Shop shop = new Shop();
+        WandOfLightning wand = new WandOfLightning();
+        shop.stock(SUPPLY, wand);
+        check(shop.nextStep() == SUPPLY, "Usable wand skipped without a holster");
+
+        Dungeon.gold = Shopkeeper.sellPrice(wand) - 1;
+        check(shop.nextStep() == -1, "Unaffordable wand selected");
+        Dungeon.gold = Shopkeeper.sellPrice(wand);
+        wand.cursed = true;
+        check(shop.nextStep() == -1, "Cursed wand selected");
+        wand.cursed = false;
+
+        MagicalHolster holster = new MagicalHolster();
+        shop.stock(BAG, holster);
+        check(shop.nextStep() == HERO - 1, "Nearby wand took priority over a new bag");
+        shop.heaps.remove(BAG);
+
+        while (shop.hero.belongings.backpack.items.size() < shop.hero.belongings.backpack.capacity()) {
+            shop.hero.belongings.backpack.items.add(new Item());
+        }
+        check(shop.nextStep() == -1, "Wand selected with no room");
+        shop.hero.belongings.backpack.items.add(holster);
+        check(shop.nextStep() == SUPPLY, "Missed a wand that fits in the holster");
     }
 
     private static void bagsAndCapacity() {
@@ -274,6 +301,7 @@ public final class BlastAutoShopTest {
     public static void main(String[] args) throws ReflectiveOperationException {
         Game.version = "test";
         supplies();
+        buyWands();
         bagsAndCapacity();
         buyAlchemize();
         buyBombs();

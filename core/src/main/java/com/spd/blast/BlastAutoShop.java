@@ -19,6 +19,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
@@ -243,6 +244,7 @@ final class BlastAutoShop {
     }
 
     private static boolean isSupply(Item item, boolean hasHolster) {
+        if (item instanceof Wand) return BlastAutoCombat.supportsWand((Wand) item);
         return item instanceof Runestone || item instanceof Scroll || item instanceof Potion
                 || item instanceof Food || (hasHolster && item instanceof MissileWeapon);
     }
