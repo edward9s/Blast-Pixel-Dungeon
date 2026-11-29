@@ -153,11 +153,11 @@ public final class BlastAutoPickup {
     }
 
     private static int pickupPriority(Item item) {
-        if (item instanceof SpiritBow) return 3;
-        if (item instanceof Key) return 2;
+        if (item instanceof SpiritBow) return 4;
+        if (item instanceof Key) return 3;
         if (item instanceof PotionOfStrength || item instanceof ScrollOfUpgrade
-                || item instanceof CeremonialCandle) return 1;
-        return 0;
+                || item instanceof CeremonialCandle) return 2;
+        return item instanceof Bomb ? 1 : 0;
     }
 
     /**

@@ -12,6 +12,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier;
+import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.SmallRation;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
@@ -156,6 +157,25 @@ public final class BlastAutoShopTest {
         check(shop.nextStep() == -1, "Selected an unaffordable stylus");
     }
 
+    private static void buyBombs() {
+        Shop shop = new Shop();
+        shop.hero.belongings.backpack.items.add(new Bomb().quantity(20));
+        shop.stock(SUPPLY, new Potion());
+        Bomb bomb = new Bomb();
+        for (Bomb stock : new Bomb[]{bomb, new Bomb.DoubleBomb()}) {
+            shop.stock(BAG, stock);
+            check(shop.nextStep() == HERO - 1, "Bomb stock skipped without a holster or with bombs owned");
+        }
+
+        shop.stock(SUPPLY, new Alchemize());
+        check(shop.nextStep() == SUPPLY, "Bombs took priority over Alchemize");
+
+        bomb.fuse = new Bomb.Fuse();
+        shop.stock(BAG, bomb);
+        shop.heaps.remove(SUPPLY);
+        check(shop.nextStep() == -1, "Selected a lit bomb for purchase");
+    }
+
     private static void armband() {
         Shop shop = new Shop();
         shop.stock(BAG, new MagicalHolster());
@@ -186,6 +206,7 @@ public final class BlastAutoShopTest {
         supplies();
         bagsAndCapacity();
         buyAlchemize();
+        buyBombs();
         buyStylusLast();
         armband();
         System.out.println("BlastAutoShopTest passed");
