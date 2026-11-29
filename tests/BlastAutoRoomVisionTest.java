@@ -12,6 +12,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.HallsLevel;
@@ -68,6 +69,15 @@ public final class BlastAutoRoomVisionTest {
         @Override
         public void cast(Hero user, int dst) {
             landing = dst;
+        }
+    }
+
+    private static final class TestLevitation extends PotionOfLevitation {
+        boolean drank;
+
+        @Override
+        public void execute(Hero hero, String action) {
+            drank = true;
         }
     }
 
@@ -140,16 +150,46 @@ public final class BlastAutoRoomVisionTest {
         level.traps.put(trap, new FrostTrap().set(trap));
         level.buildFlagMaps();
         Brew brew = new Brew();
+        TestLevitation levitation = new TestLevitation();
         hero.belongings.backpack.items.add(brew);
+        hero.belongings.backpack.items.add(levitation);
         level.visited[DOOR] = false;
         check(plan(level, hero) == BlastAutoSpecialRooms.Action.NONE,
                 "do not solve the puzzle before its entrance is discovered");
         level.visited[DOOR] = true;
-        check(plan(level, hero) == BlastAutoSpecialRooms.Action.USE && brew.landing >= 0,
-                "douse an unseen trap on the route to an unopened chest");
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.USE && brew.landing >= 0
+                        && !levitation.drank,
+                "douse the trap before using levitation when Aqua Brew opens the chest route");
         chest.type = Heap.Type.HEAP;
         check(plan(level, hero) == BlastAutoSpecialRooms.Action.NONE,
                 "opened chest releases the trapped room");
+
+        hero.fieldOfView[trap] = true;
+        boolean[] walk = safe(hero);
+        walk[trap] = false;
+        PathFinder.buildDistanceMap(hero.pos, walk);
+        check(BlastAutoAqua.chooseAction(hero, walk, PathFinder.distance.clone(), null, -1,
+                NO_HAZARDS, new boolean[level.length()]) == BlastAutoAqua.Action.NONE,
+                "generic trap clearing must not spend Aqua Brew on an empty treasure room");
+    }
+
+    private static void trapRoomStillNeedsLevitation() {
+        Hall level = new Hall(new TrapsRoom());
+        Hero hero = hero(level, DOOR);
+        treasure(level, Heap.Type.CHEST);
+        Arrays.fill(level.map, DOOR + 1, TREASURE, Terrain.CHASM);
+        int trap = DOOR + 1;
+        level.map[trap] = Terrain.TRAP;
+        level.traps.put(trap, new FrostTrap().set(trap));
+        level.buildFlagMaps();
+        hero.fieldOfView[START] = true;
+        Brew brew = new Brew();
+        TestLevitation levitation = new TestLevitation();
+        hero.belongings.backpack.items.add(brew);
+        hero.belongings.backpack.items.add(levitation);
+
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.USE && levitation.drank && brew.landing < 0,
+                "use levitation when flooding one trap would still leave a chasm crossing");
     }
 
     private static void flight(Room room, boolean secret) {
@@ -279,6 +319,7 @@ public final class BlastAutoRoomVisionTest {
         Dungeon.depth = 24;
         Notes.reset();
         trappedChest();
+        trapRoomStillNeedsLevitation();
         flight(new TrapsRoom(), false);
         flight(new SecretChestChasmRoom(), true);
         eternalFire();
