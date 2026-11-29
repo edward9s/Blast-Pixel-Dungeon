@@ -500,6 +500,17 @@ public final class BlastSaveTransfer {
                             + parent.getAbsolutePath());
         }
 
+        if (BlastLog.FILE_NAME.equals(source.getName())) {
+            // Take the snapshot between completed appends to the JSON array.
+            synchronized (BlastLog.class) {
+                copyFile(source, target, syncFiles);
+            }
+        } else {
+            copyFile(source, target, syncFiles);
+        }
+    }
+
+    private static void copyFile(File source, File target, boolean syncFiles) throws IOException {
         try (FileInputStream input = new FileInputStream(source);
              FileOutputStream output = new FileOutputStream(target)) {
 

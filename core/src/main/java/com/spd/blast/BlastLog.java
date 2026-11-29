@@ -6,19 +6,20 @@ import com.watabou.noosa.Game;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.FileUtils;
 
-import java.io.BufferedWriter;
 import java.io.IOException;
-import java.io.OutputStreamWriter;
+import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 
-/** Per-save JSON Lines diagnostics, included by the existing save export. */
+/** A per-save JSON array, included by the existing save export. */
 public final class BlastLog {
-    private static final String FILE_NAME = "blast-debug.txt";
+    static final String FILE_NAME = "blast-debug.json";
+    private static final String LEGACY_FILE_NAME = "blast-debug.txt";
+    private static final int EMPTY_ARRAY_BYTES = 2;
     private static final int SCHEMA_VERSION = 1;
     private static final long MAX_BYTES = 1024 * 1024;
 
     private static int slot = -1;
-    private static BufferedWriter writer;
+    private static RandomAccessFile writer;
     private static long size;
     private static long sequence;
     private static boolean opened;
@@ -44,7 +45,10 @@ public final class BlastLog {
                 // Do not export a stale log from a previous visit to this save.
                 FileUtils.deleteFile(GamesInProgress.gameFolder(slot) + "/" + FILE_NAME);
             }
-        } catch (RuntimeException error) {
+            if (!failed) {
+                FileUtils.deleteFile(GamesInProgress.gameFolder(slot) + "/" + LEGACY_FILE_NAME);
+            }
+        } catch (IOException | RuntimeException error) {
             report(error);
         }
     }
@@ -80,26 +84,38 @@ public final class BlastLog {
                 record.put("paused", BlastAutoPlay.isPaused());
             }
             record.put("data", data);
-            String line = record.toString() + "\n";
-            int bytes = line.getBytes(StandardCharsets.UTF_8).length;
-            if (size + bytes > MAX_BYTES) {
-                close();
-                open(false);
-            }
-            writer.write(line);
-            writer.flush();
-            size += bytes;
+            append(record.toString().getBytes(StandardCharsets.UTF_8));
         } catch (IOException | RuntimeException error) {
             report(error);
         }
     }
 
-    private static void open(boolean append) {
+    private static void append(byte[] record) throws IOException {
+        if (size + record.length + 2 > MAX_BYTES && size > EMPTY_ARRAY_BYTES) {
+            close();
+            open(false);
+        }
+
+        // Replace the closing bracket and keep the file readable after every record.
+        boolean hasRecords = size > EMPTY_ARRAY_BYTES;
+        writer.seek(size - (hasRecords ? 2 : 1));
+        if (hasRecords) writer.writeByte(',');
+        writer.writeByte('\n');
+        writer.write(record);
+        writer.writeBytes("\n]");
+        size = writer.getFilePointer();
+    }
+
+    private static void open(boolean append) throws IOException {
         String path = GamesInProgress.gameFolder(slot) + "/" + FILE_NAME;
         com.badlogic.gdx.files.FileHandle file = FileUtils.getFileHandle(path);
-        writer = new BufferedWriter(new OutputStreamWriter(
-                file.write(append), StandardCharsets.UTF_8));
-        size = append ? file.length() : 0;
+        file.parent().mkdirs();
+        writer = new RandomAccessFile(file.file(), "rw");
+        if (!append || writer.length() == 0) {
+            writer.setLength(0);
+            writer.writeBytes("[]");
+        }
+        size = writer.length();
         opened = true;
     }
 
