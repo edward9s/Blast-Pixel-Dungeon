@@ -8,6 +8,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier;
@@ -140,6 +141,21 @@ public final class BlastAutoShopTest {
         check(shop.nextStep() == SUPPLY, "Alchemize was selected with two uses left");
     }
 
+    private static void buyStylusLast() {
+        Shop shop = new Shop();
+        Stylus stylus = new Stylus();
+        shop.stock(SUPPLY, stylus);
+        shop.stock(BAG, new Potion());
+        check(shop.nextStep() == HERO - 1, "Nearby stylus took priority over a supply");
+
+        shop.heaps.remove(BAG);
+        shop.hero.belongings.backpack.items.add(new Stylus());
+        check(shop.nextStep() == SUPPLY, "An owned stylus blocked another purchase");
+
+        Dungeon.gold = Shopkeeper.sellPrice(stylus) - 1;
+        check(shop.nextStep() == -1, "Selected an unaffordable stylus");
+    }
+
     private static void armband() {
         Shop shop = new Shop();
         shop.stock(BAG, new MagicalHolster());
@@ -170,6 +186,7 @@ public final class BlastAutoShopTest {
         supplies();
         bagsAndCapacity();
         restockAlchemize();
+        buyStylusLast();
         armband();
         System.out.println("BlastAutoShopTest passed");
     }

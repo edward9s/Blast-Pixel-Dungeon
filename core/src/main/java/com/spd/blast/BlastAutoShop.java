@@ -7,6 +7,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband.Thievery;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
@@ -27,7 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndTradeItem;
 final class BlastAutoShop {
     private static final int MAX_ARMBAND_LEVEL = 10;
 
-    private enum Priority { BAG, ALCHEMIZE, SUPPLY }
+    private enum Priority { BAG, ALCHEMIZE, SUPPLY, STYLUS }
     private enum Payment { GOLD, STEAL }
 
     private BlastAutoShop() {}
@@ -105,6 +106,7 @@ final class BlastAutoShop {
             return hero.belongings.getItem(item.getClass()) == null ? Priority.BAG : null;
         }
         if (item instanceof Alchemize) return restockAlchemize ? Priority.ALCHEMIZE : null;
+        if (item instanceof Stylus) return Priority.STYLUS;
         return isSupply(item, hasHolster) ? Priority.SUPPLY : null;
     }
 
