@@ -2,6 +2,7 @@ package com.spd.blast;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -10,6 +11,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
@@ -423,16 +425,32 @@ final class BlastAutoEquipment {
         }
     }
 
+    private static void useAutomatically(Hero hero, Item item, String action) {
+        automaticItemUse.set(true);
+        try {
+            item.execute(hero, action);
+        } finally {
+            automaticItemUse.remove();
+        }
+    }
+
+    static boolean lightTorch(Hero hero, boolean safeHere) {
+        if (!safeHere || Dungeon.level.viewDistance >= Light.DISTANCE
+                || hero.viewDistance >= Light.DISTANCE || hero.buff(Light.class) != null
+                || BlastAutoPlay.hasVisibleEnemy(hero)) return false;
+        Torch torch = hero.belongings.getItem(Torch.class);
+        if (torch == null || torch.quantity() <= 0) return false;
+
+        useAutomatically(hero, torch, Torch.AC_LIGHT);
+        BlastLog.debug("auto-torch action=light");
+        return true;
+    }
+
     private static boolean drinkStrength(Hero hero) {
         PotionOfStrength potion = hero.belongings.getItem(PotionOfStrength.class);
         if (potion == null || potion.quantity() <= 0) return false;
         int previousStrength = hero.STR();
-        automaticItemUse.set(true);
-        try {
-            potion.execute(hero, Potion.AC_DRINK);
-        } finally {
-            automaticItemUse.remove();
-        }
+        useAutomatically(hero, potion, Potion.AC_DRINK);
         if (hero.STR() <= previousStrength) {
             throw new IllegalStateException("Automatic strength potion did not raise strength");
         }
