@@ -19,9 +19,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
-import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.ShopRoom;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTradeItem;
 import com.watabou.utils.Bundle;
@@ -52,11 +52,10 @@ final class BlastAutoShop {
     }
 
     static void logControl(Hero hero, String reason) {
-        if (!BlastSettings.debugLog() || !(Dungeon.level instanceof RegularLevel)) return;
-        RegularLevel level = (RegularLevel) Dungeon.level;
-        if (!level.insideMap(hero.pos)) return;
-        Room shop = level.room(ShopRoom.class);
-        if (shop == null) return;
+        if (!BlastSettings.debugLog()) return;
+        Level level = Dungeon.level;
+        ShopRoom shop = shopRoom(level);
+        if (shop == null || !level.insideMap(hero.pos)) return;
         Point cell = level.cellToPoint(hero.pos);
         if (cell.x < shop.left || cell.x > shop.right
                 || cell.y < shop.top || cell.y > shop.bottom) return;
@@ -68,9 +67,9 @@ final class BlastAutoShop {
 
     static boolean chooseAction(Hero hero, boolean[] safe, int[] distances) {
         Level level = Dungeon.level;
-        if (!(level instanceof RegularLevel)) return false;
-        Room room = ((RegularLevel) level).room(hero.pos);
-        if (!(room instanceof ShopRoom)) {
+        ShopRoom room = shopRoom(level);
+        if (room == null) return false;
+        if (!room.inside(level.cellToPoint(hero.pos))) {
             logControl(hero, "outside-shop");
             return false;
         }
@@ -178,6 +177,12 @@ final class BlastAutoShop {
         boolean pickedUp = WndTradeItem.buy(target);
         logTransaction("buy", item, quantity, pickedUp, "price_gold", price);
         return pickedUp;
+    }
+
+    private static ShopRoom shopRoom(Level level) {
+        if (level instanceof CityBossLevel) return ((CityBossLevel) level).blastImpShopRoom();
+        return level instanceof RegularLevel
+                ? (ShopRoom) ((RegularLevel) level).room(ShopRoom.class) : null;
     }
 
     private static void logOffer(Bundle offers, Heap heap, String status) {
