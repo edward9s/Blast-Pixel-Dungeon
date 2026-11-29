@@ -50,7 +50,6 @@ final class BlastAutoShop {
         MasterThievesArmband armband = equippedArmband(hero);
         Thievery thievery = hero.buff(Thievery.class);
         boolean hasHolster = hero.belongings.getItem(MagicalHolster.class) != null;
-        boolean restockAlchemize = BlastAutoAlchemy.needsAlchemize(hero);
         Heap target = null;
         Payment payment = null;
         Priority targetPriority = null;
@@ -62,7 +61,7 @@ final class BlastAutoShop {
                     || distances[cell] == Integer.MAX_VALUE || (hero.rooted && cell != hero.pos)) continue;
 
             Item item = heap.peek();
-            Priority priority = priorityFor(hero, item, hasHolster, restockAlchemize);
+            Priority priority = priorityFor(hero, item, hasHolster);
             if (priority == null) continue;
             if (targetPriority != null && (priority.compareTo(targetPriority) > 0
                     || (priority == targetPriority && distances[cell] >= nearest))) continue;
@@ -101,11 +100,11 @@ final class BlastAutoShop {
         return pickedUp;
     }
 
-    private static Priority priorityFor(Hero hero, Item item, boolean hasHolster, boolean restockAlchemize) {
+    private static Priority priorityFor(Hero hero, Item item, boolean hasHolster) {
         if (item instanceof Bag) {
             return hero.belongings.getItem(item.getClass()) == null ? Priority.BAG : null;
         }
-        if (item instanceof Alchemize) return restockAlchemize ? Priority.ALCHEMIZE : null;
+        if (item instanceof Alchemize) return Priority.ALCHEMIZE;
         if (item instanceof Stylus) return Priority.STYLUS;
         return isSupply(item, hasHolster) ? Priority.SUPPLY : null;
     }

@@ -123,7 +123,7 @@ public final class BlastAutoShopTest {
         check(shop.nextStep() == -1, "Selected a ration with no space in the backpack");
     }
 
-    private static void restockAlchemize() {
+    private static void buyAlchemize() {
         Shop shop = new Shop();
         shop.stock(BAG, new Alchemize().quantity(3));
         shop.stock(SUPPLY, new Potion());
@@ -137,8 +137,8 @@ public final class BlastAutoShopTest {
         check(shop.nextStep() == SUPPLY, "Alchemize took priority over a new bag");
 
         shop.stock(SUPPLY, new Potion());
-        carried.quantity(2);
-        check(shop.nextStep() == SUPPLY, "Alchemize was selected with two uses left");
+        carried.quantity(32);
+        check(shop.nextStep() == HERO - 1, "Alchemize was skipped with a full reserve");
     }
 
     private static void buyStylusLast() {
@@ -185,7 +185,7 @@ public final class BlastAutoShopTest {
         Game.version = "test";
         supplies();
         bagsAndCapacity();
-        restockAlchemize();
+        buyAlchemize();
         buyStylusLast();
         armband();
         System.out.println("BlastAutoShopTest passed");
