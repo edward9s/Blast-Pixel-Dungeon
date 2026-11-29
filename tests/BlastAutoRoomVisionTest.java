@@ -217,6 +217,36 @@ public final class BlastAutoRoomVisionTest {
                 "a completed room does not claim the doorway again");
     }
 
+    private static void pausedVaultInteraction() {
+        Vault level = new Vault(new VaultLaserTreasureRoom());
+        Hero hero = hero(level, DOOR);
+        Arrays.fill(hero.fieldOfView, DOOR, TREASURE + 1, true);
+        Heap chest = treasure(level, Heap.Type.CHEST);
+        BlastAutoPlay.restorePause(hero, true);
+
+        BlastAutoPlay.requestManualCell(TREASURE);
+        check(!BlastAutoPlay.performManualInput(hero)
+                && !BlastAutoPlay.performPausedVaultTravel(hero)
+                && hero.curAction instanceof HeroAction.Move && hero.curAction.dst == DOOR + 1,
+                "a manual chest tap should keep the paused vault's safe route");
+
+        hero.pos = TREASURE;
+        check(!BlastAutoPlay.performPausedVaultTravel(hero)
+                && hero.curAction instanceof HeroAction.OpenChest && hero.curAction.dst == TREASURE
+                && chest.type == Heap.Type.CHEST && BlastAutoPlay.isPaused(),
+                "vault arrival should dispatch native chest opening while still paused");
+
+        chest.type = Heap.Type.HEAP;
+        hero.pos = DOOR;
+        BlastAutoPlay.requestManualCell(TREASURE);
+        BlastAutoPlay.performManualInput(hero);
+        hero.pos = TREASURE;
+        check(!BlastAutoPlay.performPausedVaultTravel(hero)
+                && hero.curAction instanceof HeroAction.PickUp && hero.curAction.dst == TREASURE,
+                "ordinary floor loot should still be picked up on arrival");
+        BlastAutoPlay.resetPause();
+    }
+
     public static void main(String[] args) throws ReflectiveOperationException {
         Game.version = "test";
         GameSettings.set((Preferences) Proxy.newProxyInstance(Preferences.class.getClassLoader(),
@@ -230,6 +260,7 @@ public final class BlastAutoRoomVisionTest {
         eternalFire();
         summoning();
         vault();
+        pausedVaultInteraction();
         System.out.println("BlastAutoRoomVisionTest passed");
     }
 }
