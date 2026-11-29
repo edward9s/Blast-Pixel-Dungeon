@@ -10,6 +10,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
+import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier;
@@ -207,6 +208,17 @@ public final class BlastAutoShopTest {
         check(shop.nextStep() == HERO - 1, "Fully leveled, empty armband blocked a cash purchase");
     }
 
+    private static void buyTorches() {
+        Shop shop = new Shop();
+        shop.hero.belongings.backpack.items.add(new Torch().quantity(3));
+        shop.stock(BAG, new Torch());
+        shop.stock(SUPPLY, new Potion());
+        check(shop.nextStep() == HERO - 1, "Torch stock should take priority over ordinary supplies");
+
+        shop.stock(SUPPLY, new Bomb());
+        check(shop.nextStep() == SUPPLY, "Bombs should take priority over torches");
+    }
+
     private static void impShop(Level level, ImpShopRoom room, int depth) {
         Actor.clear();
         Dungeon.level = level;
@@ -265,6 +277,7 @@ public final class BlastAutoShopTest {
         bagsAndCapacity();
         buyAlchemize();
         buyBombs();
+        buyTorches();
         buyStylusLast();
         armband();
         impShops();

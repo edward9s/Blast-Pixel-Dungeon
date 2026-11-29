@@ -8,6 +8,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
+import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband.Thievery;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
@@ -33,7 +34,7 @@ import java.util.Locale;
 final class BlastAutoShop {
     private static final int MAX_ARMBAND_LEVEL = 10;
 
-    private enum Priority { BAG, ALCHEMIZE, BOMB, SUPPLY, STYLUS }
+    private enum Priority { BAG, ALCHEMIZE, BOMB, TORCH, SUPPLY, STYLUS }
     private enum Payment {
         GOLD, STEAL, ARMBAND_INACTIVE, ARMBAND_CURSED, STEAL_UNCERTAIN,
         ARMBAND_NEEDS_CHARGE, INSUFFICIENT_GOLD;
@@ -236,6 +237,7 @@ final class BlastAutoShop {
         }
         if (item instanceof Alchemize) return Priority.ALCHEMIZE;
         if (item instanceof Bomb) return Priority.BOMB;
+        if (item instanceof Torch) return Priority.TORCH;
         if (item instanceof Stylus) return Priority.STYLUS;
         return isSupply(item, hasHolster) ? Priority.SUPPLY : null;
     }

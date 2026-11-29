@@ -1054,6 +1054,10 @@ public final class BlastAutoPlay {
         debugDecision = "food";
         if (BlastAutoFood.eatIfNeeded(hero)) return true;
 
+        debugDecision = "torch";
+        if (BlastAutoEquipment.lightTorch(hero,
+                !BlastAutoEnvironment.hazardousAt(hero.pos, hazards) && !specialBarriers[hero.pos])) return true;
+
         // Use a known pot or a ready equipped toolkit; never navigate to an alchemy site.
         debugDecision = "alchemy";
         if (BlastAutoAlchemy.brewIfPossible(hero, safe[hero.pos])) return true;

@@ -6,9 +6,11 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Levitation;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
@@ -247,6 +249,28 @@ public final class BlastAutoRoomVisionTest {
         BlastAutoPlay.resetPause();
     }
 
+    private static void lightTorch() {
+        Level level = new Hall(new EmptyRoom());
+        Hero hero = hero(level, START);
+        Torch torch = new Torch() {
+            @Override
+            public void execute(Hero user, String action) {
+                check(user == hero && AC_LIGHT.equals(action) && BlastAutoEquipment.isUsingAutomatically(),
+                        "light torches through the native automatic item action");
+                quantity(quantity() - 1);
+            }
+        };
+        hero.belongings.backpack.items.add(torch);
+
+        level.viewDistance = hero.viewDistance = Light.DISTANCE;
+        check(!BlastAutoEquipment.lightTorch(hero, true), "save torches on sufficiently bright floors");
+        level.viewDistance = hero.viewDistance = Light.DISTANCE - 1;
+        check(!BlastAutoEquipment.lightTorch(hero, false), "save torches until the hero is safe");
+        check(BlastAutoEquipment.lightTorch(hero, true) && torch.quantity() == 0,
+                "light one torch while idle on a dark floor");
+        check(!BlastAutoEquipment.isUsingAutomatically(), "the automatic item-use flag must be cleared");
+    }
+
     public static void main(String[] args) throws ReflectiveOperationException {
         Game.version = "test";
         GameSettings.set((Preferences) Proxy.newProxyInstance(Preferences.class.getClassLoader(),
@@ -261,6 +285,7 @@ public final class BlastAutoRoomVisionTest {
         summoning();
         vault();
         pausedVaultInteraction();
+        lightTorch();
         System.out.println("BlastAutoRoomVisionTest passed");
     }
 }
