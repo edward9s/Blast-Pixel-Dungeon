@@ -36,7 +36,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Eldrit
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Shocking;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Unstable;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.DamageWand;
@@ -45,6 +44,11 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLightning;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfDisintegration;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfCorrosion;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfCorruption;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFireblast;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfRegrowth;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
@@ -118,6 +122,16 @@ final class BlastAutoCombat {
     }
 
     private static Action chooseAttack(Hero hero, Mob target, CombatEquipment equipment) {
+        if (hero.buff(MagicImmune.class) == null && !(target instanceof CrystalMimic)) {
+            for (Wand wand : equipment.wands(hero)) {
+                if (!(wand instanceof WandOfCorruption) || !wand.blastAutoCanZap(hero)
+                        || !((WandOfCorruption) wand).blastAutoCanConvert(target)) continue;
+                int aim = QuickSlotButton.autoAim(target, wand);
+                if (aim >= 0 && zap(hero, target, new Choice(null, wand, aim, 0f)) != Action.NONE) {
+                    return Action.STARTED;
+                }
+            }
+        }
         boolean regeneratingLasher = target instanceof RotLasher
                 && !Dungeon.level.adjacent(hero.pos, target.pos);
         Choice wand = bestWand(hero, target, equipment);
@@ -158,7 +172,17 @@ final class BlastAutoCombat {
                     ? zap(hero, target, remote) : throwMissile(hero, target, remote);
             if (action != Action.NONE) return action;
         }
-        return canMelee ? attack(hero, target) : Action.NONE;
+        if (canMelee) return attack(hero, target);
+        if (!(target instanceof CrystalMimic) && hero.buff(MagicImmune.class) == null) {
+            for (Wand candidate : equipment.wands(hero)) {
+                if (!(candidate instanceof WandOfWarding) || !candidate.blastAutoCanZap(hero)) continue;
+                int cell = BlastAutoWands.wardCell(hero, target, (WandOfWarding) candidate);
+                if (cell >= 0 && zap(hero, target, new Choice(null, candidate, cell, 0f)) != Action.NONE) {
+                    return Action.STARTED;
+                }
+            }
+        }
+        return Action.NONE;
     }
 
     private static boolean outpacesLasherHealing(float damage, int hp) {
@@ -235,17 +259,7 @@ final class BlastAutoCombat {
 
         ArrayList<Wand> wands(Hero hero) {
             if (wands == null) {
-                wands = new ArrayList<>();
-                // Keep the equipped staff first, ahead of inventory wands.
-                if (hero.belongings.weapon() instanceof MagesStaff) {
-                    Wand staffWand = ((MagesStaff) hero.belongings.weapon()).blastAutoPlayWand();
-                    if (staffWand != null) wands.add(staffWand);
-                }
-                if (!hero.belongings.lostInventory()) {
-                    for (Item item : hero.belongings) {
-                        if (item instanceof Wand) wands.add((Wand) item);
-                    }
-                }
+                wands = BlastAutoWands.carried(hero);
             }
             return wands;
         }
@@ -321,11 +335,17 @@ final class BlastAutoCombat {
     }
 
     static boolean supportsWand(Wand wand) {
-        return wand instanceof WandOfCorrosion
-                || (wand instanceof DamageWand && (wand instanceof WandOfMagicMissile
-                    || wand instanceof WandOfFrost || wand instanceof WandOfPrismaticLight
-                    || wand instanceof WandOfBlastWave || wand instanceof WandOfLightning
-                    || wand instanceof WandOfDisintegration || wand instanceof WandOfTransfusion));
+        return wand instanceof WandOfCorrosion || wand instanceof WandOfCorruption
+                || wand instanceof WandOfWarding || wand instanceof WandOfRegrowth
+                || isDamageWand(wand);
+    }
+
+    private static boolean isDamageWand(Wand wand) {
+        return wand instanceof DamageWand && (wand instanceof WandOfMagicMissile
+                || wand instanceof WandOfFrost || wand instanceof WandOfPrismaticLight
+                || wand instanceof WandOfBlastWave || wand instanceof WandOfLightning
+                || wand instanceof WandOfDisintegration || wand instanceof WandOfTransfusion
+                || wand instanceof WandOfLivingEarth || wand instanceof WandOfFireblast);
     }
 
     private static Choice evaluateWand(Hero hero, Mob target, Wand wand, Choice best) {
@@ -338,7 +358,7 @@ final class BlastAutoCombat {
             aim = QuickSlotButton.autoAim(target, wand);
             // Conservative estimate of two damage ticks, not the whole gas lifetime.
             damage = 2f * Math.max(1, 2 + wand.buffedLvl());
-        } else if (supportsWand(wand) && (!(wand instanceof WandOfTransfusion)
+        } else if (isDamageWand(wand) && (!(wand instanceof WandOfTransfusion)
                 || target.properties().contains(Char.Property.UNDEAD))) {
             DamageWand direct = (DamageWand) wand;
             damage = (direct.min() + direct.max()) / 2f;
@@ -349,6 +369,9 @@ final class BlastAutoCombat {
                 // A piercing beam does not stop at its victim.
                 aim = target.pos;
                 if (!disintegrationSafe(hero, target, wand)) return best;
+            } else if (wand instanceof WandOfFireblast) {
+                aim = target.pos;
+                if (!BlastAutoWands.fireSafe(hero, target, (WandOfFireblast) wand)) return best;
             } else {
                 aim = QuickSlotButton.autoAim(target, wand);
                 if (aim < 0) return best;
@@ -370,7 +393,6 @@ final class BlastAutoCombat {
                 }
             }
         } else {
-            // In particular, do not cast Fireblast: it can burn floor scrolls.
             return best;
         }
 

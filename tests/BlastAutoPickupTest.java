@@ -27,7 +27,11 @@ import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfMight;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfSharpshooting;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfCorruption;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFireblast;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfRegrowth;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Grim;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
@@ -183,7 +187,11 @@ public final class BlastAutoPickupTest {
         check(true, wand);
         wand.cursed = true;
         check(false, wand);
-        check(false, new WandOfFireblast());
+        check(true, new WandOfLivingEarth());
+        check(true, new WandOfRegrowth());
+        check(true, new WandOfCorruption());
+        check(true, new WandOfWarding());
+        check(true, new WandOfFireblast());
 
         // Magical Catalyst is a unique, non-stackable regular inventory item.
         TrinketCatalyst catalyst = new TrinketCatalyst();

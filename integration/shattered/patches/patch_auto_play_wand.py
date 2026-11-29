@@ -23,11 +23,44 @@ def patch(path: Path) -> None:
         "\t\tif (new Ballistica(hero.pos, target, collisionProperties(target)).collisionPos == hero.pos) return false;\n"
         "\t\tcurUser = hero;\n"
         "\t\tcurItem = this;\n"
-        "\t\tzapper.onSelect(target);\n"
+        "\t\tblastZapper.onSelect(target, true);\n"
         "\t\treturn true;\n"
         "\t}\n\n"
     )
-    path.write_text(source.replace(anchor, addition + anchor, 1), encoding="utf-8")
+    source = source.replace(anchor, addition + anchor, 1)
+    declaration = "\tprotected static CellSelector.Listener zapper = new  CellSelector.Listener() {"
+    zapper = (
+        "\t/** True only while executing the effects of an automatic cast. */\n"
+        "\tprotected boolean blastAutomatic;\n\n"
+        "\tprivate static final WandZapper blastZapper = new WandZapper();\n"
+        "\tprotected static CellSelector.Listener zapper = blastZapper;\n\n"
+        "\tprivate static class WandZapper extends CellSelector.Listener {"
+    )
+    listener = "\t\tpublic void onSelect( Integer target ) {"
+    selector = (
+        "\t\tpublic void onSelect( Integer target ) {\n"
+        "\t\t\tonSelect(target, false);\n"
+        "\t\t}\n\n"
+        "\t\tvoid onSelect(Integer target, boolean automatic) {"
+    )
+    effect = "\t\t\t\t\t\t\tcurWand.onZap(shot);"
+    flagged = (
+        "\t\t\t\t\t\t\tcurWand.blastAutomatic = automatic;\n"
+        "\t\t\t\t\t\t\ttry {\n"
+        "\t\t\t\t\t\t\t\tcurWand.onZap(shot);\n"
+        "\t\t\t\t\t\t\t} finally {\n"
+        "\t\t\t\t\t\t\t\tcurWand.blastAutomatic = false;\n"
+        "\t\t\t\t\t\t\t}"
+    )
+    end = "\n\t};\n\t\n\tpublic class Charger"
+    for old, new in (
+        (declaration, zapper), (listener, selector), (effect, flagged),
+        (end, "\n\t}\n\t\n\tpublic class Charger"),
+    ):
+        if source.count(old) != 1:
+            raise SystemExit(f"{path}: expected one {old!r}")
+        source = source.replace(old, new, 1)
+    path.write_text(source, encoding="utf-8")
     print(f"patched {path}: automatic wand targeting")
 
 

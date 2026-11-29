@@ -1265,7 +1265,7 @@ public final class BlastAutoPlay {
                 if (farmingAction == BlastAutoFarming.Action.MOVE) {
                     progress.intent(BlastAutoProgressGuard.Intent.FARM);
                 }
-                return farmingAction == BlastAutoFarming.Action.BOMB;
+                return farmingAction != BlastAutoFarming.Action.MOVE;
             }
         }
 
@@ -1405,6 +1405,12 @@ public final class BlastAutoPlay {
         return priority < otherPriority
                 || (priority == otherPriority && (steps < otherSteps
                 || (steps == otherSteps && distance < otherDistance)));
+    }
+
+    /** Automatically summoned allies keep the same targeting constraints as the hero. */
+    public static boolean canSummonAttack(Char enemy) {
+        return enemy instanceof Mob && enemy.alignment == Char.Alignment.ENEMY
+                && isAwake((Mob) enemy) && !isAutoAttackExcluded((Mob) enemy);
     }
 
     /** Exclude service NPCs and demon spawners from all automatic attacks. */

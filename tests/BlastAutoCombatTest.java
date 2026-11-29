@@ -11,6 +11,11 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Imp;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Wandmaker;
+import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 
 /** Regression checks for sleeping-enemy protection and bounded LOS memory. */
 public final class BlastAutoCombatTest {
@@ -25,6 +30,23 @@ public final class BlastAutoCombatTest {
     }
 
     public static void main(String[] args) {
+        Level floor = new SewerLevel();
+        floor.setSize(7, 7);
+        int center = 3 + 3 * floor.width();
+        int diagonal = center + 1 + floor.width();
+        check(true, BlastAutoWands.dryFireCell(floor, center), "dry floor can contain a cast");
+        for (int grass : new int[] {Terrain.GRASS, Terrain.HIGH_GRASS, Terrain.FURROWED_GRASS}) {
+            floor.flamable[diagonal] = (Terrain.flags[grass] & Terrain.FLAMABLE) != 0;
+            check(false, BlastAutoWands.dryFireCell(floor, center), "nearby grass can spread fire");
+            floor.flamable[diagonal] = false;
+        }
+        floor.flamable[center] = true;
+        check(false, BlastAutoWands.dryFireCell(floor, center), "flammable impact tile");
+        check(true, BlastAutoWands.fireSensitive(new ScrollOfIdentify()), "loose scroll");
+        check(true, BlastAutoWands.fireSensitive(new BlastHastePickup()), "Speed Boots");
+        check(true, BlastAutoWands.fireSensitive(new BlastRadiusPickup()), "blast-radius pickup");
+        check(true, BlastAutoWands.fireSensitive(new Bomb()), "fire can chain a loose bomb");
+
         Rat rat = new Rat();
         check(false, BlastAutoPlay.isAwake(rat), "sleeping enemies are ignored");
         rat.state = rat.WANDERING;

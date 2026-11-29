@@ -68,7 +68,9 @@ class AutoCombatWeaponTests(unittest.TestCase):
                       "disintegrationSafe(hero, target, wand)",
                       "corrosionSafe(hero, target)"):
             self.assertIn(check, source)
-        self.assertNotIn("wand instanceof WandOfFireblast", source)
+        self.assertIn("BlastAutoWands.fireSafe(hero, target", source)
+        self.assertIn("blastAutoCanConvert(target)", source)
+        self.assertIn("BlastAutoWands.wardCell(hero, target", source)
         patch = PATCH.read_text(encoding="utf-8")
         self.assertIn("curCharges >= chargesPerCast()", patch)
         self.assertIn("collisionPos == hero.pos", patch)
