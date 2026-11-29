@@ -134,6 +134,22 @@ final class BlastAutoSpecialRooms {
         return null;
     }
 
+    static TrapsRoom clearedTrapRoom(Level level, Hero hero) {
+        if (!(level instanceof RegularLevel)) return null;
+        TrapsRoom room = (TrapsRoom) ((RegularLevel) level).room(TrapsRoom.class);
+        if (room == null || unopenedChest(level, room) != null) return null;
+        for (Heap heap : level.heaps.valueList()) {
+            if (heap.type != Heap.Type.HEAP || !room.inside(level.cellToPoint(heap.pos))) continue;
+            Item loot = BlastAutoPickup.firstEligibleItem(heap, item ->
+                    (BlastAutoPickup.isPickupType(item, BlastAutoPickupPolicy::isInstantPickup)
+                            || BlastAutoEquipment.canPickup(hero, item))
+                            && BlastAutoPickup.canCollectFromHeap(hero, item,
+                                    BlastAutoPickupPolicy::isInstantPickup));
+            if (loot != null) return null;
+        }
+        return room;
+    }
+
     static boolean finishFlight(boolean atEntrance, boolean chestClosed, boolean retreat) {
         return atEntrance && (!chestClosed || retreat);
     }
@@ -270,6 +286,10 @@ final class BlastAutoSpecialRooms {
 
         PotionOfLevitation potion = hero.belongings.getItem(PotionOfLevitation.class);
         if (potion != null && potion.quantity() > 0) {
+            Action aqua = floodTraps(hero, room, chest.pos, walk, walkingDistances,
+                    hazards, specialBarriers, true);
+            if (aqua != Action.NONE) return aqua;
+
             boolean[] crossing = flightMap(hero, room, walk, hazards, specialBarriers);
             PathFinder.buildDistanceMap(exit, crossing);
             int toChest = PathFinder.distance[chest.pos];
@@ -287,15 +307,15 @@ final class BlastAutoSpecialRooms {
                 return Action.USE;
             }
         }
-        return floodTraps(hero, room, chest.pos, walk, walkingDistances, hazards, specialBarriers);
+        return floodTraps(hero, room, chest.pos, walk, walkingDistances, hazards, specialBarriers, false);
     }
 
     /** Route the trapped treasure-room puzzle through the shared Aqua planner. */
     private static Action floodTraps(Hero hero, TrapsRoom room, int treasure,
                                      boolean[] safe, int[] distances,
-                                     Blob[] hazards, boolean[] specialBarriers) {
+                                     Blob[] hazards, boolean[] specialBarriers, boolean requireRoute) {
         BlastAutoAqua.Action action = BlastAutoAqua.chooseAction(
-                hero, safe, distances, room, treasure, hazards, specialBarriers);
+                hero, safe, distances, room, treasure, hazards, specialBarriers, requireRoute);
         if (action == BlastAutoAqua.Action.MOVE) return Action.MOVE;
         if (action == BlastAutoAqua.Action.THROW) return Action.USE;
         return Action.NONE;

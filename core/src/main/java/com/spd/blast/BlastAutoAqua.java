@@ -175,6 +175,12 @@ final class BlastAutoAqua {
     static Action chooseAction(Hero hero, boolean[] safe, int[] distances,
                                Room room, int goal, Blob[] hazards,
                                boolean[] specialBarriers) {
+        return chooseAction(hero, safe, distances, room, goal, hazards, specialBarriers, false);
+    }
+
+    static Action chooseAction(Hero hero, boolean[] safe, int[] distances,
+                               Room room, int goal, Blob[] hazards,
+                               boolean[] specialBarriers, boolean requireRoute) {
         Level level = Dungeon.level;
         if (safe.length != level.length() || distances.length != level.length()
                 || specialBarriers.length != level.length()
@@ -184,13 +190,14 @@ final class BlastAutoAqua {
         if (hero.belongings.lostInventory()) return Action.NONE;
         AquaBrew aqua = hero.belongings.getItem(AquaBrew.class);
         if (aqua == null || aqua.quantity() <= 0) return Action.NONE;
+        TrapsRoom cleared = room == null ? BlastAutoSpecialRooms.clearedTrapRoom(level, hero) : null;
 
         ArrayList<Integer> trapCells = new ArrayList<>();
         boolean[] centers = new boolean[level.length()];
         int width = level.width();
         for (Trap trap : level.traps.valueList()) {
             int cell = trap.pos;
-            if (!level.insideMap(cell)) continue;
+            if (!level.insideMap(cell) || (cleared != null && cleared.inside(level.cellToPoint(cell)))) continue;
             boolean vent = room instanceof ToxicGasRoom
                     && BlastAutoToxicRoom.activeVent(level, trap);
             if ((safe[cell] && !vent)
@@ -265,6 +272,7 @@ final class BlastAutoAqua {
             if (countTargets(coverage, trapCells, true) == 0) continue;
             Score candidate = score(hero, level, coverage, trapCells, safe, distances,
                     goal, beforeGoalDistance, stand, room, hazards, specialBarriers);
+            if (requireRoute && !candidate.opensGoal) continue;
             if (better(candidate, best)) {
                 best = candidate;
                 bestCenter = center;
