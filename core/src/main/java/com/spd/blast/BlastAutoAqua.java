@@ -190,14 +190,14 @@ final class BlastAutoAqua {
         if (hero.belongings.lostInventory()) return Action.NONE;
         AquaBrew aqua = hero.belongings.getItem(AquaBrew.class);
         if (aqua == null || aqua.quantity() <= 0) return Action.NONE;
-        TrapsRoom cleared = room == null ? BlastAutoSpecialRooms.clearedTrapRoom(level, hero) : null;
+        boolean[] looted = room == null ? BlastAutoSpecialRooms.lootedRoomCells(level, hero, distances) : null;
 
         ArrayList<Integer> trapCells = new ArrayList<>();
         boolean[] centers = new boolean[level.length()];
         int width = level.width();
         for (Trap trap : level.traps.valueList()) {
             int cell = trap.pos;
-            if (!level.insideMap(cell) || (cleared != null && cleared.inside(level.cellToPoint(cell)))) continue;
+            if (!level.insideMap(cell) || (looted != null && looted[cell])) continue;
             boolean vent = room instanceof ToxicGasRoom
                     && BlastAutoToxicRoom.activeVent(level, trap);
             if ((safe[cell] && !vent)

@@ -9,11 +9,13 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Levitation;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
+import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.HallsLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
@@ -22,6 +24,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.treasure.VaultLaserTreasureRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretChestChasmRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretHoardRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretSummoningRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.TrapsRoom;
@@ -223,6 +226,7 @@ public final class BlastAutoRoomVisionTest {
     private static void summoning() {
         Hall level = new Hall(new SecretSummoningRoom());
         Hero hero = hero(level, START);
+        treasure(level, Heap.Type.SKELETON);
         int trap = DOOR + 3;
         level.map[trap] = Terrain.SECRET_TRAP;
         SummoningTrap summoning = new SummoningTrap();
@@ -234,7 +238,53 @@ public final class BlastAutoRoomVisionTest {
                 && hero.curAction.dst == DOOR, "approach a room with an unseen active summoning trap");
         summoning.active = false;
         check(plan(level, hero) == BlastAutoSpecialRooms.Action.NONE,
-                "do not approach a completed summoning room");
+                "do not approach a summoning room without active traps");
+        summoning.active = true;
+        level.heaps.remove(TREASURE);
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.NONE,
+                "leave remaining summoning traps when the loot has been collected");
+    }
+
+    private static void lootedRoomTrapClearing() {
+        Level level = new Hall(new SecretHoardRoom());
+        Hero hero = hero(level, START);
+        Heap chest = treasure(level, Heap.Type.LOCKED_CHEST);
+        int cell = DOOR + 3;
+        level.map[cell] = Terrain.TRAP;
+        level.traps.put(cell, new FrostTrap().reveal().set(cell));
+        level.buildFlagMaps();
+        hero.fieldOfView[cell] = true;
+        hero.belongings.backpack.items.add(new Brew());
+        hero.belongings.backpack.items.add(new Dart() {
+            @Override
+            public void cast(Hero user, int target) {}
+        });
+        boolean[] path = safe(hero);
+        path[cell] = false;
+        PathFinder.buildDistanceMap(hero.pos, path);
+        int[] distances = PathFinder.distance.clone();
+
+        check(BlastAutoTrapClearer.chooseAction(hero, path, distances) == BlastAutoTrapClearer.Action.THROW,
+                "a sealed chest keeps the secret room's traps eligible");
+        chest.type = Heap.Type.HEAP;
+        chest.items.add(new Gold());
+        check(!BlastAutoSpecialRooms.lootedRoomCells(level, hero, distances)[cell],
+                "an open chest with uncollected loot still needs access");
+        level.heaps.remove(TREASURE);
+        boolean[] looted = BlastAutoSpecialRooms.lootedRoomCells(level, hero, distances);
+        check(looted[cell] && !looted[DOOR], "exclude the room interior and keep its entrance eligible");
+        check(BlastAutoTrapClearer.chooseAction(hero, path, distances) == BlastAutoTrapClearer.Action.NONE,
+                "ordinary trap triggering must skip a looted secret room");
+        check(BlastAutoAqua.chooseAction(hero, path, distances, null, -1,
+                NO_HAZARDS, new boolean[level.length()]) == BlastAutoAqua.Action.NONE,
+                "generic water must skip a looted secret room");
+
+        hero.pos = DOOR + 2;
+        Arrays.fill(path, false);
+        path[hero.pos] = true;
+        PathFinder.buildDistanceMap(hero.pos, path);
+        check(!BlastAutoSpecialRooms.lootedRoomCells(level, hero, PathFinder.distance)[cell],
+                "allow necessary trap clearing to leave a looted room");
     }
 
     private static void vault() throws ReflectiveOperationException {
@@ -324,6 +374,7 @@ public final class BlastAutoRoomVisionTest {
         flight(new SecretChestChasmRoom(), true);
         eternalFire();
         summoning();
+        lootedRoomTrapClearing();
         vault();
         pausedVaultInteraction();
         lightTorch();

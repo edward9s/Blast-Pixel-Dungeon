@@ -23,7 +23,9 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SpecialRoom
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.TrapsRoom;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.watabou.utils.PathFinder;
+import com.watabou.utils.Point;
 
+import java.util.Arrays;
 import java.util.function.IntPredicate;
 
 /** Clears the magical-fire barrier and opens trapped treasure rooms with native items. */
@@ -134,20 +136,39 @@ final class BlastAutoSpecialRooms {
         return null;
     }
 
-    static TrapsRoom clearedTrapRoom(Level level, Hero hero) {
-        if (!(level instanceof RegularLevel)) return null;
-        TrapsRoom room = (TrapsRoom) ((RegularLevel) level).room(TrapsRoom.class);
-        if (room == null || unopenedChest(level, room) != null) return null;
+    static boolean hasPendingLoot(Level level, Hero hero, Room room) {
         for (Heap heap : level.heaps.valueList()) {
-            if (heap.type != Heap.Type.HEAP || !room.inside(level.cellToPoint(heap.pos))) continue;
+            if (!room.inside(level.cellToPoint(heap.pos)) || heap.type == Heap.Type.FOR_SALE) continue;
+            if (heap.type != Heap.Type.HEAP) return true;
             Item loot = BlastAutoPickup.firstEligibleItem(heap, item ->
                     (BlastAutoPickup.isPickupType(item, BlastAutoPickupPolicy::isInstantPickup)
                             || BlastAutoEquipment.canPickup(hero, item))
                             && BlastAutoPickup.canCollectFromHeap(hero, item,
                                     BlastAutoPickupPolicy::isInstantPickup));
-            if (loot != null) return null;
+            if (loot != null) return true;
         }
-        return room;
+        return false;
+    }
+
+    /** Skip traps in looted side rooms unless the hero still needs a way out. */
+    static boolean[] lootedRoomCells(Level level, Hero hero, int[] distances) {
+        boolean[] cells = new boolean[level.length()];
+        if (!(level instanceof RegularLevel)) return cells;
+        Point position = level.cellToPoint(hero.pos);
+        int width = level.width();
+        for (Room room : ((RegularLevel) level).rooms()) {
+            if (!(room instanceof SpecialRoom) || room.maxConnections(Room.ALL) != 1
+                    || room.isEntrance() || room.isExit()) continue;
+            SpecialRoom sideRoom = (SpecialRoom) room;
+            if (!knownEntrance(level, hero, sideRoom)) continue;
+            int exit = level.pointToCell(sideRoom.entrance());
+            if (room.inside(position) && distances[exit] == Integer.MAX_VALUE) continue;
+            if (hasPendingLoot(level, hero, room)) continue;
+            for (int y = room.top + 1; y < room.bottom; y++) {
+                Arrays.fill(cells, y * width + room.left + 1, y * width + room.right, true);
+            }
+        }
+        return cells;
     }
 
     static boolean finishFlight(boolean atEntrance, boolean chestClosed, boolean retreat) {

@@ -663,6 +663,7 @@ final class BlastAutoTrapClearer {
         if (safe.length != level.length() || distances.length != level.length()) {
             throw new IllegalArgumentException("Invalid trap clearance navigation map");
         }
+        boolean[] looted = aimedOnly ? null : BlastAutoSpecialRooms.lootedRoomCells(level, hero, distances);
         WandOfCorrosion corrosionWand = readyCorrosionWand(hero);
         Trap chosen = null;
         int bestStand = -1;
@@ -676,7 +677,7 @@ final class BlastAutoTrapClearer {
         for (Trap trap : level.traps.valueList()) {
             if (aimedOnly && !aimedTrap(trap)) continue;
             int cell = trap.pos;
-            if (!level.insideMap(cell) || !trap.active
+            if (!level.insideMap(cell) || (looted != null && looted[cell]) || !trap.active
                     || !(level.visited[cell] || level.mapped[cell] || hero.fieldOfView[cell])) {
                 continue;
             }

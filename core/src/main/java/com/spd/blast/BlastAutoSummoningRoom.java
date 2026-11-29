@@ -97,6 +97,8 @@ final class BlastAutoSummoningRoom {
         if (safe.length != level.length() || distances.length != level.length()
                 || specialBarriers.length != level.length())
             throw new IllegalArgumentException("Invalid secret summoning room maps");
+        if (!BlastAutoSpecialRooms.hasPendingLoot(level, hero, room))
+            return BlastAutoSpecialRooms.Action.NONE;
 
         BlastBombManiac maniac = BlastBombManiac.current();
         boolean indestructible = hero.buff(BlastIndestructible.class) != null
