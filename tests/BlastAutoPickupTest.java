@@ -2,6 +2,7 @@ package com.spd.blast;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.items.Dewdrop;
 import com.shatteredpixel.shatteredpixeldungeon.items.EnergyCrystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
@@ -31,8 +32,13 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Grim;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Greatsword;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass;
+import com.watabou.utils.PathFinder;
+import com.watabou.utils.SparseArray;
 
+import java.util.ArrayList;
 import java.util.function.Predicate;
 
 /** Automatic pickup: stackables plus separate, Blast-only instant pickups. */
@@ -97,6 +103,50 @@ public final class BlastAutoPickupTest {
         LeatherArmor better = new LeatherArmor();
         better.level(3);
         checkFullBackpack(armored, new LeatherArmor(), better, new LeatherArmor());
+        Dungeon.hero = null;
+    }
+
+    private static void testBombPickupPriority() {
+        Level level = Dungeon.level = new SewerLevel() {
+            {
+                rooms = new ArrayList<>();
+            }
+        };
+        level.setSize(7, 7);
+        level.heaps = new SparseArray<>();
+        Hero hero = Dungeon.hero = new Hero();
+        hero.pos = 24;
+        hero.fieldOfView = level.heroFOV;
+
+        Bomb bomb = new Bomb();
+        Heap bombs = new Heap();
+        bombs.pos = hero.pos - 2;
+        bombs.seen = true;
+        bombs.items.add(bomb);
+        level.heaps.put(bombs.pos, bombs);
+
+        Heap potions = new Heap();
+        potions.pos = hero.pos + 1;
+        potions.seen = true;
+        potions.items.add(new PotionOfHealing());
+        level.heaps.put(potions.pos, potions);
+
+        boolean[] safe = new boolean[level.length()];
+        for (int cell = bombs.pos; cell <= potions.pos; cell++) safe[cell] = true;
+        PathFinder.buildDistanceMap(hero.pos, safe);
+        int[] distances = PathFinder.distance.clone();
+        if (!BlastAutoPickup.chooseAction(hero, safe, distances, BLAST_INSTANT)
+                || !(hero.curAction instanceof HeroAction.Move) || hero.curAction.dst != hero.pos - 1) {
+            throw new AssertionError("A known bomb should be collected before ordinary loot");
+        }
+
+        bomb.fuse = new Bomb.Fuse();
+        if (!BlastAutoPickup.chooseAction(hero, safe, distances, BLAST_INSTANT)
+                || !(hero.curAction instanceof HeroAction.Move) || hero.curAction.dst != potions.pos) {
+            throw new AssertionError("A lit bomb must not attract auto-pickup");
+        }
+        BlastAutoPickup.reset();
+        Dungeon.level = null;
         Dungeon.hero = null;
     }
 
@@ -238,6 +288,7 @@ public final class BlastAutoPickupTest {
             throw new AssertionError("Only BlastPickup items bypass inventory capacity");
         }
         testFullBackpack();
+        testBombPickupPriority();
         System.out.println("BlastAutoPickupTest passed");
     }
 }

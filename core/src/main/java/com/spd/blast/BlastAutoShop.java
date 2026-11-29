@@ -12,6 +12,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArm
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband.Thievery;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
+import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
@@ -32,7 +33,7 @@ import java.util.Locale;
 final class BlastAutoShop {
     private static final int MAX_ARMBAND_LEVEL = 10;
 
-    private enum Priority { BAG, ALCHEMIZE, SUPPLY, STYLUS }
+    private enum Priority { BAG, ALCHEMIZE, BOMB, SUPPLY, STYLUS }
     private enum Payment {
         GOLD, STEAL, ARMBAND_INACTIVE, ARMBAND_CURSED, STEAL_UNCERTAIN,
         ARMBAND_NEEDS_CHARGE, INSUFFICIENT_GOLD;
@@ -229,6 +230,7 @@ final class BlastAutoShop {
             return hero.belongings.getItem(item.getClass()) == null ? Priority.BAG : null;
         }
         if (item instanceof Alchemize) return Priority.ALCHEMIZE;
+        if (item instanceof Bomb) return Priority.BOMB;
         if (item instanceof Stylus) return Priority.STYLUS;
         return isSupply(item, hasHolster) ? Priority.SUPPLY : null;
     }

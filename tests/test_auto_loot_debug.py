@@ -27,20 +27,21 @@ class AutoLootDebugTest(unittest.TestCase):
         self.assertIn("if (BlastSettings.debugLog())", LOG)
 
     def test_debug_file_is_per_save_and_exported(self):
-        self.assertIn('private static final String FILE_NAME = "blast-debug.txt";', LOG)
+        self.assertIn('static final String FILE_NAME = "blast-debug.json";', LOG)
         self.assertIn("GamesInProgress.gameFolder(slot) + \"/\" + FILE_NAME", LOG)
         self.assertIn("FileUtils.getFileHandle(path)", LOG)
-        self.assertIn("file.write(append)", LOG)
-        self.assertIn("writer.flush();", LOG)
+        self.assertIn('writer.writeBytes("[]");', LOG)
+        self.assertIn('writer.writeBytes("\\n]");', LOG)
         self.assertIn("open(false);", LOG)
         self.assertIn("FileUtils.deleteFile(GamesInProgress.gameFolder(slot)", LOG)
-        self.assertIn("if (!value) BlastLog.stop();", SETTINGS)
+        self.assertIn("else BlastLog.stop();", SETTINGS)
         self.assertIn("BlastLog.beginGame(GamesInProgress.curSlot)", INTERLEVEL_PATCH)
         self.assertEqual(
             INTERLEVEL_PATCH.count("BlastLog.beginGame(GamesInProgress.curSlot)"), 2
         )
         self.assertIn("patch_interlevel_debug.py", APPLY)
         self.assertIn("replaceSnapshot(sourceDir, targetDir, false)", SAVE_TRANSFER)
+        self.assertIn("synchronized (BlastLog.class)", SAVE_TRANSFER)
 
     def test_nearby_visible_loot_only_and_no_pickup_side_effects(self):
         diagnostic = PICKUP.split("static String nearbyDiagnostic(", 1)[1].split(
