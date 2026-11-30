@@ -15,6 +15,12 @@ def patch_cell_selector(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
     source = replace_once(
         source,
+        "\tpublic Listener listener = null;",
+        "\tpublic volatile Listener listener = null;",
+        "targeting listener visibility on the actor thread"
+    )
+    source = replace_once(
+        source,
         "if (enabled && Dungeon.hero.ready && !GameScene.interfaceBlockingHero()",
         "if ((enabled || com.spd.blast.BlastSettings.testAutoPlay())"
         " && (Dungeon.hero.ready || com.spd.blast.BlastSettings.testAutoPlay())"

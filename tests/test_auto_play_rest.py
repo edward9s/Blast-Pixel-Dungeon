@@ -27,7 +27,7 @@ class AutoPlayRestTests(unittest.TestCase):
         execute = method(source, "public static boolean performManualInput(Hero hero) {")
         self.assertIn("pendingManualInput.set(new ManualRest(hero, level, fullRest))", request)
         self.assertIn("if (hero.ready) hero.next();", request)
-        self.assertIn("pendingManualInput.getAndSet(null)", execute)
+        self.assertIn("pendingManualInput.compareAndSet(input, null)", execute)
         self.assertIn("input.hero != hero || input.level != Dungeon.level", execute)
         self.assertLess(execute.index("hero.curAction = null"), execute.index("hero.rest("))
         self.assertIn("hero.rest(((ManualRest) input).fullRest);\n            return true;", execute)

@@ -4,12 +4,15 @@ from pathlib import Path
 import sys
 
 
+def replace_once(source: str, old: str, new: str, path: Path) -> str:
+    if source.count(old) != 1:
+        raise SystemExit(f"{path}: expected one {old!r}")
+    return source.replace(old, new, 1)
+
+
 def patch(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
     anchor = "\tpublic boolean tryToZap( Hero owner, int target ){"
-    count = source.count(anchor)
-    if count != 1:
-        raise SystemExit(f"{path}: expected one Wand.tryToZap anchor, found {count}")
 
     addition = (
         "\t/** Side-effect-free eligibility for automatic wand selection. */\n"
@@ -23,11 +26,41 @@ def patch(path: Path) -> None:
         "\t\tif (new Ballistica(hero.pos, target, collisionProperties(target)).collisionPos == hero.pos) return false;\n"
         "\t\tcurUser = hero;\n"
         "\t\tcurItem = this;\n"
-        "\t\tblastZapper.onSelect(target, true);\n"
-        "\t\treturn true;\n"
+        "\t\treturn blastZapper.cast(target, true);\n"
+        "\t}\n\n"
+        "\tpublic void blastSelectZap(Hero hero, Item source) {\n"
+        "\t\tGameScene.selectCell(new CellSelector.Listener() {\n"
+        "\t\t\t@Override\n"
+        "\t\t\tpublic void onSelect(Integer target) {\n"
+        "\t\t\t\tif (target != null) {\n"
+        "\t\t\t\t\tcom.spd.blast.BlastAutoPlay.requestManualZap(hero, Wand.this, source, target);\n"
+        "\t\t\t\t}\n"
+        "\t\t\t}\n\n"
+        "\t\t\t@Override\n"
+        "\t\t\tpublic String prompt() {\n"
+        "\t\t\t\treturn blastZapper.prompt();\n"
+        "\t\t\t}\n"
+        "\t\t});\n"
+        "\t}\n\n"
+        "\tpublic boolean blastManualZap(Hero hero, Item source, int target) {\n"
+        "\t\tif (source instanceof MagesStaff) {\n"
+        "\t\t\tMagesStaff staff = (MagesStaff) source;\n"
+        "\t\t\tcursed = staff.cursed || staff.hasCurseEnchant();\n"
+        "\t\t}\n"
+        "\t\tcurUser = hero;\n"
+        "\t\tcurItem = this;\n"
+        "\t\treturn blastZapper.cast(target, false);\n"
         "\t}\n\n"
     )
-    source = source.replace(anchor, addition + anchor, 1)
+    source = replace_once(source, anchor, addition + anchor, path)
+    execute = "\tpublic void execute( Hero hero, String action ) {\n"
+    source = replace_once(
+        source, execute,
+        execute + "\t\tif (action.equals(AC_ZAP) && com.spd.blast.BlastSettings.testAutoPlay()) {\n"
+        "\t\t\tblastSelectZap(hero, this);\n"
+        "\t\t\treturn;\n"
+        "\t\t}\n", path,
+    )
     declaration = "\tprotected static CellSelector.Listener zapper = new  CellSelector.Listener() {"
     zapper = (
         "\t/** True only while executing the effects of an automatic cast. */\n"
@@ -39,9 +72,9 @@ def patch(path: Path) -> None:
     listener = "\t\tpublic void onSelect( Integer target ) {"
     selector = (
         "\t\tpublic void onSelect( Integer target ) {\n"
-        "\t\t\tonSelect(target, false);\n"
+        "\t\t\tcast(target, false);\n"
         "\t\t}\n\n"
-        "\t\tvoid onSelect(Integer target, boolean automatic) {"
+        "\t\tboolean cast(Integer target, boolean automatic) {"
     )
     effect = "\t\t\t\t\t\t\tcurWand.onZap(shot);"
     flagged = (
@@ -57,9 +90,21 @@ def patch(path: Path) -> None:
         (declaration, zapper), (listener, selector), (effect, flagged),
         (end, "\n\t}\n\t\n\tpublic class Charger"),
     ):
-        if source.count(old) != 1:
-            raise SystemExit(f"{path}: expected one {old!r}")
-        source = source.replace(old, new, 1)
+        source = replace_once(source, old, new, path)
+
+    # A rejected target must leave the hero's turn available to auto-play.
+    start = "\t\tboolean cast(Integer target, boolean automatic) {"
+    end = "\n\t\t}\n\t\t\n\t\t@Override\n\t\tpublic String prompt()"
+    before, cast = source.split(start, 1)
+    cast, after = cast.split(end, 1)
+    if cast.count("return;") != 5:
+        raise SystemExit(f"{path}: unexpected native wand cast exits")
+    cast = replace_once(cast, "curUser.spendAndNext(Actor.TICK);\n\t\t\t\t\t\treturn;",
+                        "curUser.spendAndNext(Actor.TICK);\n\t\t\t\t\t\treturn true;", path)
+    cast = cast.replace("return;", "return false;")
+    cast = replace_once(cast, "\t\t\t\t\tcurWand.cursedKnown = true;",
+                        "\t\t\t\t\tcurWand.cursedKnown = true;\n\t\t\t\t\treturn true;", path)
+    source = before + start + cast + "\n\t\t\treturn false;" + end + after
     path.write_text(source, encoding="utf-8")
     print(f"patched {path}: automatic wand targeting")
 
@@ -67,16 +112,22 @@ def patch(path: Path) -> None:
 def patch_staff(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
     anchor = "\tpublic MagesStaff() {"
-    count = source.count(anchor)
-    if count != 1:
-        raise SystemExit(f"{path}: expected one MagesStaff constructor anchor, found {count}")
     addition = (
         "\t/** Expose the imbued wand while preserving the staff's curse restriction. */\n"
         "\tpublic Wand blastAutoPlayWand() {\n"
         "\t\treturn cursed || hasCurseEnchant() ? null : wand;\n"
         "\t}\n\n"
     )
-    path.write_text(source.replace(anchor, addition + anchor, 1), encoding="utf-8")
+    source = replace_once(source, anchor, addition + anchor, path)
+    execute = "\tpublic void execute(Hero hero, String action) {\n"
+    source = replace_once(
+        source, execute,
+        execute + "\t\tif (action.equals(AC_ZAP) && wand != null && com.spd.blast.BlastSettings.testAutoPlay()) {\n"
+        "\t\t\twand.blastSelectZap(hero, this);\n"
+        "\t\t\treturn;\n"
+        "\t\t}\n", path,
+    )
+    path.write_text(source, encoding="utf-8")
     print(f"patched {path}: imbued wand access for auto-play")
 
 

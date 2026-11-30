@@ -20,6 +20,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Sheep;
 import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
@@ -101,6 +103,19 @@ public final class BlastAutoPlay {
         ManualRest(Hero hero, Level level, boolean fullRest) {
             super(hero, level);
             this.fullRest = fullRest;
+        }
+    }
+
+    private static final class ManualZap extends ManualInput {
+        final Wand wand;
+        final Item source;
+        final int target;
+
+        ManualZap(Hero hero, Level level, Wand wand, Item source, int target) {
+            super(hero, level);
+            this.wand = wand;
+            this.source = source;
+            this.target = target;
         }
     }
 
@@ -385,12 +400,25 @@ public final class BlastAutoPlay {
         if (hero.ready) hero.next();
     }
 
-    /** Actor-thread dispatch; returns true when native rest has spent this turn. */
+    /** The render loop wakes the hero once the targeting UI has closed. */
+    public static void requestManualZap(Hero hero, Wand wand, Item source, int target) {
+        pendingManualInput.set(new ManualZap(hero, Dungeon.level, wand, source, target));
+    }
+
+    /** Returns true when native rest or a wand cast owns this turn. */
     public static boolean performManualInput(Hero hero) {
         if (!BlastSettings.testAutoPlay()) return false;
-        ManualInput input = pendingManualInput.getAndSet(null);
+        ManualInput input = pendingManualInput.get();
+        if (input instanceof ManualZap && GameScene.manualInputPending()) return false;
+        if (!pendingManualInput.compareAndSet(input, null)) return false;
         resetForLevel(hero);
         if (input == null || input.hero != hero || input.level != Dungeon.level) return false;
+        if (input instanceof ManualZap) {
+            ManualZap zap = (ManualZap) input;
+            if (!hero.belongings.contains(zap.source)) return false;
+            interruptForItemAction(hero);
+            return zap.wand.blastManualZap(hero, zap.source, zap.target);
+        }
         progress.reset();
         // Hero.handle() alone decides when a native lastAction is superseded.
         hero.resting = false;
@@ -435,13 +463,17 @@ public final class BlastAutoPlay {
     public static void beginItemAction(Hero hero) {
         if (!BlastSettings.testAutoPlay() || BlastAutoFood.isEatingAutomatically()
                 || BlastAutoEquipment.isUsingAutomatically()) return;
+        interruptForItemAction(hero);
+        pendingManualInput.set(null);
+    }
+
+    private static void interruptForItemAction(Hero hero) {
         resetForLevel(hero);
         BlastAutoFood.stopFeeding();
         retainNativeManualTravel(hero);
         progress.reset();
         manualAction = false;
         manualConfirmationHero = null;
-        pendingManualInput.set(null);
         hero.curAction = null;
         // Item use may interrupt a current action but must retain saved movement.
         hero.resting = false;
@@ -548,15 +580,16 @@ public final class BlastAutoPlay {
     /** Manual targeting pauses auto play; the game menu no longer does. */
     public static boolean pauseForManualInput(Hero hero) {
         if (!GameScene.manualInputPending()) return false;
-        waitingForInput = true;
         hero.ready = true;
+        waitingForInput = true;
         BlastAutoShop.logControl(hero, "waiting-for-input");
         return true;
     }
 
     /** The render loop wakes the actor after a selection ends or is cancelled. */
     public static void resumeIfInputFinished() {
-        if (!waitingForInput || GameScene.manualInputPending()) return;
+        if ((!waitingForInput && !(pendingManualInput.get() instanceof ManualZap))
+                || GameScene.manualInputPending()) return;
         waitingForInput = false;
         Hero hero = Dungeon.hero;
         if (BlastSettings.testAutoPlay() && hero != null && hero.ready
