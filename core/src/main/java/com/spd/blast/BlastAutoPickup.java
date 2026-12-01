@@ -13,6 +13,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.Key;
@@ -303,6 +304,7 @@ public final class BlastAutoPickup {
     static boolean bypassesBackpack(Item item, Predicate<Item> instantPickup) {
         return item instanceof Key || item instanceof Gold
                 || item instanceof EnergyCrystal || item instanceof DriedRose.Petal
+                || item instanceof TimekeepersHourglass.sandBag
                 || instantPickup.test(item);
     }
 
@@ -326,6 +328,7 @@ public final class BlastAutoPickup {
         if (item instanceof DriedRose.Petal) {
             return canUpgradeRose(hero.belongings.getItem(DriedRose.class));
         }
+        if (item instanceof TimekeepersHourglass.sandBag) return BlastAutoArtifacts.canUseSand(hero);
         if (bypassesBackpack(item, instantPickup)) return true;
         if (item instanceof Dewdrop) {
             Waterskin waterskin = hero.belongings.getItem(Waterskin.class);

@@ -226,7 +226,7 @@ final class BlastAutoCombat {
         return Action.QUEUED;
     }
 
-    private static ArrayList<Mob> enemies(Hero hero) {
+    static ArrayList<Mob> enemies(Hero hero) {
         ArrayList<Mob> targets = new ArrayList<>();
         for (Mob mob : Dungeon.level.mobs) {
             if (canTarget(hero, mob)) targets.add(mob);

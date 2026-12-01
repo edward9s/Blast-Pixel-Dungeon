@@ -47,7 +47,7 @@ public final class BlastAutoFood {
 
     /** Preserve one ration and one meat per Pasty before comparing edible quantities. */
     static Food mostAbundant(Iterable<? extends Food> foods) {
-        return chooseFood(foods, Float.POSITIVE_INFINITY, 1f, false);
+        return chooseFood(foods, Float.POSITIVE_INFINITY, 1f, false, false);
     }
 
     /** Meat Pie's WellFed buff freezes hunger for 450 turns (150 on diet).
@@ -64,12 +64,16 @@ public final class BlastAutoFood {
     /** Prefer the largest usable portion; use stack size to break equal-satiety ties. */
     static Food bestFitWithin(Iterable<? extends Food> foods,
                               float remainingHunger, float foodMultiplier) {
-        return chooseFood(foods, remainingHunger, foodMultiplier, true);
+        return chooseFood(foods, remainingHunger, foodMultiplier, true, false);
+    }
+
+    static Food surplusForHorn(Iterable<? extends Food> foods) {
+        return chooseFood(foods, Float.POSITIVE_INFINITY, 1f, true, true);
     }
 
     private static Food chooseFood(Iterable<? extends Food> foods,
                                    float remainingHunger, float foodMultiplier,
-                                   boolean preferSatiety) {
+                                   boolean preferSatiety, boolean reserveMeal) {
         int pasties = 0;
         int rations = 0;
         int meats = 0;
@@ -82,6 +86,7 @@ public final class BlastAutoFood {
 
         int availableRations = Math.max(0, rations - pasties);
         int availableMeats = Math.max(0, meats - pasties);
+        int plainPortions = availableRations + availableMeats;
         Food selected = null;
         int mostAvailable = 0;
         float mostSatiety = 0f;
@@ -97,6 +102,8 @@ public final class BlastAutoFood {
                 available = Math.min(available, availableRations);
             } else if (pieMeat(food)) {
                 available = Math.min(available, availableMeats);
+            } else {
+                plainPortions += available;
             }
             if (available > 0 && (selected == null
                     || (preferSatiety && food.energy > mostSatiety)
@@ -107,7 +114,7 @@ public final class BlastAutoFood {
                 mostSatiety = food.energy;
             }
         }
-        return selected;
+        return reserveMeal && plainPortions <= 1 ? null : selected;
     }
 
     /** Use cleansing as a fallback only when hunger is still visible. */

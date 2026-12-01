@@ -24,7 +24,31 @@ def patch(path: Path) -> None:
         raise SystemExit(f"{path}: native AlchemistsToolkit is already patched")
     if source.count(anchor) != 1:
         raise SystemExit(f"{path}: expected one native AlchemistsToolkit.availableEnergy anchor")
-    path.write_text(source.replace(anchor, replacement, 1), encoding="utf-8")
+    manual_one = (
+        "\t\t\t\t\t\t\tDungeon.energy -= 6;\n"
+        "\t\t\t\t\t\t\tSample.INSTANCE.play(Assets.Sounds.DRINK);\n"
+        "\t\t\t\t\t\t\tSample.INSTANCE.playDelayed(Assets.Sounds.PUFF, 0.5f);\n"
+        "\t\t\t\t\t\t\tDungeon.hero.sprite.operate(Dungeon.hero.pos);\n"
+        "\t\t\t\t\t\t\tupgrade();\n"
+        "\t\t\t\t\t\t\tCatalog.countUse(AlchemistsToolkit.class);"
+    )
+    if source.count(manual_one) != 1:
+        raise SystemExit(f"{path}: expected one native single-level energize action")
+    auto_energize = """
+\tpublic boolean blastEnergize(Hero hero) {
+\t\tif (Dungeon.energy < 6 || !actions(hero).contains(AC_ENERGIZE)) return false;
+\t\thero.busy();
+\t\tenergizeOnce(hero);
+\t\treturn true;
+\t}
+
+\tprivate void energizeOnce(Hero hero) {
+""" + manual_one.replace("\t" * 7, "\t" * 2).replace("Dungeon.hero", "hero") + """
+\t}
+
+"""
+    source = source.replace(manual_one, "\t\t\t\t\t\t\tenergizeOnce(Dungeon.hero);", 1)
+    path.write_text(source.replace(anchor, auto_energize + replacement, 1), encoding="utf-8")
 
 
 if __name__ == "__main__":

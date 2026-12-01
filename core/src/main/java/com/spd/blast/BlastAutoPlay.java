@@ -47,6 +47,7 @@ public final class BlastAutoPlay {
     private static final BlastAutoRoaming roaming = new BlastAutoRoaming();
     private static final BlastAutoProgressGuard progress = new BlastAutoProgressGuard();
     private static final BlastAutoHarvest harvesting = new BlastAutoHarvest();
+    private static final BlastAutoArtifacts artifacts = new BlastAutoArtifacts();
     private static Char lastAttacker;
     private static int attackerCell = -1;
     private static int attackerTurns;
@@ -205,6 +206,7 @@ public final class BlastAutoPlay {
         roaming.reset();
         progress.reset();
         harvesting.reset();
+        artifacts.reset();
         lastAttacker = null;
         attackerCell = -1;
         attackerTurns = 0;
@@ -908,6 +910,9 @@ public final class BlastAutoPlay {
         }
 
         // Blast-specific tactics are isolated from the portable AI policy.
+        debugDecision = "artifact-combat";
+        if (BlastAutoArtifacts.trainInCombat(hero)) return true;
+
         debugDecision = "bomb";
         if (BlastAutoBombAI.actAgainstOtherEnemies(hero)) return true;
 
@@ -916,6 +921,9 @@ public final class BlastAutoPlay {
         debugDecision = "aimed-trap";
         if (BlastAutoTrapClearer.chooseAimedAction(hero, safe, distances)
                 == BlastAutoTrapClearer.Action.THROW) return true;
+
+        debugDecision = "artifact-stealth";
+        if (!hazardous && !specialBarriers[hero.pos] && BlastAutoArtifacts.trainStealth(hero)) return true;
 
         debugDecision = "combat";
         BlastAutoCombat.Action combat = BlastAutoCombat.chooseAction(hero, safe, distances);
@@ -1100,9 +1108,17 @@ public final class BlastAutoPlay {
         if (BlastAutoEquipment.lightTorch(hero,
                 !BlastAutoEnvironment.hazardousAt(hero.pos, hazards) && !specialBarriers[hero.pos])) return true;
 
+        boolean canTrainArtifact = !hazardous && !specialBarriers[hero.pos]
+                && !collapsing && !attackWarningAt(hero.pos) && !hasVisibleEnemy(hero);
+        debugDecision = "artifact-feed";
+        if (canTrainArtifact && BlastAutoArtifacts.feed(hero)) return true;
+
         // Use a known pot or a ready equipped toolkit; never navigate to an alchemy site.
         debugDecision = "alchemy";
         if (BlastAutoAlchemy.brewIfPossible(hero, safe[hero.pos])) return true;
+
+        debugDecision = "artifact-training";
+        if (canTrainArtifact && artifacts.trainWhileIdle(hero)) return true;
 
         // Finish quenching toxic vents before unrelated loot or crystal-door
         // interactions can draw the hero away from the gas room.
@@ -1410,6 +1426,7 @@ public final class BlastAutoPlay {
         roaming.reset();
         progress.reset();
         harvesting.reset();
+        artifacts.reset();
         lastAttacker = null;
         attackerCell = -1;
         attackerTurns = 0;

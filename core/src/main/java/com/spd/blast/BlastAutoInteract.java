@@ -9,6 +9,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultMirror;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.DwarfToken;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SkeletonKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.CrystalVaultRoom;
@@ -129,17 +130,26 @@ public final class BlastAutoInteract {
             wornKeys = Notes.keyCount(new WornKey(Dungeon.depth));
         }
 
-        if (demolishLastCrystalChest(hero, safe, distances, crystalKeys)) return true;
+        SkeletonKey skeletonKey = BlastAutoArtifacts.skeletonKey(hero);
+        if (demolishLastCrystalChest(hero, safe, distances, crystalKeys, skeletonKey)) return true;
 
         int target = -1;
         int stand = -1;
         int steps = Integer.MAX_VALUE;
         boolean chest = false;
+        boolean artifact = false;
         int bestPriority = Integer.MIN_VALUE;
 
         for (Heap heap : level.heaps.valueList()) {
-            if (!heap.seen || !canOpen(heap.type, goldenKeys, crystalKeys)) continue;
-            int candidate = nearestStand(level, heap.pos, true, safe, distances);
+            if (!heap.seen) continue;
+            boolean locked = heap.type == Heap.Type.LOCKED_CHEST || heap.type == Heap.Type.CRYSTAL_CHEST;
+            boolean useArtifact = locked && skeletonKey != null && skeletonKey.blastCanOpen(hero, heap.pos);
+            if (!useArtifact && !canOpen(heap.type, goldenKeys, crystalKeys)) continue;
+            int candidate = nearestStand(level, heap.pos, !useArtifact, safe, distances);
+            if (candidate < 0 && useArtifact && canOpen(heap.type, goldenKeys, crystalKeys)) {
+                useArtifact = false;
+                candidate = nearestStand(level, heap.pos, true, safe, distances);
+            }
             int priority = BlastAutoCrystalRooms.priority(level, hero, heap.pos, true);
             if (candidate >= 0 && BlastAutoCrystalRooms.replace(
                     priority, bestPriority, distances[candidate], steps)) {
@@ -147,16 +157,19 @@ public final class BlastAutoInteract {
                 stand = candidate;
                 steps = distances[candidate];
                 chest = true;
+                artifact = useArtifact;
                 bestPriority = priority;
             }
         }
 
-        if (ironKeys > 0 || crystalKeys > 0 || wornKeys > 0) {
+        if (ironKeys > 0 || crystalKeys > 0 || wornKeys > 0 || skeletonKey != null) {
             for (int cell = 0; cell < level.length(); cell++) {
-                if (!(level.visited[cell] || level.mapped[cell] || hero.fieldOfView[cell])
-                        || !canUnlock(level.map[cell], ironKeys, crystalKeys, wornKeys)) {
-                    continue;
-                }
+                if (!(level.visited[cell] || level.mapped[cell] || hero.fieldOfView[cell])) continue;
+                int terrain = level.map[cell];
+                boolean useArtifact = skeletonKey != null
+                        && (terrain == Terrain.LOCKED_DOOR || terrain == Terrain.CRYSTAL_DOOR)
+                        && Actor.findChar(cell) == null && skeletonKey.blastCanOpen(hero, cell);
+                if (!useArtifact && !canUnlock(terrain, ironKeys, crystalKeys, wornKeys)) continue;
                 int candidate = nearestStand(level, cell, false, safe, distances);
                 int priority = BlastAutoCrystalRooms.priority(level, hero, cell, false);
                 if (candidate >= 0 && BlastAutoCrystalRooms.replace(
@@ -165,6 +178,7 @@ public final class BlastAutoInteract {
                     stand = candidate;
                     steps = distances[candidate];
                     chest = false;
+                    artifact = useArtifact;
                     bestPriority = priority;
                 }
             }
@@ -172,6 +186,13 @@ public final class BlastAutoInteract {
 
         if (target < 0) return false;
         if (hero.pos == stand) {
+            if (artifact) {
+                if (!skeletonKey.blastOpen(hero, target)) {
+                    throw new IllegalStateException("Selected artifact lock became unavailable: " + target);
+                }
+                if (!chest) planDoorEntry(hero, target);
+                return true;
+            }
             hero.curAction = chest ? new HeroAction.OpenChest(target)
                     : new HeroAction.Unlock(target);
         } else {
@@ -183,7 +204,8 @@ public final class BlastAutoInteract {
 
     /** Recover the unchosen crystal vault chest after all crystal keys are spent. */
     private static boolean demolishLastCrystalChest(Hero hero, boolean[] safe,
-                                                    int[] distances, int crystalKeys) {
+                                                    int[] distances, int crystalKeys,
+                                                    SkeletonKey skeletonKey) {
         Level level = Dungeon.level;
         if (!(level instanceof RegularLevel) || Dungeon.branch != 0
                 || !BlastSettings.testAutoPlay()) return false;
@@ -205,6 +227,8 @@ public final class BlastAutoInteract {
         }
         if (chest == null) return false;
         if (crystalKeys != 0) return crystalChestBlocked(chest.pos, "crystal-key-available");
+        if (chest.seen && skeletonKey != null && skeletonKey.blastCanOpen(hero, chest.pos)
+                && nearestStand(level, chest.pos, false, safe, distances) >= 0) return false;
         if (remaining != 1) return crystalChestBlocked(chest.pos, "multiple-chests");
         if (timed) return crystalChestBlocked(chest.pos, "timed-mode");
         if (!hasRemote) return crystalChestBlocked(chest.pos, "no-remote-control");
