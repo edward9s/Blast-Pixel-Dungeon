@@ -12,6 +12,7 @@ AUTO = ROOT / "core/src/main/java/com/spd/blast/BlastAutoPlay.java"
 HERO = ROOT / "integration/shattered/patches/patch_hero.py"
 SCENE = ROOT / "integration/shattered/patches/patch_game_scene.py"
 CONTROLS = ROOT / "integration/shattered/patches/patch_auto_play_controls.py"
+WAND = ROOT / "integration/shattered/patches/patch_auto_play_wand.py"
 CHASM = ROOT / "integration/shattered/patches/patch_chasm.py"
 APPLY = ROOT / "integration/shattered/apply.sh"
 
@@ -96,7 +97,7 @@ class ManualPriorityTests(unittest.TestCase):
         execute = method(source, "public static boolean performManualInput(Hero hero) {")
         self.assertIn("pendingManualInput.set(new ManualCell(hero, level, cell))", request)
         self.assertIn("if (hero.ready) hero.next();", request)
-        self.assertIn("pendingManualInput.getAndSet(null)", execute)
+        self.assertIn("pendingManualInput.compareAndSet(input, null)", execute)
         self.assertIn("input.hero != hero || input.level != Dungeon.level", execute)
         self.assertNotIn("hero.lastAction = null", execute)
         self.assertIn("hero.handle(cell.destination)", execute)
@@ -114,6 +115,37 @@ class ManualPriorityTests(unittest.TestCase):
             self.assertIn("moveFromActions(", auto)
             self.assertNotIn("Dungeon.hero.ready = true", auto)
             self.assertIn("Dungeon.hero.ready = true", native)
+
+    def test_manual_zap_waits_for_the_selector_and_owns_the_hero_turn(self):
+        source = AUTO.read_text(encoding="utf-8")
+        request = method(source, "public static void requestManualZap(")
+        self.assertIn("pendingManualInput.set(new ManualZap", request)
+        self.assertNotIn("hero.next()", request)
+        execute = method(source, "public static boolean performManualInput(Hero hero) {")
+        self.assertLess(execute.index("input instanceof ManualZap && GameScene.manualInputPending()"),
+                        execute.index("pendingManualInput.compareAndSet(input, null)"))
+        self.assertIn("return zap.wand.blastManualZap(hero, zap.source, zap.target)", execute)
+        resume = method(source, "public static void resumeIfInputFinished() {")
+        self.assertIn("pendingManualInput.get() instanceof ManualZap", resume)
+        self.assertLess(resume.index("GameScene.manualInputPending()"), resume.index("hero.next()"))
+        pause = method(source, "public static boolean pauseForManualInput(Hero hero) {")
+        self.assertLess(pause.index("hero.ready = true"), pause.index("waitingForInput = true"))
+
+    def test_wand_and_staff_open_a_selector_without_starting_a_cast(self):
+        api = runpy.run_path(str(WAND))
+        with tempfile.TemporaryDirectory() as folder:
+            staff = Path(folder) / "MagesStaff.java"
+            staff.write_text("\tpublic MagesStaff() {\n\t}\n"
+                             "\tpublic void execute(Hero hero, String action) {\n"
+                             "\t\tsuper.execute(hero, action);\n\t}\n", encoding="utf-8")
+            api["patch_staff"](staff)
+            code = staff.read_text(encoding="utf-8")
+            self.assertLess(code.index("wand.blastSelectZap(hero, this)"),
+                            code.index("super.execute(hero, action)"))
+        patch = WAND.read_text(encoding="utf-8")
+        self.assertIn("if (target != null)", patch)
+        self.assertIn("BlastAutoPlay.requestManualZap(hero, Wand.this, source, target)", patch)
+        self.assertIn("return blastZapper.cast(target, false)", patch)
 
     def test_prompt_blocks_manual_action_completion(self):
         code = injection(HERO, "Hero.getCloser chasm confirmation")
