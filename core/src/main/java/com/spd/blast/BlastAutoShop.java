@@ -103,6 +103,7 @@ final class BlastAutoShop {
             trace.put("offers", offers);
         }
         boolean hasHolster = hero.belongings.getItem(MagicalHolster.class) != null;
+        Heap unaffordableBag = null;
         Heap target = null;
         Payment payment = null;
         Priority targetPriority = null;
@@ -139,6 +140,9 @@ final class BlastAutoShop {
             if (offers != null) {
                 logOffer(offers, heap, offered.name().toLowerCase(Locale.ROOT).replace('_', '-'));
             }
+            if (priority == Priority.BAG && offered == Payment.INSUFFICIENT_GOLD) {
+                unaffordableBag = heap;
+            }
             if (!offered.available()) continue;
 
             target = heap;
@@ -150,6 +154,10 @@ final class BlastAutoShop {
         if (targetPriority != Priority.BAG && BlastAutoEquipment.sellSpares(hero, shop)) {
             logDecision(hero, trace, "sell-spares", target);
             return true;
+        }
+        if (unaffordableBag != null && targetPriority != Priority.BAG && payment != Payment.STEAL) {
+            logDecision(hero, trace, "reserve-gold-for-bag", unaffordableBag);
+            return false;
         }
         if (target == null) {
             logDecision(hero, trace, "no-eligible-offer", null);
