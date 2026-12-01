@@ -911,7 +911,7 @@ public final class BlastAutoPlay {
 
         // Blast-specific tactics are isolated from the portable AI policy.
         debugDecision = "artifact-combat";
-        if (BlastAutoArtifacts.trainInCombat(hero)) return true;
+        if (BlastAutoArtifacts.trainInCombat(hero, safe)) return true;
 
         debugDecision = "bomb";
         if (BlastAutoBombAI.actAgainstOtherEnemies(hero)) return true;
@@ -1118,7 +1118,7 @@ public final class BlastAutoPlay {
         if (BlastAutoAlchemy.brewIfPossible(hero, safe[hero.pos])) return true;
 
         debugDecision = "artifact-training";
-        if (canTrainArtifact && artifacts.trainWhileIdle(hero)) return true;
+        if (canTrainArtifact && artifacts.trainWhileIdle(hero, safe)) return true;
 
         // Finish quenching toxic vents before unrelated loot or crystal-door
         // interactions can draw the hero away from the gas room.
@@ -1334,6 +1334,12 @@ public final class BlastAutoPlay {
         idleDistances = navigationDistances(hero.pos, safe, distances, idleSafe);
         debugDecision = "roam";
         int step = roamStep(hero, idleSafe, idleDistances);
+        if (canTrainArtifact && !hero.flying && !Dungeon.level.locked
+                && !(Dungeon.level instanceof com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel)
+                && BlastAutoArtifacts.raiseKeyWall(hero, safe, step)) {
+            debugDecision = "artifact-key-wall";
+            return true;
+        }
         if (step >= 0) {
             progress.intent(BlastAutoProgressGuard.Intent.ROAM);
             hero.curAction = new HeroAction.Move(step);

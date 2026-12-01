@@ -61,6 +61,7 @@ public final class BlastAutoInteractTest {
         };
         floor.setSize(9, 9);
         floor.heaps = new SparseArray<>();
+        floor.plants = new SparseArray<>();
         floor.traps = new SparseArray<>();
         floor.mobs = new HashSet<>();
         floor.blobs = new HashMap<>();
@@ -136,6 +137,27 @@ public final class BlastAutoInteractTest {
         floor.map[door] = Terrain.DOOR;
         check(true, BlastAutoInteract.enterUnlockedDoor(hero, safe),
                 "auto-play enters the door after the artifact unlocks it");
+
+        int north = hero.pos - floor.width();
+        for (int cell = north - 1; cell <= north + 1; cell++) {
+            Level.set(cell, Terrain.EMPTY, floor);
+            safe[cell] = true;
+        }
+        floor.visited[north] = true;
+        check(true, BlastAutoArtifacts.canRaiseKeyWall(floor, hero.pos, 1, safe, door),
+                "no lock is needed to raise a wall on open floor");
+        check(false, BlastAutoArtifacts.canRaiseKeyWall(floor, hero.pos, 1, safe, north + 1),
+                "a wall must leave the chosen walking step open");
+        Heap loot = new Heap();
+        floor.heaps.put(north + 1, loot);
+        check(false, BlastAutoArtifacts.canRaiseKeyWall(floor, hero.pos, 1, safe, door),
+                "the edge of a wall must avoid floor loot");
+        floor.heaps.remove(north + 1);
+        occupant.pos = north - 1;
+        Actor.add(occupant);
+        check(false, BlastAutoArtifacts.canRaiseKeyWall(floor, hero.pos, 1, safe, door),
+                "the edge of a wall must avoid characters");
+        Actor.remove(occupant);
     }
 
     public static void main(String[] args) {
