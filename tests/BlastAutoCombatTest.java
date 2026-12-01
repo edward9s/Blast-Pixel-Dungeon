@@ -26,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLightning;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfTransfusion;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
@@ -124,7 +125,7 @@ public final class BlastAutoCombatTest {
                 "transfusion should be selected again after charm ends");
     }
 
-    private static void outsideVisionWands() {
+    private static void outsideVisionAttacks() {
         Actor.clear();
         Level floor = Dungeon.level = new SewerLevel();
         floor.setSize(23, 23);
@@ -163,9 +164,21 @@ public final class BlastAutoCombatTest {
         check(true, BlastAutoCombat.chooseAction(hero, floor.passable, new int[floor.length()])
                         == BlastAutoCombat.Action.NONE,
                 "a blocked shot must not start pursuit of an unseen enemy");
+        hero.belongings.backpack.items.remove(missile);
+
+        int[] thrownAt = {-1};
+        Dart dart = new Dart() {
+            @Override public void cast(Hero user, int aim) { thrownAt[0] = aim; }
+        };
+        hero.belongings.backpack.items.add(dart);
+        check(true, BlastAutoCombat.attackIfPossible(hero) == BlastAutoCombat.Action.NONE && thrownAt[0] == -1,
+                "a wall must block a throw at an unseen enemy");
         Arrays.fill(floor.solid, false);
         Arrays.fill(floor.passable, true);
-        hero.belongings.backpack.items.remove(missile);
+        check(true, BlastAutoCombat.attackIfPossible(hero) == BlastAutoCombat.Action.STARTED
+                        && thrownAt[0] == target.pos,
+                "a clear throw should hit beyond current vision");
+        hero.belongings.backpack.items.remove(dart);
 
         WandOfFireblast fire = new WandOfFireblast() {
             @Override public boolean blastAutoZap(Hero user, int aim) { return aim == target.pos; }
@@ -293,7 +306,7 @@ public final class BlastAutoCombatTest {
         check(true, BlastAutoCombat.forceAverageDamage(-3, 5) == -6f, "cursed tier five Force");
 
         closeCombatWands();
-        outsideVisionWands();
+        outsideVisionAttacks();
         System.out.println("BlastAutoCombatTest passed");
     }
 }

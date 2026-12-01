@@ -125,6 +125,7 @@ final class BlastAutoCombat {
     }
 
     private static Action chooseAttack(Hero hero, Mob target, CombatEquipment equipment) {
+        boolean visible = hero.fieldOfView[target.pos];
         if (hero.buff(MagicImmune.class) == null && !(target instanceof CrystalMimic)) {
             for (Wand wand : equipment.wands(hero)) {
                 if (!(wand instanceof WandOfCorruption) || !wand.blastAutoCanZap(hero)
@@ -141,9 +142,6 @@ final class BlastAutoCombat {
         if (regeneratingLasher && wand != null && !outpacesLasherHealing(wand.damage, target.HP)) {
             wand = null;
         }
-        if (!hero.fieldOfView[target.pos]) {
-            return wand == null ? Action.NONE : zap(hero, target, wand);
-        }
         if (BlastAutoPlay.highEvasion(hero, target) && wand != null) {
             Action action = zap(hero, target, wand);
             if (action != Action.NONE) return action;
@@ -158,9 +156,10 @@ final class BlastAutoCombat {
             missile = null;
         }
         Choice remote = better(wand, missile);
-        boolean canMelee = hero.canAttack(target) && meleeCollateralSafe(hero, target);
+        boolean canMelee = visible && hero.canAttack(target) && meleeCollateralSafe(hero, target);
         float melee = canMelee ? meleeDamage(hero, target) : 0f;
-        if (target instanceof CrystalMimic && target.paralysed == 0 && !target.rooted && target.buff(Chill.class) == null
+        if (visible && target instanceof CrystalMimic && target.paralysed == 0
+                && !target.rooted && target.buff(Chill.class) == null
                 && target.buff(Frost.class) == null && melee < target.HP
                 && (remote == null || remote.damage < target.HP)
                 && hero.buff(MagicImmune.class) == null) {
@@ -179,7 +178,7 @@ final class BlastAutoCombat {
             if (action != Action.NONE) return action;
         }
         if (canMelee) return attack(hero, target);
-        if (!(target instanceof CrystalMimic) && hero.buff(MagicImmune.class) == null) {
+        if (visible && !(target instanceof CrystalMimic) && hero.buff(MagicImmune.class) == null) {
             for (Wand candidate : equipment.wands(hero)) {
                 if (!(candidate instanceof WandOfWarding) || !candidate.blastAutoCanZap(hero)) continue;
                 int cell = BlastAutoWands.wardCell(hero, target, (WandOfWarding) candidate);
@@ -313,7 +312,7 @@ final class BlastAutoCombat {
         if (hero.belongings.lostInventory() || hero.pos == target.pos) return null;
         Choice best = null;
         // Spirit arrows can keep a regenerating lasher alive indefinitely.
-        if (equipment.arrow != null && !(target instanceof RotLasher)) {
+        if (equipment.arrow != null && hero.fieldOfView[target.pos] && !(target instanceof RotLasher)) {
             float damage = weaponCollateralSafe(hero, target, equipment.arrow, true)
                     ? physicalDamage(hero, target, equipment.arrow, equipment.bow) : 0f;
             if (damage > 0f) {
