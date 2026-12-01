@@ -1,10 +1,9 @@
 package com.spd.blast;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
-import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.GuidingLight;
-import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.HolyWard;
-import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.HolyWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
@@ -30,6 +29,7 @@ import com.watabou.utils.PathFinder;
 import com.watabou.utils.Point;
 
 import java.util.BitSet;
+import java.util.Collections;
 import java.util.List;
 
 /** Spend renewable artifact charges on native actions that train the equipped artifact. */
@@ -45,19 +45,19 @@ final class BlastAutoArtifacts {
         return hero.invisible == 0 && cloak != null && cloak.blastStartStealth(hero);
     }
 
-    static boolean trainInCombat(Hero hero) {
+    static boolean trainInCombat(Hero hero, boolean[] safe) {
         MasterThievesArmband armband = trainable(hero, MasterThievesArmband.class);
         HolyTome tome = trainable(hero, HolyTome.class);
         if (armband == null && tome == null) return false;
-        for (Mob target : BlastAutoCombat.enemies(hero)) {
-            if (!hero.fieldOfView[target.pos]) continue;
+        List<Mob> targets = BlastAutoCombat.enemies(hero);
+        targets.removeIf(target -> !hero.fieldOfView[target.pos]);
+        for (Mob target : targets) {
             if (armband != null && armband.blastSteal(hero, target)) return true;
-            if (tome != null && GuidingLight.INSTANCE.blastCast(tome, hero, target)) return true;
         }
-        return false;
+        return tome != null && !targets.isEmpty() && BlastAutoCleric.cast(tome, hero, targets, safe);
     }
 
-    boolean trainWhileIdle(Hero hero) {
+    boolean trainWhileIdle(Hero hero, boolean[] safe) {
         AlchemistsToolkit toolkit = trainable(hero, AlchemistsToolkit.class);
         if (toolkit != null && toolkit.blastEnergize(hero)) return true;
 
@@ -70,19 +70,7 @@ final class BlastAutoArtifacts {
         if (talisman != null && talisman.blastCanScry(hero) && scry(hero, talisman)) return true;
 
         HolyTome tome = trainable(hero, HolyTome.class);
-        if (tome != null && hero.buff(HolyWard.HolyArmBuff.class) == null
-                && tome.canCast(hero, HolyWard.INSTANCE)) {
-            hero.busy();
-            HolyWard.INSTANCE.onCast(tome, hero);
-            return true;
-        }
-        if (tome != null && hero.buff(HolyWeapon.HolyWepBuff.class) == null
-                && tome.canCast(hero, HolyWeapon.INSTANCE)) {
-            hero.busy();
-            HolyWeapon.INSTANCE.onCast(tome, hero);
-            return true;
-        }
-        return false;
+        return tome != null && BlastAutoCleric.cast(tome, hero, Collections.emptyList(), safe);
     }
 
     static boolean feed(Hero hero) {
@@ -166,6 +154,58 @@ final class BlastAutoArtifacts {
     static SkeletonKey skeletonKey(Hero hero) {
         SkeletonKey key = trainable(hero, SkeletonKey.class);
         return key != null && key.isEquipped(hero) ? key : null;
+    }
+
+    static boolean raiseKeyWall(Hero hero, boolean[] safe, int nextStep) {
+        SkeletonKey key = skeletonKey(hero);
+        if (key == null || !key.blastCanRaiseWall(hero)) return false;
+
+        Level level = Dungeon.level;
+        Blob wall = level.blobs.get(SkeletonKey.KeyWall.class);
+        if (wall != null && wall.volume > 0) return false;
+
+        int exit = nextStep;
+        if (exit < 0) {
+            for (int offset : PathFinder.CIRCLE8) {
+                int cell = hero.pos + offset;
+                if (level.insideMap(cell) && safe[cell] && level.passable[cell]) {
+                    exit = cell;
+                    break;
+                }
+            }
+        }
+        if (exit < 0) return false;
+
+        // Try the three-cell walls first and use a diagonal when it is the only safe choice.
+        for (int direction : new int[]{1, 3, 5, 7, 0, 2, 4, 6}) {
+            int target = hero.pos + PathFinder.CIRCLE8[direction];
+            if (canRaiseKeyWall(level, hero.pos, direction, safe, exit)) {
+                if (!key.blastRaiseWall(hero, target)) return false;
+                BlastLog.debug("auto-artifact item=SkeletonKey action=wall target=" + target);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean canRaiseKeyWall(Level level, int origin, int direction, boolean[] safe, int exit) {
+        int[] cells = SkeletonKey.blastWallCells(origin, direction);
+        int target = cells[0];
+        if (!level.insideMap(target) || !level.passable[target]
+                || !(level.visited[target] || level.mapped[target])) return false;
+
+        for (int cell : cells) {
+            if (cell < 0 || cell >= level.length() || level.distance(origin, cell) > 2) return false;
+            if (level.solid[cell]) continue;
+            if (cell == exit || !wallTileSafe(level, cell, safe)) return false;
+        }
+        return true;
+    }
+
+    static boolean wallTileSafe(Level level, int cell, boolean[] safe) {
+        return level.insideMap(cell) && safe[cell] && Actor.findChar(cell) == null
+                && level.heaps.get(cell) == null && level.plants.get(cell) == null
+                && level.traps.get(cell) == null && SkeletonKey.blastWallGround(level.map[cell]);
     }
 
     static boolean canUseSand(Hero hero) {

@@ -58,6 +58,51 @@ def patch_talisman(source: str) -> str:
     return replace(source, "\tpublic boolean blastCanScry", methods + "\tpublic boolean blastCanScry")
 
 
+def patch_key_wall(source: str) -> str:
+    first = "\t\t\t\t\t\tplaceWall(curUser.pos+PathFinder.CIRCLE8[finalClosestIdx], knockBackDir);\n"
+    last = "\n\t\t\t\t\t\tcharge -= 2;"
+    if source.count(first) != 1:
+        raise ValueError("expected the native Skeleton Key wall footprint")
+    start = source.index(first)
+    end = source.index(last, start)
+    source = replace(source, source[start:end],
+                     "\t\t\t\t\t\tfor (int cell : blastWallCells(curUser.pos, finalClosestIdx)) {\n"
+                     "\t\t\t\t\t\t\tplaceWall(cell, knockBackDir);\n"
+                     "\t\t\t\t\t\t}\n")
+    return insert(source, "\tpublic CellSelector.Listener targeter", r"""
+        public boolean blastCanRaiseWall(Hero hero) {
+            return charge >= 2 && actions(hero).contains(AC_INSERT);
+        }
+
+        public boolean blastRaiseWall(Hero hero, int target) {
+            if (!blastCanRaiseWall(hero)
+                    || !Dungeon.level.adjacent(hero.pos, target)
+                    || Dungeon.level.solid[target]
+                    || !blastWallGround(Dungeon.level.map[target])
+                    || !(Dungeon.level.visited[target] || Dungeon.level.mapped[target])) return false;
+            super.execute(hero, AC_INSERT);
+            targeter.onSelect(target);
+            return true;
+        }
+
+        public static boolean blastWallGround(int terrain) {
+            return terrain == Terrain.EMPTY || terrain == Terrain.EMPTY_DECO
+                    || terrain == Terrain.GRASS || terrain == Terrain.EMBERS;
+        }
+
+        public static int[] blastWallCells(int origin, int direction) {
+            int forward = PathFinder.CIRCLE8[direction];
+            int left = PathFinder.CIRCLE8[(direction + 7) % 8];
+            int right = PathFinder.CIRCLE8[(direction + 1) % 8];
+            if (direction % 2 == 0) {
+                return new int[]{origin + forward, origin + left, origin + right,
+                        origin + 2 * left, origin + 2 * right};
+            }
+            return new int[]{origin + forward, origin + left, origin + right};
+        }
+    """)
+
+
 def patch(root: Path) -> None:
     artifacts = root / "items/artifacts"
     spells = root / "actors/hero/spells"
@@ -151,12 +196,20 @@ def patch(root: Path) -> None:
                 return true;
             }
         """),
-        (spells / "GuidingLight.java", "\t@Override\n\tpublic float chargeUse", r"""
-            public boolean blastCast(HolyTome tome, Hero hero, Char target) {
-                if (!tome.canCast(hero, this)
-                        || Actor.findChar(new Ballistica(hero.pos, target.pos, targetingFlags()).collisionPos)
-                            != target) return false;
-                onTargetSelected(tome, hero, target.pos);
+        (artifacts / "HolyTome.java", "\tpublic void setQuickSpell", r"""
+            public ClericSpell blastQuickSpell() {
+                return quickSpell;
+            }
+        """),
+        (spells / "TargetedClericSpell.java", "\tprotected abstract void onTargetSelected", r"""
+            public void blastCastAt(HolyTome tome, Hero hero, int cell) {
+                onTargetSelected(tome, hero, cell);
+            }
+        """),
+        (spells / "InventoryClericSpell.java", "\tprotected abstract void onItemSelected", r"""
+            public boolean blastCastOn(HolyTome tome, Hero hero, Item item) {
+                if (!usableOnItem(item)) return false;
+                onItemSelected(tome, hero, item);
                 return true;
             }
         """),
@@ -175,6 +228,8 @@ def patch(root: Path) -> None:
                               "import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfTenacity;")
     talisman = artifacts / "TalismanOfForesight.java"
     updates[talisman] = patch_talisman(talisman.read_text(encoding="utf-8"))
+    key = artifacts / "SkeletonKey.java"
+    updates[key] = patch_key_wall(updates[key])
     for path, source in updates.items():
         path.write_text(source, encoding="utf-8")
 
