@@ -25,7 +25,7 @@ public final class BlastAutoBombAI {
         return act(hero, true);
     }
 
-    /** Preserve ordinary bomb attacks for visible non-ranged enemies. */
+    /** Hit non-ranged enemies if the current bomb can reach them. */
     public static boolean actAgainstOtherEnemies(Hero hero) {
         return act(hero, false);
     }
@@ -176,19 +176,22 @@ public final class BlastAutoBombAI {
                 || Blob.volumeAt(cell, Regrowth.class) > 0;
     }
 
-    private static Mob findTarget(Hero hero, Bomb bomb,
-                                  boolean remoteThrow, boolean regrowth, boolean rangedTargets) {
+    static Mob findTarget(Hero hero, Bomb bomb,
+                          boolean remoteThrow, boolean regrowth, boolean rangedTargets) {
         boolean[] blastAtHero = null;
         Mob chosen = null;
         int closest = Integer.MAX_VALUE;
         for (Mob mob : Dungeon.level.mobs) {
             boolean ranged = BlastAutoSacrifice.isRangedEnemy(mob.getClass());
-            if (ranged != rangedTargets || (!ranged && !hero.fieldOfView[mob.pos])) continue;
+            if (ranged != rangedTargets) continue;
             if (!mob.isAlive() || mob.alignment != Char.Alignment.ENEMY
                     || mob.invisible > 0
                     || hero.isCharmedBy(mob) || mob.isInvulnerable(Hero.class)
                     || !BlastAutoPlay.isAwake(mob)
                     || BlastAutoPlay.isAutoAttackExcluded(mob)) continue;
+            boolean visible = hero.fieldOfView[mob.pos];
+            boolean chosenVisible = chosen != null && hero.fieldOfView[chosen.pos];
+            if (!rangedTargets && chosenVisible && !visible) continue;
             if (regrowth && !regrowthReady(mob.rooted, regrowthAt(mob.pos))) continue;
             if (alreadyStunnedMimic(bomb, mob)) continue;
 
@@ -204,6 +207,7 @@ public final class BlastAutoBombAI {
 
             int distance = Dungeon.level.distance(hero.pos, mob.pos);
             if (chosen == null
+                    || (!rangedTargets && visible && !chosenVisible)
                     || (mob instanceof Necromancer && !(chosen instanceof Necromancer))
                     || ((mob instanceof Necromancer) == (chosen instanceof Necromancer)
                         && distance < closest)) {
