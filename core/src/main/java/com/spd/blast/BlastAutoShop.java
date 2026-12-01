@@ -11,6 +11,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband.Thievery;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
@@ -247,6 +248,9 @@ final class BlastAutoShop {
         if (item instanceof Alchemize) return Priority.ALCHEMIZE;
         if (item instanceof Bomb) return Priority.BOMB;
         if (item instanceof Torch) return Priority.TORCH;
+        if (item instanceof TimekeepersHourglass.sandBag && BlastAutoArtifacts.canUseSand(hero)) {
+            return Priority.SUPPLY;
+        }
         if (item instanceof Stylus) return Priority.STYLUS;
         return isSupply(item, hasHolster) ? Priority.SUPPLY : null;
     }

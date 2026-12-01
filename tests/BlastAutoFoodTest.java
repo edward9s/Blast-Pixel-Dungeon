@@ -80,6 +80,14 @@ public final class BlastAutoFoodTest {
         same(ration, BlastAutoFood.mostAbundant(Arrays.asList(pasty, ration, rawMeat)),
                 "eat surplus ration before protected meat (2 versus 1)");
 
+        ration.quantity(4);
+        rawMeat.quantity(3);
+        same(null, BlastAutoFood.surplusForHorn(Arrays.asList(pasty, ration, rawMeat, pie)),
+                "save the last ordinary meal, finished pies and all reserved ingredients");
+        ration.quantity(5);
+        same(ration, BlastAutoFood.surplusForHorn(Arrays.asList(pasty, ration, rawMeat, pie)),
+                "feed an excess ration when one meal remains");
+
         ration.quantity(3);
         rawMeat.quantity(8);
         same(rawMeat, BlastAutoFood.mostAbundant(Arrays.asList(pasty, ration, rawMeat)),

@@ -7,6 +7,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SkeletonKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.CrystalKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.WornKey;
@@ -24,6 +25,17 @@ import java.util.HashSet;
 
 /** Key eligibility and container classification for auto-opening. */
 public final class BlastAutoInteractTest {
+    private static class TestSkeletonKey extends SkeletonKey {
+        int opened = -1;
+
+        @Override
+        public boolean blastOpen(Hero hero, int cell) {
+            if (!Dungeon.level.adjacent(hero.pos, cell) || !blastCanOpen(hero, cell)) return false;
+            opened = cell;
+            return true;
+        }
+    }
+
     private static void check(boolean expected, boolean actual, String label) {
         if (expected != actual) throw new AssertionError(label);
     }
@@ -103,6 +115,27 @@ public final class BlastAutoInteractTest {
         hero.onOperateComplete();
         check(true, floor.map[door] == Terrain.UNLOCKED_EXIT, "native callback unlocks the exit");
         check(false, BlastAutoInteract.enterUnlockedDoor(hero, safe), "unlocked exits keep their own flow");
+
+        TestSkeletonKey key = new TestSkeletonKey();
+        hero.curAction = null;
+        hero.belongings.artifact = key;
+        floor.map[door] = Terrain.LOCKED_DOOR;
+        check(false, BlastAutoInteract.chooseAction(hero, safe, distances),
+                "the artifact needs a discovered lock");
+        floor.visited[door] = true;
+        Dungeon.branch = 1;
+        check(false, BlastAutoInteract.chooseAction(hero, safe, distances),
+                "the artifact cannot open an iron lock on a subfloor");
+        Dungeon.branch = 0;
+        floor.map[door] = Terrain.CRYSTAL_DOOR;
+        check(false, key.blastCanOpen(hero, door), "three charges are insufficient for a crystal lock");
+        floor.map[door] = Terrain.LOCKED_DOOR;
+        check(true, BlastAutoInteract.chooseAction(hero, safe, distances) && key.opened == door
+                        && hero.curAction == null,
+                "the artifact opens a discovered iron lock without a journal key");
+        floor.map[door] = Terrain.DOOR;
+        check(true, BlastAutoInteract.enterUnlockedDoor(hero, safe),
+                "auto-play enters the door after the artifact unlocks it");
     }
 
     public static void main(String[] args) {

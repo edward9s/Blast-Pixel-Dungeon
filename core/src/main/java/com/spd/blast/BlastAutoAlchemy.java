@@ -51,7 +51,7 @@ import java.util.HashMap;
 final class BlastAutoAlchemy {
 
     private static final int LEVITATION_RESERVE = 2;
-    private static final int REMOVE_CURSE_STOCK = 9;
+    static final int REMOVE_CURSE_STOCK = 9;
     private static final int LOW_STOCK = 2;
     private static final int POT_ALCHEMIZE_STOCK = 32;
     private static final int POT_AQUA_STOCK = 16;

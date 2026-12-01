@@ -57,6 +57,12 @@ class AutoAlchemyTests(unittest.TestCase):
 
     def test_native_toolkit_warmup_gate_patch(self):
         fixture = ("class AlchemistsToolkit {\n"
+                   "\t\t\t\t\t\t\tDungeon.energy -= 6;\n"
+                   "\t\t\t\t\t\t\tSample.INSTANCE.play(Assets.Sounds.DRINK);\n"
+                   "\t\t\t\t\t\t\tSample.INSTANCE.playDelayed(Assets.Sounds.PUFF, 0.5f);\n"
+                   "\t\t\t\t\t\t\tDungeon.hero.sprite.operate(Dungeon.hero.pos);\n"
+                   "\t\t\t\t\t\t\tupgrade();\n"
+                   "\t\t\t\t\t\t\tCatalog.countUse(AlchemistsToolkit.class);\n"
                    "\tpublic int availableEnergy(){\n"
                    "\t\treturn charge;\n"
                    "\t}\n"
@@ -70,6 +76,9 @@ class AutoAlchemyTests(unittest.TestCase):
             self.assertIn("isEquipped(hero) && !cursed", patched)
             self.assertIn("hero.buff(MagicImmune.class) == null", patched)
             self.assertIn("warmUpDelay <= 0", patched)
+            self.assertIn("public boolean blastEnergize(Hero hero)", patched)
+            self.assertIn("energizeOnce(Dungeon.hero);", patched)
+            self.assertEqual(1, patched.count("Dungeon.energy -= 6;"))
             with self.assertRaises(SystemExit):
                 patch_toolkit(path)
             path.write_text("class AlchemistsToolkit {}\n", encoding="utf-8")
