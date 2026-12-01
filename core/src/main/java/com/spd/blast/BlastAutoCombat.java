@@ -8,6 +8,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArtifactRecharge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Berserk;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Daze;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost;
@@ -358,8 +359,10 @@ final class BlastAutoCombat {
             aim = QuickSlotButton.autoAim(target, wand);
             // Conservative estimate of two damage ticks, not the whole gas lifetime.
             damage = 2f * Math.max(1, 2 + wand.buffedLvl());
-        } else if (isDamageWand(wand) && (!(wand instanceof WandOfTransfusion)
-                || target.properties().contains(Char.Property.UNDEAD))) {
+        } else if (isDamageWand(wand)) {
+            // Transfusion heals charmed targets even when they are undead.
+            if (wand instanceof WandOfTransfusion && (!target.properties().contains(Char.Property.UNDEAD)
+                    || target.buff(Charm.class) != null)) return best;
             DamageWand direct = (DamageWand) wand;
             damage = (direct.min() + direct.max()) / 2f;
             WandEmpower empower = hero.buff(WandEmpower.class);

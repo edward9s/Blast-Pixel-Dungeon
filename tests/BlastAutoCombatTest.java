@@ -3,10 +3,12 @@ package com.spd.blast;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Skeleton;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DemonSpawner;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Bandit;
@@ -20,6 +22,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLightning;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfTransfusion;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
@@ -59,7 +62,7 @@ public final class BlastAutoCombatTest {
         hero.belongings.weapon = weapon;
         Actor.add(hero);
 
-        Rat target = new Rat();
+        Skeleton target = new Skeleton();
         target.pos = hero.pos + 1;
         target.state = target.WANDERING;
         floor.mobs.add(target);
@@ -99,6 +102,23 @@ public final class BlastAutoCombatTest {
         charge.detach();
         check(true, BlastAutoCombat.attackIfPossible(hero) == BlastAutoCombat.Action.QUEUED,
                 "self-shock restriction returns when lightning charge ends");
+        hero.belongings.backpack.items.remove(lightning);
+
+        WandOfTransfusion transfusion = new WandOfTransfusion() {
+            @Override public boolean blastAutoZap(Hero user, int aim) { return aim == target.pos; }
+        };
+        transfusion.level(20);
+        hero.belongings.backpack.items.add(transfusion);
+        check(true, BlastAutoCombat.attackIfPossible(hero) == BlastAutoCombat.Action.STARTED,
+                "transfusion should damage an eligible undead enemy");
+        Charm charm = new Charm();
+        charm.object = hero.id();
+        check(true, charm.attachTo(target), "the undead enemy should accept charm");
+        check(true, BlastAutoCombat.attackIfPossible(hero) == BlastAutoCombat.Action.QUEUED,
+                "transfusion should not be selected to heal a charmed undead enemy");
+        charm.detach();
+        check(true, BlastAutoCombat.attackIfPossible(hero) == BlastAutoCombat.Action.STARTED,
+                "transfusion should be selected again after charm ends");
     }
 
     public static void main(String[] args) {
