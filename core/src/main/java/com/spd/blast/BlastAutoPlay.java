@@ -485,12 +485,7 @@ public final class BlastAutoPlay {
         roaming.reset();
     }
 
-    /** A new run starts unpaused, independent of the previous hero. */
-    public static void resetPause() {
-        pausedHero = null;
-    }
-
-    /** Restore a saved run's pause state after its hero has been loaded. */
+    /** Apply the initial or saved pause state to this run's hero. */
     public static void restorePause(Hero hero, boolean paused) {
         if (paused && hero == null) {
             throw new IllegalArgumentException("Cannot restore pause without a hero");

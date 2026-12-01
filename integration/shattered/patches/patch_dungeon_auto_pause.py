@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Persist the player's auto-play pause state in the current dungeon save."""
+"""Start new runs paused and persist their auto-play pause state."""
 from pathlib import Path
 import sys
 
@@ -16,11 +16,12 @@ def patch(path: Path) -> None:
 
     source = replace_once(
         source,
-        "\tpublic static void init() {\n\n\t\tinitialVersion",
-        "\tpublic static void init() {\n\n"
-        "\t\tcom.spd.blast.BlastAutoPlay.resetPause();\n"
-        "\t\tinitialVersion",
-        "new-run pause reset",
+        "\t\thero = new Hero();\n\t\thero.live();",
+        "\t\thero = new Hero();\n"
+        "\t\tcom.spd.blast.BlastAutoPlay.restorePause(\n"
+        "\t\t\t\thero, com.spd.blast.BlastSettings.testAutoPlay());\n"
+        "\t\thero.live();",
+        "new-run initial pause",
     )
 
     source = replace_once(

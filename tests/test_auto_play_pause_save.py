@@ -15,6 +15,8 @@ DUNGEON_FIXTURE = """public class Dungeon {
 \tpublic static void init() {
 
 \t\tinitialVersion = version = Game.versionCode;
+\t\thero = new Hero();
+\t\thero.live();
 \t}
 
 \tpublic static void saveGame(int save) {
@@ -40,9 +42,13 @@ class AutoPlayPauseSaveTests(unittest.TestCase):
 
     def test_new_game_save_and_load(self):
         source = self.patch_fixture()
-        self.assertIn("BlastAutoPlay.resetPause();", source)
-        self.assertLess(source.index("BlastAutoPlay.resetPause();"),
-                        source.index("initialVersion"))
+        self.assertIn(
+            '\t\thero = new Hero();\n'
+            '\t\tcom.spd.blast.BlastAutoPlay.restorePause(\n'
+            '\t\t\t\thero, com.spd.blast.BlastSettings.testAutoPlay());\n'
+            '\t\thero.live();',
+            source,
+        )
         self.assertIn(
             'bundle.put( "blast_auto_play_paused", com.spd.blast.BlastAutoPlay.isPaused() );',
             source,
@@ -52,7 +58,7 @@ class AutoPlayPauseSaveTests(unittest.TestCase):
             source,
         )
         self.assertLess(source.index("hero = (Hero)bundle.get( HERO );"),
-                        source.index("BlastAutoPlay.restorePause("))
+                        source.index('BlastAutoPlay.restorePause(hero, bundle.getBoolean('))
         self.assertEqual(source.count("blast_auto_play_paused"), 2)
 
     def test_patch_fails_fast_on_missing_or_duplicate_hooks(self):
@@ -74,7 +80,6 @@ class AutoPlayPauseSaveTests(unittest.TestCase):
     def test_pause_lifecycle_remains_hero_scoped(self):
         source = AUTO_PLAY.read_text(encoding="utf-8")
         self.assertIn("private static volatile Hero pausedHero;", source)
-        self.assertIn("public static void resetPause()", source)
         self.assertIn("public static void restorePause(Hero hero, boolean paused)", source)
         self.assertIn("pausedHero = paused ? hero : null;", source)
         self.assertIn("pausedHero == Dungeon.hero", source)
