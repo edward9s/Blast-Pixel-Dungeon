@@ -338,7 +338,7 @@ public final class BlastAutoRoomVisionTest {
         check(!BlastAutoPlay.performPausedVaultTravel(hero)
                 && hero.curAction instanceof HeroAction.PickUp && hero.curAction.dst == TREASURE,
                 "ordinary floor loot should still be picked up on arrival");
-        BlastAutoPlay.resetPause();
+        BlastAutoPlay.restorePause(hero, false);
     }
 
     private static void lightTorch() {
