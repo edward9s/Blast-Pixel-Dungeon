@@ -1,5 +1,8 @@
 package com.spd.blast;
 
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DemonSpawner;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
@@ -11,6 +14,13 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.RatKing;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Wandmaker;
+import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
+import com.watabou.noosa.Game;
+
+import java.util.Arrays;
+import java.util.HashSet;
 
 /** Headless checks for automatic bomb targeting and collateral safety. */
 public final class BlastAutoBombAITest {
@@ -26,7 +36,51 @@ public final class BlastAutoBombAITest {
         }
     }
 
+    private static void outsideVisionBombs() {
+        Actor.clear();
+        Level floor = Dungeon.level = new SewerLevel();
+        floor.setSize(15, 15);
+        floor.mobs = new HashSet<>();
+        Arrays.fill(floor.passable, true);
+        Hero hero = Dungeon.hero = new Hero();
+        hero.pos = 7 * floor.width() + 4;
+        hero.fieldOfView = floor.heroFOV;
+        Actor.add(hero);
+
+        Rat target = new Rat();
+        target.state = target.WANDERING;
+        target.pos = hero.pos + 6;
+        floor.mobs.add(target);
+        Actor.add(target);
+        Bomb bomb = new Bomb();
+        if (BlastAutoBombAI.findTarget(hero, bomb, true, false, false) != target
+                || BlastAutoBombAI.findTarget(hero, bomb, false, false, false) != null) {
+            throw new AssertionError("An unseen enemy may be reached by a throw but out of placement range");
+        }
+        int wall = hero.pos + 2;
+        floor.passable[wall] = false;
+        floor.solid[wall] = true;
+        if (BlastAutoBombAI.findTarget(hero, bomb, true, false, false) != null) {
+            throw new AssertionError("A blocked throw must still reach its target with the blast");
+        }
+        floor.passable[wall] = true;
+        floor.solid[wall] = false;
+
+        target.pos = hero.pos + 1;
+        if (BlastAutoBombAI.findTarget(hero, bomb, false, false, false) != target) {
+            throw new AssertionError("A bomb may be placed when its blast can reach an unseen enemy");
+        }
+
+        Shopkeeper shopkeeper = new Shopkeeper();
+        shopkeeper.pos = hero.pos - 1;
+        floor.mobs.add(shopkeeper);
+        if (BlastAutoBombAI.findTarget(hero, bomb, false, false, false) != null) {
+            throw new AssertionError("Unseen targets must still respect bomb collateral protection");
+        }
+    }
+
     public static void main(String[] args) {
+        Game.version = "test";
         // Neither rooted nor under Regrowth: the target is eligible immediately.
         regrowth(true, false, false);
         regrowth(false, true, false);
@@ -59,6 +113,8 @@ public final class BlastAutoBombAITest {
         collateral(false, new MirrorImage(), "ally NPC");
         collateral(false, new DemonSpawner(), "demon spawner");
         collateral(false, new Rat(), "ordinary monster");
+
+        outsideVisionBombs();
 
         System.out.println("BlastAutoBombAITest passed");
     }

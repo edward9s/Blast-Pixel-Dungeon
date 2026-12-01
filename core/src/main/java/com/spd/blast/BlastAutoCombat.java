@@ -79,6 +79,7 @@ final class BlastAutoCombat {
 
         if (hero.rooted) return Action.NONE;
         for (Mob target : targets) {
+            if (!hero.fieldOfView[target.pos]) continue;
             Action approach = approachTarget(hero, target, safe, distances);
             if (approach != Action.NONE) return approach;
         }
@@ -89,7 +90,8 @@ final class BlastAutoCombat {
         CrystalMimic nearest = null;
         int distance = Integer.MAX_VALUE;
         for (Mob mob : Dungeon.level.mobs) {
-            if (!(mob instanceof CrystalMimic) || !canTarget(hero, mob)) continue;
+            if (!(mob instanceof CrystalMimic) || !hero.fieldOfView[mob.pos]
+                    || !canTarget(hero, mob)) continue;
             int steps = Dungeon.level.distance(hero.pos, mob.pos);
             if (steps < distance) {
                 nearest = (CrystalMimic) mob;
@@ -138,6 +140,9 @@ final class BlastAutoCombat {
         Choice wand = bestWand(hero, target, equipment);
         if (regeneratingLasher && wand != null && !outpacesLasherHealing(wand.damage, target.HP)) {
             wand = null;
+        }
+        if (!hero.fieldOfView[target.pos]) {
+            return wand == null ? Action.NONE : zap(hero, target, wand);
         }
         if (BlastAutoPlay.highEvasion(hero, target) && wand != null) {
             Action action = zap(hero, target, wand);
@@ -227,7 +232,8 @@ final class BlastAutoCombat {
         for (Mob mob : Dungeon.level.mobs) {
             if (canTarget(hero, mob)) targets.add(mob);
         }
-        targets.sort(Comparator.comparing((Mob mob) -> !(mob instanceof CrystalMimic))
+        targets.sort(Comparator.comparing((Mob mob) -> !hero.fieldOfView[mob.pos])
+                .thenComparing(mob -> !(mob instanceof CrystalMimic))
                 .thenComparingInt(mob -> BlastAutoPlay.combatPriority(mob,
                         !BlastAutoSacrifice.isRangedEnemy(mob.getClass())
                         && Dungeon.level.adjacent(hero.pos, mob.pos)
@@ -238,8 +244,9 @@ final class BlastAutoCombat {
     }
 
     private static boolean canTarget(Hero hero, Mob mob) {
-        return mob.isAlive() && (mob.alignment == Char.Alignment.ENEMY || mob instanceof Mimic)
-                && mob.invisible <= 0 && hero.fieldOfView[mob.pos]
+        return mob.isAlive() && (mob.alignment == Char.Alignment.ENEMY
+                    || (mob instanceof Mimic && hero.fieldOfView[mob.pos]))
+                && mob.invisible <= 0
                 && (mob instanceof Mimic || BlastAutoPlay.isAwake(mob))
                 && !BlastAutoPlay.isAutoAttackExcluded(mob) && !BlastAutoPlay.ignored(mob)
                 && !hero.isCharmedBy(mob) && !mob.isInvulnerable(Hero.class);

@@ -52,7 +52,7 @@ final class BlastAutoWands {
 
         for (int cell : cone) {
             if (cell == hero.pos) continue;
-            if (!level.insideMap(cell) || !hero.fieldOfView[cell] || level.heaps.get(cell) != null) {
+            if (!level.insideMap(cell) || level.heaps.get(cell) != null) {
                 return false;
             }
             Char occupant = Actor.findChar(cell);

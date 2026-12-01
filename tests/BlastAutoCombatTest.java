@@ -19,7 +19,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Imp;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Wandmaker;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFireblast;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLightning;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfTransfusion;
@@ -28,6 +30,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.watabou.noosa.Game;
+import com.watabou.utils.SparseArray;
 
 import java.util.Arrays;
 import java.util.HashSet;
@@ -119,6 +122,60 @@ public final class BlastAutoCombatTest {
         charm.detach();
         check(true, BlastAutoCombat.attackIfPossible(hero) == BlastAutoCombat.Action.STARTED,
                 "transfusion should be selected again after charm ends");
+    }
+
+    private static void outsideVisionWands() {
+        Actor.clear();
+        Level floor = Dungeon.level = new SewerLevel();
+        floor.setSize(23, 23);
+        floor.mobs = new HashSet<>();
+        floor.heaps = new SparseArray<>();
+        floor.traps = new SparseArray<>();
+        Arrays.fill(floor.passable, true);
+        Arrays.fill(floor.map, Terrain.EMPTY);
+
+        Hero hero = Dungeon.hero = new Hero();
+        hero.pos = 11 * floor.width() + 6;
+        hero.fieldOfView = floor.heroFOV;
+        Actor.add(hero);
+
+        Rat target = new Rat();
+        target.pos = hero.pos + 4;
+        target.state = target.WANDERING;
+        floor.mobs.add(target);
+        Actor.add(target);
+
+        WandOfMagicMissile missile = new WandOfMagicMissile() {
+            @Override public boolean blastAutoZap(Hero user, int aim) { return aim == target.pos; }
+        };
+        hero.belongings.backpack.items.add(missile);
+        check(true, BlastAutoCombat.attackIfPossible(hero) == BlastAutoCombat.Action.STARTED,
+                "a clear wand shot should hit beyond current vision");
+        target.invisible = 1;
+        check(true, BlastAutoCombat.attackIfPossible(hero) == BlastAutoCombat.Action.NONE,
+                "an invisible enemy must be ignored");
+        target.invisible = 0;
+
+        for (int cell = hero.pos % floor.width() + 1; cell < floor.length(); cell += floor.width()) {
+            floor.solid[cell] = true;
+            floor.passable[cell] = false;
+        }
+        check(true, BlastAutoCombat.chooseAction(hero, floor.passable, new int[floor.length()])
+                        == BlastAutoCombat.Action.NONE,
+                "a blocked shot must not start pursuit of an unseen enemy");
+        Arrays.fill(floor.solid, false);
+        Arrays.fill(floor.passable, true);
+        hero.belongings.backpack.items.remove(missile);
+
+        WandOfFireblast fire = new WandOfFireblast() {
+            @Override public boolean blastAutoZap(Hero user, int aim) { return aim == target.pos; }
+        };
+        hero.belongings.backpack.items.add(fire);
+        check(true, BlastAutoCombat.attackIfPossible(hero) == BlastAutoCombat.Action.STARTED,
+                "a safe fire cone may extend beyond current vision");
+        floor.heaps.put(target.pos, new Heap());
+        check(true, BlastAutoCombat.attackIfPossible(hero) == BlastAutoCombat.Action.NONE,
+                "unseen loot in the cone must still block fire");
     }
 
     public static void main(String[] args) {
@@ -236,6 +293,7 @@ public final class BlastAutoCombatTest {
         check(true, BlastAutoCombat.forceAverageDamage(-3, 5) == -6f, "cursed tier five Force");
 
         closeCombatWands();
+        outsideVisionWands();
         System.out.println("BlastAutoCombatTest passed");
     }
 }
