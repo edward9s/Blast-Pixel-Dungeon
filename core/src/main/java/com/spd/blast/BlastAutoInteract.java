@@ -23,10 +23,37 @@ import com.watabou.utils.PathFinder;
 
 /** Automated native interactions with discovered containers and keyed doors. */
 public final class BlastAutoInteract {
+    private static int doorToEnter = -1;
+    private static int unlockStand;
     private static Level lastChestLogLevel;
     private static String lastChestBlock;
 
     private BlastAutoInteract() {}
+
+    /** Remember the doorway after the native unlock callback succeeds. */
+    public static void planDoorEntry(Hero hero, int door) {
+        doorToEnter = door;
+        unlockStand = hero.pos;
+    }
+
+    static void clearDoorEntry() {
+        doorToEnter = -1;
+    }
+
+    /** Continue an automatic unlock only after the door becomes safely traversable. */
+    static boolean enterUnlockedDoor(Hero hero, boolean[] safe) {
+        int door = doorToEnter;
+        clearDoorEntry();
+        if (door < 0 || hero.pos != unlockStand || hero.rooted || !safe[door]
+                || Actor.findChar(door) != null) return false;
+
+        int terrain = Dungeon.level.map[door];
+        if (terrain != Terrain.DOOR && terrain != Terrain.OPEN_DOOR && terrain != Terrain.EMPTY) {
+            return false;
+        }
+        hero.curAction = new HeroAction.Move(door);
+        return true;
+    }
 
     static boolean canOpen(Heap.Type type, int goldenKeys, int crystalKeys) {
         switch (type) {

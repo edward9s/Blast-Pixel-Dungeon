@@ -158,6 +158,21 @@ def patch(path: Path) -> None:
     )
     s = replace_once(
         s,
+        "\t\t\t\tif (hasKey) {\n\t\t\t\t\tGameScene.updateKeyDisplay();\n"
+        "\t\t\t\t\tGameScene.updateMap(doorCell);",
+        "\t\t\t\tif (hasKey) {\n"
+        "\t\t\t\t\tif ((door == Terrain.LOCKED_DOOR || door == Terrain.CRYSTAL_DOOR)\n"
+        "\t\t\t\t\t\t\t&& com.spd.blast.BlastSettings.testAutoPlay()\n"
+        "\t\t\t\t\t\t\t&& !com.spd.blast.BlastAutoPlay.isPaused()\n"
+        "\t\t\t\t\t\t\t&& !com.spd.blast.BlastAutoPlay.manualActionActive(this)) {\n"
+        "\t\t\t\t\t\tcom.spd.blast.BlastAutoInteract.planDoorEntry(this, doorCell);\n"
+        "\t\t\t\t\t}\n"
+        "\t\t\t\t\tGameScene.updateKeyDisplay();\n"
+        "\t\t\t\t\tGameScene.updateMap(doorCell);",
+        "Hero.onOperateComplete schedule automatic entry through unlocked door"
+    )
+    s = replace_once(
+        s,
         "\t\tcurAction = null;\n\n"
         "\t\tif (!ready) {\n\t\t\tsuper.onOperateComplete();\n\t\t}",
         "\t\tHeroAction resume = null;\n"
