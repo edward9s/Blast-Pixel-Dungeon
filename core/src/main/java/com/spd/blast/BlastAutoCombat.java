@@ -463,16 +463,18 @@ final class BlastAutoCombat {
         java.util.Set<Char> chars = Actor.chars();
         ArrayList<Char> affected = new ArrayList<>();
         affected.add(target);
-        int charge = hero.buff(WandOfLightning.LightningCharge.class) == null ? 0 : 1;
+        boolean charged = hero.buff(WandOfLightning.LightningCharge.class) != null;
         for (int i = 0; i < affected.size(); i++) {
             Char source = affected.get(i);
-            int radius = (Dungeon.level.water[source.pos] ? 2 : 1) + charge;
+            int radius = (Dungeon.level.water[source.pos] ? 2 : 1) + (charged ? 1 : 0);
             for (Char ch : chars) {
                 if (!ch.isAlive() || affected.contains(ch)) continue;
                 int distance = Dungeon.level.distance(source.pos, ch.pos);
                 if (ch == hero && distance > 1) continue;
                 if (distance > radius) continue;
-                if (ch == hero || (ch instanceof Mob && BlastAutoPlay.isAutoAttackExcluded((Mob) ch))) {
+                // A charged hero takes no damage, but can still relay an arc.
+                if ((ch == hero && !charged)
+                        || (ch instanceof Mob && BlastAutoPlay.isAutoAttackExcluded((Mob) ch))) {
                     return 0f;
                 }
                 affected.add(ch);
