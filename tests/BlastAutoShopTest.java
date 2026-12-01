@@ -158,6 +158,26 @@ public final class BlastAutoShopTest {
         check(shop.nextStep() == -1, "Selected a ration with no space in the backpack");
     }
 
+    private static void reserveGoldForHolster() {
+        Shop shop = new Shop();
+        Dungeon.depth = 11;
+        MagicalHolster holster = new MagicalHolster();
+        SmallRation ration = new SmallRation();
+        shop.stock(BAG, holster);
+        shop.stock(SUPPLY, ration);
+        int price = Shopkeeper.sellPrice(holster);
+        Dungeon.gold = price - 1;
+        check(Dungeon.gold >= Shopkeeper.sellPrice(ration), "The cheaper supply must be affordable");
+        check(shop.nextStep() == -1, "Keep gold for the unaffordable holster");
+        check(Dungeon.gold == price - 1, "Saving for the holster must leave gold intact");
+
+        Dungeon.gold = price;
+        check(shop.nextStep() == HERO - 1, "Buy the holster as soon as there is enough gold");
+        shop.hero.belongings.backpack.items.add(new MagicalHolster());
+        Dungeon.gold = price - 1;
+        check(shop.nextStep() == SUPPLY, "An already owned holster must not block supply purchases");
+    }
+
     private static void buyAlchemize() {
         Shop shop = new Shop();
         shop.stock(BAG, new Alchemize().quantity(3));
@@ -303,6 +323,7 @@ public final class BlastAutoShopTest {
         supplies();
         buyWands();
         bagsAndCapacity();
+        reserveGoldForHolster();
         buyAlchemize();
         buyBombs();
         buyTorches();
