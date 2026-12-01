@@ -16,6 +16,10 @@ class AutoInteractionTests(unittest.TestCase):
                         source.index("BlastAutoPickup.chooseAction(hero"))
         self.assertLess(source.index("BlastAutoPickup.chooseAction(hero"),
                         source.index("BlastAutoInteract.chooseAction(hero"))
+        self.assertLess(source.index("BlastAutoCombat.chooseAction(hero"),
+                        source.index("BlastAutoInteract.enterUnlockedDoor(hero"))
+        self.assertLess(source.index("BlastAutoInteract.enterUnlockedDoor(hero"),
+                        source.index("BlastAutoPickup.chooseAction(hero"))
 
     def test_container_and_key_eligibility(self):
         source = INTERACT.read_text(encoding="utf-8")

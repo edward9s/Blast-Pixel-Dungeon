@@ -225,6 +225,7 @@ public final class BlastAutoPlay {
         pendingBombInputs.clear();
         clearFreeBombInputs();
         BlastAutoPickup.reset();
+        BlastAutoInteract.clearDoorEntry();
         BlastAutoEquipment.reset();
         BlastAutoTrapClearer.reset();
         BlastAutoSpecialRooms.reset();
@@ -413,6 +414,7 @@ public final class BlastAutoPlay {
         if (!pendingManualInput.compareAndSet(input, null)) return false;
         resetForLevel(hero);
         if (input == null || input.hero != hero || input.level != Dungeon.level) return false;
+        BlastAutoInteract.clearDoorEntry();
         if (input instanceof ManualZap) {
             ManualZap zap = (ManualZap) input;
             if (!hero.belongings.contains(zap.source)) return false;
@@ -1078,6 +1080,13 @@ public final class BlastAutoPlay {
         debugDecision = "manual-route";
         if (resumeInterruptedTravel(hero, idleSafe, idleDistances)) return hero.curAction == null;
 
+        if (BlastAutoInteract.enterUnlockedDoor(hero,
+                progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.INTERACT))) {
+            debugDecision = "enter-unlocked-door";
+            progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
+            return false;
+        }
+
         // Use strength potions and equip upgrades before selling spare gear.
         debugDecision = "equipment";
         if (BlastAutoEquipment.manage(hero)) return true;
@@ -1419,6 +1428,7 @@ public final class BlastAutoPlay {
         pendingBombInputs.clear();
         clearFreeBombInputs();
         BlastAutoPickup.reset();
+        BlastAutoInteract.clearDoorEntry();
         BlastAutoEquipment.reset();
         BlastAutoTrapClearer.reset();
         BlastAutoSpecialRooms.reset();
