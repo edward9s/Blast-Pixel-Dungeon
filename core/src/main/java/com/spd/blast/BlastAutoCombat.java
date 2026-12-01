@@ -8,6 +8,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArtifactRecharge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Berserk;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Daze;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost;
@@ -358,8 +359,10 @@ final class BlastAutoCombat {
             aim = QuickSlotButton.autoAim(target, wand);
             // Conservative estimate of two damage ticks, not the whole gas lifetime.
             damage = 2f * Math.max(1, 2 + wand.buffedLvl());
-        } else if (isDamageWand(wand) && (!(wand instanceof WandOfTransfusion)
-                || target.properties().contains(Char.Property.UNDEAD))) {
+        } else if (isDamageWand(wand)) {
+            // Transfusion heals charmed targets even when they are undead.
+            if (wand instanceof WandOfTransfusion && (!target.properties().contains(Char.Property.UNDEAD)
+                    || target.buff(Charm.class) != null)) return best;
             DamageWand direct = (DamageWand) wand;
             damage = (direct.min() + direct.max()) / 2f;
             WandEmpower empower = hero.buff(WandEmpower.class);
@@ -463,16 +466,18 @@ final class BlastAutoCombat {
         java.util.Set<Char> chars = Actor.chars();
         ArrayList<Char> affected = new ArrayList<>();
         affected.add(target);
-        int charge = hero.buff(WandOfLightning.LightningCharge.class) == null ? 0 : 1;
+        boolean charged = hero.buff(WandOfLightning.LightningCharge.class) != null;
         for (int i = 0; i < affected.size(); i++) {
             Char source = affected.get(i);
-            int radius = (Dungeon.level.water[source.pos] ? 2 : 1) + charge;
+            int radius = (Dungeon.level.water[source.pos] ? 2 : 1) + (charged ? 1 : 0);
             for (Char ch : chars) {
                 if (!ch.isAlive() || affected.contains(ch)) continue;
                 int distance = Dungeon.level.distance(source.pos, ch.pos);
                 if (ch == hero && distance > 1) continue;
                 if (distance > radius) continue;
-                if (ch == hero || (ch instanceof Mob && BlastAutoPlay.isAutoAttackExcluded((Mob) ch))) {
+                // A charged hero takes no damage, but can still relay an arc.
+                if ((ch == hero && !charged)
+                        || (ch instanceof Mob && BlastAutoPlay.isAutoAttackExcluded((Mob) ch))) {
                     return 0f;
                 }
                 affected.add(ch);

@@ -1,7 +1,14 @@
 package com.spd.blast;
 
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Skeleton;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DemonSpawner;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Bandit;
@@ -13,9 +20,17 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Wandmaker;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLightning;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfTransfusion;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.watabou.noosa.Game;
+
+import java.util.Arrays;
+import java.util.HashSet;
 
 /** Regression checks for sleeping-enemy protection and bounded LOS memory. */
 public final class BlastAutoCombatTest {
@@ -29,7 +44,85 @@ public final class BlastAutoCombatTest {
         if (expected != actual) throw new AssertionError(label + ": " + actual);
     }
 
+    private static void closeCombatWands() {
+        Actor.clear();
+        Level floor = Dungeon.level = new SewerLevel();
+        floor.setSize(7, 7);
+        floor.mobs = new HashSet<>();
+        Arrays.fill(floor.passable, true);
+        Arrays.fill(floor.heroFOV, true);
+
+        Hero hero = Dungeon.hero = new Hero();
+        hero.heroClass = HeroClass.MAGE;
+        hero.subClass = HeroSubClass.BATTLEMAGE;
+        hero.pos = 24;
+        hero.fieldOfView = floor.heroFOV;
+        Dagger weapon = new Dagger();
+        weapon.level(10);
+        hero.belongings.weapon = weapon;
+        Actor.add(hero);
+
+        Skeleton target = new Skeleton();
+        target.pos = hero.pos + 1;
+        target.state = target.WANDERING;
+        floor.mobs.add(target);
+        Actor.add(target);
+
+        // Record the selected cast without needing the render or audio backend.
+        WandOfMagicMissile magic = new WandOfMagicMissile() {
+            @Override public boolean blastAutoZap(Hero user, int aim) { return aim == target.pos; }
+        };
+        magic.level(20);
+        hero.belongings.backpack.items.add(magic);
+        check(true, BlastAutoCombat.attackIfPossible(hero) == BlastAutoCombat.Action.STARTED,
+                "higher-damage wand should cast against an adjacent enemy");
+        magic.level(0);
+        check(true, BlastAutoCombat.attackIfPossible(hero) == BlastAutoCombat.Action.QUEUED,
+                "stronger melee damage should win against the same enemy");
+        hero.belongings.backpack.items.remove(magic);
+
+        WandOfLightning lightning = new WandOfLightning() {
+            @Override public boolean blastAutoZap(Hero user, int aim) { return aim == target.pos; }
+        };
+        lightning.level(20);
+        hero.belongings.backpack.items.add(lightning);
+        check(true, BlastAutoCombat.attackIfPossible(hero) == BlastAutoCombat.Action.QUEUED,
+                "uncharged battlemage should avoid self-shock");
+        WandOfLightning.LightningCharge charge = new WandOfLightning.LightningCharge();
+        check(true, charge.attachTo(hero), "lightning charge should attach");
+        check(true, BlastAutoCombat.attackIfPossible(hero) == BlastAutoCombat.Action.STARTED,
+                "lightning charge should allow a stronger adjacent zap");
+
+        Shopkeeper protectedMob = new Shopkeeper();
+        protectedMob.pos = hero.pos - 2;
+        Actor.add(protectedMob);
+        check(true, BlastAutoCombat.attackIfPossible(hero) == BlastAutoCombat.Action.QUEUED,
+                "lightning may arc through the charged hero to a protected NPC");
+        Actor.remove(protectedMob);
+        charge.detach();
+        check(true, BlastAutoCombat.attackIfPossible(hero) == BlastAutoCombat.Action.QUEUED,
+                "self-shock restriction returns when lightning charge ends");
+        hero.belongings.backpack.items.remove(lightning);
+
+        WandOfTransfusion transfusion = new WandOfTransfusion() {
+            @Override public boolean blastAutoZap(Hero user, int aim) { return aim == target.pos; }
+        };
+        transfusion.level(20);
+        hero.belongings.backpack.items.add(transfusion);
+        check(true, BlastAutoCombat.attackIfPossible(hero) == BlastAutoCombat.Action.STARTED,
+                "transfusion should damage an eligible undead enemy");
+        Charm charm = new Charm();
+        charm.object = hero.id();
+        check(true, charm.attachTo(target), "the undead enemy should accept charm");
+        check(true, BlastAutoCombat.attackIfPossible(hero) == BlastAutoCombat.Action.QUEUED,
+                "transfusion should not be selected to heal a charmed undead enemy");
+        charm.detach();
+        check(true, BlastAutoCombat.attackIfPossible(hero) == BlastAutoCombat.Action.STARTED,
+                "transfusion should be selected again after charm ends");
+    }
+
     public static void main(String[] args) {
+        Game.version = "test";
         Level floor = new SewerLevel();
         floor.setSize(7, 7);
         int center = 3 + 3 * floor.width();
@@ -142,6 +235,7 @@ public final class BlastAutoCombatTest {
         check(true, BlastAutoCombat.forceAverageDamage(-3, 2) == -3.5f, "cursed Force");
         check(true, BlastAutoCombat.forceAverageDamage(-3, 5) == -6f, "cursed tier five Force");
 
+        closeCombatWands();
         System.out.println("BlastAutoCombatTest passed");
     }
 }
