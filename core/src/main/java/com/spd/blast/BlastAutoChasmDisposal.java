@@ -24,8 +24,7 @@ final class BlastAutoChasmDisposal {
                 || Dungeon.branch != 0 || Dungeon.depth >= 26 || hero.flying
                 || level.pit[hero.pos]) return Action.NONE;
 
-        Item spare = BlastAutoEquipment.spareForChasm(hero,
-                BlastAutoShop.hasReachableShop(hero, distances));
+        Item spare = BlastAutoEquipment.spareForChasm(hero);
         if (spare == null) return Action.NONE;
 
         int nearestStand = -1;
