@@ -1,0 +1,193 @@
+package com.spd.blast;
+
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
+import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
+import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.ShopRoom;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.MissileSprite;
+import com.watabou.noosa.Gizmo;
+import com.watabou.noosa.Game;
+import com.watabou.noosa.Group;
+import com.watabou.noosa.Visual;
+import com.watabou.utils.Callback;
+import com.watabou.utils.PathFinder;
+import com.watabou.utils.SparseArray;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+
+public final class BlastAutoChasmDisposalTest {
+    private static final int START = 22;
+    private static final int CORNER = 16;
+    private static final int STAND = 17;
+    private static final int CHASM = 25;
+
+    private static final class Floor extends SewerLevel {
+        final Hero hero = new Hero();
+        Callback landing;
+
+        Floor() {
+            Actor.clear();
+            Notes.reset();
+            Dungeon.level = this;
+            Dungeon.hero = hero;
+            Dungeon.depth = 3;
+            Dungeon.branch = 0;
+            Dungeon.droppedItems = new SparseArray<>();
+            Dungeon.quickslot.reset();
+            hero.pos = START;
+            setSize(7, 7);
+            rooms = new ArrayList<>();
+            mobs = new HashSet<>();
+            heaps = new SparseArray<>();
+            blobs = new HashMap<>();
+            plants = new SparseArray<>();
+            traps = new SparseArray<>();
+            hero.fieldOfView = heroFOV;
+            map[START] = map[CORNER] = map[STAND] = Terrain.EMPTY;
+            map[CHASM] = Terrain.CHASM;
+            buildFlagMaps();
+        }
+
+        void fill(Item... gear) {
+            for (Item item : gear) hero.belongings.backpack.items.add(item);
+            while (hero.belongings.backpack.items.size() < hero.belongings.backpack.capacity()) {
+                hero.belongings.backpack.items.add(new Item());
+            }
+        }
+
+        BlastAutoChasmDisposal.Action act() {
+            hero.curAction = null;
+            PathFinder.buildDistanceMap(hero.pos, passable);
+            return BlastAutoChasmDisposal.chooseAction(hero, passable, PathFinder.distance);
+        }
+
+        void addShop() {
+            ShopRoom room = new ShopRoom();
+            room.set(2, 1, 5, 5);
+            rooms.add(room);
+            Shopkeeper shopkeeper = new Shopkeeper();
+            shopkeeper.pos = 24;
+            mobs.add(shopkeeper);
+        }
+
+        void installThrowAnimation() {
+            hero.sprite = new CharSprite() {
+                @Override
+                public void zap(int cell) {}
+            };
+            Group sprites = new Group() {
+                @Override
+                public synchronized Gizmo recycle(Class<? extends Gizmo> type) {
+                    return new MissileSprite() {
+                        @Override
+                        public void reset(Visual from, int to, Item item, Callback callback) {
+                            check(to == CHASM, "The native throw must collide with the chasm");
+                            landing = callback;
+                        }
+                    };
+                }
+            };
+            sprites.add(hero.sprite);
+        }
+
+        @Override
+        public Heap drop(Item item, int cell) {
+            Heap heap = super.drop(item, cell);
+            heap.sprite = new ItemSprite() {
+                @Override
+                public void drop(int from) {}
+            };
+            return heap;
+        }
+    }
+
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+
+    private static void checkThrow() {
+        Floor floor = new Floor();
+        Dagger better = new Dagger();
+        better.level(3);
+        floor.hero.belongings.weapon = better;
+        Dagger spare = new Dagger();
+        DriedRose rose = new DriedRose();
+        floor.fill(rose, spare);
+        check(floor.act() == BlastAutoChasmDisposal.Action.NONE, "Ignore undiscovered chasms");
+        floor.visited[CHASM] = true;
+        floor.hero.rooted = true;
+        check(floor.act() == BlastAutoChasmDisposal.Action.NONE, "Rooted hero cannot approach");
+        floor.hero.rooted = false;
+        floor.addShop();
+        check(floor.act() == BlastAutoChasmDisposal.Action.NONE,
+                "A reachable shop protects sellable equipment even outside the shop");
+        floor.mobs.clear();
+        check(floor.act() == BlastAutoChasmDisposal.Action.MOVE
+                        && floor.hero.curAction instanceof HeroAction.Move
+                        && floor.hero.curAction.dst == CORNER,
+                "Approach a clear throwing position when a wall blocks the throw");
+        floor.hero.pos = STAND;
+        floor.installThrowAnimation();
+        check(BlastAutoPlay.chooseAction(floor.hero) && floor.landing != null,
+                "Ordinary auto-play throws from the reachable ledge");
+        floor.landing.call();
+        check(floor.hero.belongings.backpack.items.contains(rose)
+                        && !floor.hero.belongings.backpack.items.contains(spare),
+                "The redundant weapon takes priority and frees exactly one slot");
+        check(Dungeon.droppedItems.get(4).size() == 1 && Dungeon.droppedItems.get(4).get(0) == spare
+                        && floor.heaps.get(CHASM) == null,
+                "Native throwing sends the same equipment to the next floor");
+        check(floor.act() == BlastAutoChasmDisposal.Action.NONE, "Stop once the backpack has room");
+    }
+
+    private static void checkSpares() {
+        Floor floor = new Floor();
+        Hero hero = floor.hero;
+        hero.belongings.armor = new LeatherArmor();
+        LeatherArmor upgrade = new LeatherArmor();
+        upgrade.level(2);
+        RingOfHaste ring = new RingOfHaste();
+        DriedRose rose = new DriedRose();
+        hero.belongings.backpack.items.add(upgrade);
+        hero.belongings.backpack.items.add(ring);
+        hero.belongings.backpack.items.add(rose);
+        check(BlastAutoEquipment.spareForChasm(hero, false) == ring, "An unused ring is eligible");
+        Dungeon.quickslot.setSlot(0, ring);
+        check(BlastAutoEquipment.spareForChasm(hero, false) == rose,
+                "An unused artifact is eligible and quickslotted gear stays");
+        hero.belongings.backpack.items.add(new Alchemize());
+        check(BlastAutoEquipment.spareForChasm(hero, false) == null,
+                "Keep equipment that can still be sold through Alchemize");
+        hero.belongings.backpack.items.remove(hero.belongings.getItem(Alchemize.class));
+        check(BlastAutoEquipment.spareForChasm(hero, true) == null,
+                "Keep sellable equipment when a shop is reachable");
+        check(Shopkeeper.canSell(rose), "The sale checks must use an ordinarily sellable artifact");
+        Dungeon.quickslot.setSlot(1, rose);
+        check(BlastAutoEquipment.spareForChasm(hero, false) == null,
+                "Keep armor upgrades when accessories are assigned to quickslots");
+    }
+
+    public static void main(String[] args) {
+        new Game(GameScene.class, null);
+        checkSpares();
+        checkThrow();
+        System.out.println("BlastAutoChasmDisposalTest passed");
+    }
+}
