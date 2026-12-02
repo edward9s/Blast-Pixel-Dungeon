@@ -565,6 +565,7 @@ public final class BlastAutoPlay {
                 clearInterruptedTravel();
             }
         }
+        BlastLog.debug(resume ? "auto-play-resumed" : "auto-play-paused");
         if (resume && hero.ready && !GameScene.manualInputPending()) {
             hero.next();
         }
