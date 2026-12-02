@@ -5,12 +5,15 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
-import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.HandAxe;
@@ -20,6 +23,7 @@ import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.ShopRoom;
+import com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
@@ -72,9 +76,7 @@ public final class BlastAutoChasmDisposalTest {
 
         void fill(Item... gear) {
             for (Item item : gear) hero.belongings.backpack.items.add(item);
-            while (hero.belongings.backpack.items.size() < hero.belongings.backpack.capacity()) {
-                hero.belongings.backpack.items.add(new Item());
-            }
+            fillTo(hero.belongings.backpack, hero.belongings.backpack.capacity());
         }
 
         BlastAutoChasmDisposal.Action act() {
@@ -127,6 +129,10 @@ public final class BlastAutoChasmDisposalTest {
         if (!condition) throw new AssertionError(message);
     }
 
+    private static void fillTo(Bag bag, int size) {
+        while (bag.items.size() < size) bag.items.add(new Item());
+    }
+
     private static void checkThrow() {
         Floor floor = new Floor();
         Dagger better = new Dagger();
@@ -171,17 +177,28 @@ public final class BlastAutoChasmDisposalTest {
 
     private static void checkCleanupPriority() {
         Floor floor = new Floor();
-        floor.fill(new RingOfHaste());
+        VelvetPouch pouch = new VelvetPouch();
+        ScrollHolder scrolls = new ScrollHolder();
+        fillTo(pouch, pouch.capacity() - 3);
+        fillTo(scrolls, scrolls.capacity());
+        floor.fill(pouch, scrolls, new RingOfHaste());
+        Sungrass.Seed seed = new Sungrass.Seed();
+        check(floor.hero.belongings.backpack.items.size() == floor.hero.belongings.backpack.capacity()
+                        && pouch.canHold(seed) && !scrolls.canHold(new ScrollOfIdentify()),
+                "The backpack and scroll holder are full while the pouch can still take a seed");
+
         floor.visited[CHASM] = true;
         floor.hero.pos = STAND;
         floor.installThrowAnimation();
         Heap loot = new Heap();
         loot.pos = STAND;
         loot.seen = true;
-        loot.drop(new Gold(1));
+        loot.drop(seed);
         floor.heaps.put(STAND, loot);
-        check(BlastAutoPlay.chooseAction(floor.hero) && floor.landing != null,
-                "A full backpack clears a spare before ordinary floor loot");
+        boolean acted = BlastAutoPlay.chooseAction(floor.hero);
+        check(acted && floor.landing != null,
+                "Clear a spare before picking up a seed for the pouch. Action: "
+                        + floor.hero.curAction);
         floor.landing.call();
         check(!BlastAutoPlay.chooseAction(floor.hero)
                         && floor.hero.curAction instanceof HeroAction.PickUp,
