@@ -8,8 +8,13 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.PlateArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.HandAxe;
@@ -19,6 +24,7 @@ import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.ShopRoom;
+import com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
@@ -43,6 +49,7 @@ public final class BlastAutoChasmDisposalTest {
 
     private static final class Floor extends SewerLevel {
         final Hero hero = new Hero();
+        final BlastAutoChasmDisposal disposal = new BlastAutoChasmDisposal();
         Callback landing;
 
         Floor() {
@@ -70,15 +77,13 @@ public final class BlastAutoChasmDisposalTest {
 
         void fill(Item... gear) {
             for (Item item : gear) hero.belongings.backpack.items.add(item);
-            while (hero.belongings.backpack.items.size() < hero.belongings.backpack.capacity()) {
-                hero.belongings.backpack.items.add(new Item());
-            }
+            fillTo(hero.belongings.backpack, hero.belongings.backpack.capacity());
         }
 
         BlastAutoChasmDisposal.Action act() {
             hero.curAction = null;
             PathFinder.buildDistanceMap(hero.pos, passable);
-            return BlastAutoChasmDisposal.chooseAction(hero, passable, PathFinder.distance);
+            return disposal.chooseAction(hero, passable, PathFinder.distance);
         }
 
         void addShop() {
@@ -125,6 +130,10 @@ public final class BlastAutoChasmDisposalTest {
         if (!condition) throw new AssertionError(message);
     }
 
+    private static void fillTo(Bag bag, int size) {
+        while (bag.items.size() < size) bag.items.add(new Item());
+    }
+
     private static void checkThrow() {
         Floor floor = new Floor();
         Dagger better = new Dagger();
@@ -156,7 +165,74 @@ public final class BlastAutoChasmDisposalTest {
         check(Dungeon.droppedItems.get(4).size() == 1 && Dungeon.droppedItems.get(4).get(0) == spare
                         && floor.heaps.get(CHASM) == null,
                 "Native throwing sends the same equipment to the next floor");
-        check(floor.act() == BlastAutoChasmDisposal.Action.NONE, "Stop once the backpack has room");
+        floor.landing = null;
+        check(BlastAutoPlay.chooseAction(floor.hero) && floor.landing != null,
+                "A full backpack starts cleanup that continues after the first slot is freed");
+        floor.landing.call();
+        check(Dungeon.droppedItems.get(4).size() == 2 && Dungeon.droppedItems.get(4).get(1) == rose,
+                "The next spare also reaches the lower floor");
+        floor.landing = null;
+        check(!BlastAutoPlay.chooseAction(floor.hero) && floor.landing == null,
+                "Stop when only non-spares remain");
+    }
+
+    private static void checkCleanupPriority() {
+        Floor floor = new Floor();
+        VelvetPouch pouch = new VelvetPouch();
+        ScrollHolder scrolls = new ScrollHolder();
+        fillTo(pouch, pouch.capacity() - 3);
+        fillTo(scrolls, scrolls.capacity());
+        floor.fill(pouch, scrolls, new RingOfHaste());
+        Sungrass.Seed seed = new Sungrass.Seed();
+        check(floor.hero.belongings.backpack.items.size() == floor.hero.belongings.backpack.capacity()
+                        && pouch.canHold(seed) && !scrolls.canHold(new ScrollOfIdentify()),
+                "The backpack and scroll holder are full while the pouch can still take a seed");
+
+        floor.visited[CHASM] = true;
+        floor.hero.pos = STAND;
+        floor.installThrowAnimation();
+        Heap loot = new Heap();
+        loot.pos = STAND;
+        loot.seen = true;
+        loot.drop(seed);
+        floor.heaps.put(STAND, loot);
+        boolean acted = BlastAutoPlay.chooseAction(floor.hero);
+        check(acted && floor.landing != null,
+                "Clear a spare before picking up a seed for the pouch. Action: "
+                        + floor.hero.curAction);
+        floor.landing.call();
+        check(!BlastAutoPlay.chooseAction(floor.hero)
+                        && floor.hero.curAction instanceof HeroAction.PickUp,
+                "Ordinary pickup resumes after cleanup finishes");
+    }
+
+    private static void checkNextFloor() {
+        Floor floor = new Floor();
+        floor.hero.belongings.backpack.items.add(new DriedRose());
+        floor.visited[CHASM] = true;
+        floor.hero.pos = STAND;
+        floor.installThrowAnimation();
+        check(!BlastAutoPlay.chooseAction(floor.hero) && floor.landing == null,
+                "Cleanup from the previous floor does not carry into a backpack with space");
+    }
+
+    private static void checkArmorAtChasm() {
+        Floor floor = new Floor();
+        floor.hero.STR = 12;
+        floor.hero.belongings.armor = new LeatherArmor();
+        PlateArmor spare = new PlateArmor();
+        check(!BlastAutoEquipment.canWearArmor(spare, floor.hero.STR(), null)
+                        && !BlastAutoEquipment.isSaleCandidate(floor.hero, spare),
+                "The plate armor is too heavy, but has higher defense than the worn armor");
+        floor.fill(spare);
+        floor.visited[CHASM] = true;
+        floor.hero.pos = STAND;
+        floor.installThrowAnimation();
+        check(BlastAutoPlay.chooseAction(floor.hero) && floor.landing != null,
+                "A full backpack at a reachable chasm clears ordinary armor the hero cannot wear");
+        floor.landing.call();
+        check(Dungeon.droppedItems.get(4).get(0) == spare,
+                "The spare armor reaches the next floor intact");
     }
 
     private static void checkSpares() {
@@ -168,6 +244,9 @@ public final class BlastAutoChasmDisposalTest {
         RingOfHaste ring = new RingOfHaste();
         DriedRose rose = new DriedRose();
         hero.belongings.backpack.items.add(upgrade);
+        PlateArmor futureUpgrade = new PlateArmor();
+        futureUpgrade.level(1);
+        hero.belongings.backpack.items.add(futureUpgrade);
         hero.belongings.backpack.items.add(ring);
         hero.belongings.backpack.items.add(rose);
         check(BlastAutoEquipment.spareForChasm(hero) == ring, "An unused ring is eligible");
@@ -176,7 +255,7 @@ public final class BlastAutoChasmDisposalTest {
                 "An unused artifact is eligible and quickslotted gear stays");
         Dungeon.quickslot.setSlot(1, rose);
         check(BlastAutoEquipment.spareForChasm(hero) == null,
-                "Keep armor upgrades when accessories are assigned to quickslots");
+                "Keep wearable upgrades and upgraded plate armor that requires more strength");
     }
 
     private static void checkThrowWithAlchemize(Item spare, MeleeWeapon worn) {
@@ -200,11 +279,14 @@ public final class BlastAutoChasmDisposalTest {
 
     public static void main(String[] args) {
         new Game(GameScene.class, null);
+        checkArmorAtChasm();
         checkThrowWithAlchemize(new RingOfHaste(), null);
         checkThrowWithAlchemize(new DriedRose(), null);
         checkThrowWithAlchemize(new Shortsword(), new HandAxe());
+        checkNextFloor();
         checkSpares();
         checkThrow();
+        checkCleanupPriority();
         System.out.println("BlastAutoChasmDisposalTest passed");
     }
 }

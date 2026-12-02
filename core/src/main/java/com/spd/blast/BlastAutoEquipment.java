@@ -407,9 +407,10 @@ final class BlastAutoEquipment {
         return batch;
     }
 
-    /** Called after the shop and Alchemize have had their chance to sell. */
     static Item spareForChasm(Hero hero) {
         KindOfWeapon worn = hero.belongings.weapon();
+        Armor wornArmor = hero.belongings.armor();
+        BrokenSeal seal = wornArmor == null ? null : wornArmor.checkSeal();
         Item accessory = null;
         for (Item item : hero.belongings.backpack.items) {
             if (!(isEquipment(item) || item instanceof Ring || item instanceof Artifact)
@@ -417,6 +418,8 @@ final class BlastAutoEquipment {
                     || Dungeon.quickslot.contains(item) || isProtectedEquipment(item)) continue;
             if (isEquipment(item)) {
                 if (isCursed(item) || isSaleCandidate(hero, item)) return item;
+                if (item instanceof Armor && wornArmor != null && item.trueLevel() <= 0
+                        && !canWearArmor((Armor) item, hero.STR(), seal)) return item;
                 if (item instanceof MeleeWeapon && worn instanceof MeleeWeapon
                         && betterWeapon(hero, (MeleeWeapon) worn, (MeleeWeapon) item)) return item;
             } else if (accessory == null) {
