@@ -407,7 +407,6 @@ final class BlastAutoEquipment {
         return batch;
     }
 
-    /** Called after the shop and Alchemize have had their chance to sell. */
     static Item spareForChasm(Hero hero) {
         KindOfWeapon worn = hero.belongings.weapon();
         Item accessory = null;

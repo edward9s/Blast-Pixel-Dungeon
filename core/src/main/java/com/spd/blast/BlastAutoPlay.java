@@ -48,6 +48,7 @@ public final class BlastAutoPlay {
     private static final BlastAutoProgressGuard progress = new BlastAutoProgressGuard();
     private static final BlastAutoHarvest harvesting = new BlastAutoHarvest();
     private static final BlastAutoArtifacts artifacts = new BlastAutoArtifacts();
+    private static final BlastAutoChasmDisposal chasmDisposal = new BlastAutoChasmDisposal();
     private static Char lastAttacker;
     private static int attackerCell = -1;
     private static int attackerTurns;
@@ -207,6 +208,7 @@ public final class BlastAutoPlay {
         progress.reset();
         harvesting.reset();
         artifacts.reset();
+        chasmDisposal.reset();
         lastAttacker = null;
         attackerCell = -1;
         attackerTurns = 0;
@@ -1142,6 +1144,22 @@ public final class BlastAutoPlay {
             return hero.curAction == null;
         }
 
+        // Clear spares before ordinary loot can lead the hero away from the chasm.
+        if (safeToUseItem) {
+            BlastAutoChasmDisposal.Action disposal =
+                    chasmDisposal.chooseAction(hero, idleSafe, idleDistances);
+            if (disposal == BlastAutoChasmDisposal.Action.SELL) {
+                debugDecision = "sell-gear";
+                return true;
+            }
+            if (disposal != BlastAutoChasmDisposal.Action.NONE) {
+                debugDecision = "throw-spare-chasm";
+                roaming.clearDestination();
+                progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
+                return disposal == BlastAutoChasmDisposal.Action.THROW;
+            }
+        }
+
         // Collect reachable floor loot after visible enemies have been handled.
         idleSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.PICKUP);
         idleDistances = navigationDistances(hero.pos, safe, distances, idleSafe);
@@ -1158,16 +1176,6 @@ public final class BlastAutoPlay {
 
         idleSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.INTERACT);
         idleDistances = navigationDistances(hero.pos, safe, distances, idleSafe);
-        debugDecision = "throw-spare-chasm";
-        if (safeToUseItem) {
-            BlastAutoChasmDisposal.Action disposal =
-                    BlastAutoChasmDisposal.chooseAction(hero, idleSafe, idleDistances);
-            if (disposal != BlastAutoChasmDisposal.Action.NONE) {
-                progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
-                return disposal == BlastAutoChasmDisposal.Action.THROW;
-            }
-        }
-
         // Mine known dark-gold veins after ordinary pickups, before roaming.
         debugDecision = "blacksmith-mine";
         if (BlastAutoBlacksmith.mine(hero, idleSafe, idleDistances)) {
@@ -1438,6 +1446,7 @@ public final class BlastAutoPlay {
         progress.reset();
         harvesting.reset();
         artifacts.reset();
+        chasmDisposal.reset();
         lastAttacker = null;
         attackerCell = -1;
         attackerTurns = 0;

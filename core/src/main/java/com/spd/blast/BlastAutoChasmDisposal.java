@@ -10,23 +10,32 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.watabou.utils.PathFinder;
 
-/** Use the native chasm drop to move one spare to the next dungeon floor. */
+/** Clear spare gear one throw per turn after the backpack fills up. */
 final class BlastAutoChasmDisposal {
-    enum Action { NONE, MOVE, THROW }
+    enum Action { NONE, MOVE, THROW, SELL }
 
-    private BlastAutoChasmDisposal() {}
+    private boolean clearing;
 
-    static Action chooseAction(Hero hero, boolean[] safe, int[] distances) {
+    void reset() {
+        clearing = false;
+    }
+
+    Action chooseAction(Hero hero, boolean[] safe, int[] distances) {
         Bag backpack = hero.belongings.backpack;
         Level level = Dungeon.level;
         // Chasm drops are saved by depth and can be collected through floor 26.
-        if (backpack.items.size() < backpack.capacity() || hero.belongings.lostInventory()
+        if ((!clearing && backpack.items.size() < backpack.capacity())
+                || hero.belongings.lostInventory()
                 || Dungeon.branch != 0 || Dungeon.depth >= 26 || hero.flying
                 || level.pit[hero.pos]) return Action.NONE;
 
         Item spare = BlastAutoEquipment.spareForChasm(hero);
-        if (spare == null) return Action.NONE;
+        if (spare == null) {
+            reset();
+            return Action.NONE;
+        }
 
+        int target = -1;
         int nearestStand = -1;
         int shortest = Integer.MAX_VALUE;
         for (int cell = 0; cell < level.length(); cell++) {
@@ -36,11 +45,8 @@ final class BlastAutoChasmDisposal {
                     || level.plants.get(cell) != null || level.traps.get(cell) != null
                     || Actor.findChar(cell) != null) continue;
             if (spare.throwPos(hero, cell) == cell) {
-                BlastLog.debug("auto-gear action=throw-chasm item="
-                        + spare.getClass().getSimpleName() + " target=" + cell);
-                spare.setCurrent(hero);
-                spare.cast(hero, cell);
-                return Action.THROW;
+                target = cell;
+                break;
             }
             if (hero.rooted) continue;
             for (int offset : PathFinder.NEIGHBOURS8) {
@@ -53,7 +59,19 @@ final class BlastAutoChasmDisposal {
             }
         }
 
-        if (nearestStand == -1) return Action.NONE;
+        if (target == -1 && nearestStand == -1) {
+            reset();
+            return Action.NONE;
+        }
+        if (BlastAutoEquipment.sellSpares(hero, null)) return Action.SELL;
+        if (target != -1) {
+            BlastLog.debug("auto-gear action=throw-chasm item="
+                    + spare.getClass().getSimpleName() + " target=" + target);
+            clearing = true;
+            spare.setCurrent(hero);
+            spare.cast(hero, target);
+            return Action.THROW;
+        }
         hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(nearestStand, safe, distances));
         return Action.MOVE;
     }

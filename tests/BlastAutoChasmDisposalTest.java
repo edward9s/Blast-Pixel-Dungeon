@@ -5,6 +5,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
+import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
@@ -43,6 +44,7 @@ public final class BlastAutoChasmDisposalTest {
 
     private static final class Floor extends SewerLevel {
         final Hero hero = new Hero();
+        final BlastAutoChasmDisposal disposal = new BlastAutoChasmDisposal();
         Callback landing;
 
         Floor() {
@@ -78,7 +80,7 @@ public final class BlastAutoChasmDisposalTest {
         BlastAutoChasmDisposal.Action act() {
             hero.curAction = null;
             PathFinder.buildDistanceMap(hero.pos, passable);
-            return BlastAutoChasmDisposal.chooseAction(hero, passable, PathFinder.distance);
+            return disposal.chooseAction(hero, passable, PathFinder.distance);
         }
 
         void addShop() {
@@ -156,7 +158,44 @@ public final class BlastAutoChasmDisposalTest {
         check(Dungeon.droppedItems.get(4).size() == 1 && Dungeon.droppedItems.get(4).get(0) == spare
                         && floor.heaps.get(CHASM) == null,
                 "Native throwing sends the same equipment to the next floor");
-        check(floor.act() == BlastAutoChasmDisposal.Action.NONE, "Stop once the backpack has room");
+        floor.landing = null;
+        check(BlastAutoPlay.chooseAction(floor.hero) && floor.landing != null,
+                "A full backpack starts cleanup that continues after the first slot is freed");
+        floor.landing.call();
+        check(Dungeon.droppedItems.get(4).size() == 2 && Dungeon.droppedItems.get(4).get(1) == rose,
+                "The next spare also reaches the lower floor");
+        floor.landing = null;
+        check(!BlastAutoPlay.chooseAction(floor.hero) && floor.landing == null,
+                "Stop when only non-spares remain");
+    }
+
+    private static void checkCleanupPriority() {
+        Floor floor = new Floor();
+        floor.fill(new RingOfHaste());
+        floor.visited[CHASM] = true;
+        floor.hero.pos = STAND;
+        floor.installThrowAnimation();
+        Heap loot = new Heap();
+        loot.pos = STAND;
+        loot.seen = true;
+        loot.drop(new Gold(1));
+        floor.heaps.put(STAND, loot);
+        check(BlastAutoPlay.chooseAction(floor.hero) && floor.landing != null,
+                "A full backpack clears a spare before ordinary floor loot");
+        floor.landing.call();
+        check(!BlastAutoPlay.chooseAction(floor.hero)
+                        && floor.hero.curAction instanceof HeroAction.PickUp,
+                "Ordinary pickup resumes after cleanup finishes");
+    }
+
+    private static void checkNextFloor() {
+        Floor floor = new Floor();
+        floor.hero.belongings.backpack.items.add(new DriedRose());
+        floor.visited[CHASM] = true;
+        floor.hero.pos = STAND;
+        floor.installThrowAnimation();
+        check(!BlastAutoPlay.chooseAction(floor.hero) && floor.landing == null,
+                "Cleanup from the previous floor does not carry into a backpack with space");
     }
 
     private static void checkSpares() {
@@ -203,8 +242,10 @@ public final class BlastAutoChasmDisposalTest {
         checkThrowWithAlchemize(new RingOfHaste(), null);
         checkThrowWithAlchemize(new DriedRose(), null);
         checkThrowWithAlchemize(new Shortsword(), new HandAxe());
+        checkNextFloor();
         checkSpares();
         checkThrow();
+        checkCleanupPriority();
         System.out.println("BlastAutoChasmDisposalTest passed");
     }
 }
