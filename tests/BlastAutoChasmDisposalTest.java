@@ -1,6 +1,7 @@
 package com.spd.blast;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
@@ -9,6 +10,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.PlateArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.ScaleArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Brimstone;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Swiftness;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder;
@@ -235,6 +239,42 @@ public final class BlastAutoChasmDisposalTest {
                 "The spare armor reaches the next floor intact");
     }
 
+    private static void checkDuplicateGlyphArmorSale() {
+        Floor floor = new Floor();
+        floor.hero.STR = 14;
+        ScaleArmor worn = new ScaleArmor();
+        worn.level(3);
+        worn.inscribe(new Brimstone());
+        floor.hero.belongings.armor = worn;
+        ScaleArmor spare = new ScaleArmor();
+        spare.level(2);
+        spare.inscribe(new Brimstone());
+        ScaleArmor alternative = new ScaleArmor();
+        alternative.level(2);
+        alternative.inscribe(new Swiftness());
+        Alchemize spell = new Alchemize();
+        spell.quantity(20);
+        ScrollHolder scrolls = new ScrollHolder();
+        scrolls.items.add(spell);
+        floor.fill(alternative, spare, scrolls);
+        floor.visited[CHASM] = true;
+        floor.hero.pos = STAND;
+        floor.installThrowAnimation();
+        floor.hero.sprite.visible = false;
+        Statistics.reset();
+        Dungeon.gold = 0;
+        check(BlastAutoEquipment.spareForChasm(floor.hero) == spare,
+                "The matching weaker armor is the chasm fallback");
+        check(BlastAutoPlay.chooseAction(floor.hero) && floor.landing == null,
+                "Sell matching weaker armor through Alchemize before throwing");
+        check(!floor.hero.belongings.backpack.items.contains(spare)
+                        && floor.hero.belongings.backpack.items.contains(alternative)
+                        && floor.hero.belongings.armor() == worn,
+                "Preserve worn armor and the spare with a different protected glyph");
+        check(Dungeon.gold == spare.value() && spell.quantity() == 19,
+                "Pay the armor's value in gold and spend one Alchemize");
+    }
+
     private static void checkSpares() {
         Floor floor = new Floor();
         Hero hero = floor.hero;
@@ -279,6 +319,7 @@ public final class BlastAutoChasmDisposalTest {
 
     public static void main(String[] args) {
         new Game(GameScene.class, null);
+        checkDuplicateGlyphArmorSale();
         checkArmorAtChasm();
         checkThrowWithAlchemize(new RingOfHaste(), null);
         checkThrowWithAlchemize(new DriedRose(), null);

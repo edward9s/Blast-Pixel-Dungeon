@@ -15,9 +15,20 @@ final class BlastAutoChasmDisposal {
     enum Action { NONE, MOVE, THROW, SELL }
 
     private boolean clearing;
+    private String lastSkipReason;
 
     void reset() {
         clearing = false;
+        lastSkipReason = null;
+    }
+
+    private Action skip(String reason) {
+        clearing = false;
+        if (BlastSettings.debugLog() && !reason.equals(lastSkipReason)) {
+            BlastLog.debug("auto-gear action=skip-chasm reason=" + reason);
+            lastSkipReason = reason;
+        }
+        return Action.NONE;
     }
 
     Action chooseAction(Hero hero, boolean[] safe, int[] distances) {
@@ -30,10 +41,7 @@ final class BlastAutoChasmDisposal {
                 || level.pit[hero.pos]) return Action.NONE;
 
         Item spare = BlastAutoEquipment.spareForChasm(hero);
-        if (spare == null) {
-            reset();
-            return Action.NONE;
-        }
+        if (spare == null) return skip("no-eligible-spare");
 
         int target = -1;
         int nearestStand = -1;
@@ -59,10 +67,8 @@ final class BlastAutoChasmDisposal {
             }
         }
 
-        if (target == -1 && nearestStand == -1) {
-            reset();
-            return Action.NONE;
-        }
+        if (target == -1 && nearestStand == -1) return skip("no-safe-chasm");
+        lastSkipReason = null;
         if (BlastAutoEquipment.sellSpares(hero, null)) return Action.SELL;
         if (target != -1) {
             BlastLog.debug("auto-gear action=throw-chasm item="

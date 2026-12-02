@@ -217,9 +217,14 @@ final class BlastAutoEquipment {
     }
 
     static boolean isSaleCandidate(Hero hero, Item item) {
-        Item equipped = item instanceof MeleeWeapon ? hero.belongings.weapon()
-                : item instanceof Armor ? hero.belongings.armor() : null;
-        return isRedundant(item, equipped, hero.STR()) || isObsoleteStarter(hero, item);
+        if (item instanceof Armor) {
+            Armor worn = hero.belongings.armor();
+            return isRedundant(item, worn, hero.STR())
+                    || hasStrongerArmorWithSameGlyph(hero, (Armor) item, worn);
+        }
+        return item instanceof MeleeWeapon
+                && (isRedundant(item, hero.belongings.weapon(), hero.STR())
+                    || isObsoleteStarter(hero, item));
     }
 
     /** Plain tier-one weapons follow the same comparison that picked their replacement. */
@@ -415,9 +420,11 @@ final class BlastAutoEquipment {
         for (Item item : hero.belongings.backpack.items) {
             if (!(isEquipment(item) || item instanceof Ring || item instanceof Artifact)
                     || item.quantity() != 1 || item.isEquipped(hero) || item.unique
-                    || Dungeon.quickslot.contains(item) || isProtectedEquipment(item)) continue;
+                    || Dungeon.quickslot.contains(item)) continue;
+            if (isSaleCandidate(hero, item)) return item;
+            if (isProtectedEquipment(item)) continue;
             if (isEquipment(item)) {
-                if (isCursed(item) || isSaleCandidate(hero, item)) return item;
+                if (isCursed(item)) return item;
                 if (item instanceof Armor && wornArmor != null && item.trueLevel() <= 0
                         && !canWearArmor((Armor) item, hero.STR(), seal)) return item;
                 if (item instanceof MeleeWeapon && worn instanceof MeleeWeapon
@@ -427,6 +434,16 @@ final class BlastAutoEquipment {
             }
         }
         return accessory;
+    }
+
+    private static boolean hasStrongerArmorWithSameGlyph(Hero hero, Armor spare, Armor worn) {
+        return worn != null
+                && !(spare instanceof ClassArmor) && spare.checkSeal() == null
+                && spare.augment == worn.augment
+                && spare.glyph != null && worn.glyph != null
+                && spare.glyph.getClass() == worn.glyph.getClass()
+                && canWearArmor(worn, hero.STR(), null)
+                && armorRatingWithSeal(spare, worn.checkSeal()) < armorRating(worn);
     }
 
     private static void sellBatch(Hero hero, Alchemize spell, ArrayList<Item> batch, Item detached) {
