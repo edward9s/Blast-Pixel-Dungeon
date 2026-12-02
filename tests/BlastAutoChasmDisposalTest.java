@@ -8,6 +8,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.PlateArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder;
@@ -215,6 +216,25 @@ public final class BlastAutoChasmDisposalTest {
                 "Cleanup from the previous floor does not carry into a backpack with space");
     }
 
+    private static void checkArmorAtChasm() {
+        Floor floor = new Floor();
+        floor.hero.STR = 12;
+        floor.hero.belongings.armor = new LeatherArmor();
+        PlateArmor spare = new PlateArmor();
+        check(!BlastAutoEquipment.canWearArmor(spare, floor.hero.STR(), null)
+                        && !BlastAutoEquipment.isSaleCandidate(floor.hero, spare),
+                "The plate armor is too heavy, but has higher defense than the worn armor");
+        floor.fill(spare);
+        floor.visited[CHASM] = true;
+        floor.hero.pos = STAND;
+        floor.installThrowAnimation();
+        check(BlastAutoPlay.chooseAction(floor.hero) && floor.landing != null,
+                "A full backpack at a reachable chasm clears ordinary armor the hero cannot wear");
+        floor.landing.call();
+        check(Dungeon.droppedItems.get(4).get(0) == spare,
+                "The spare armor reaches the next floor intact");
+    }
+
     private static void checkSpares() {
         Floor floor = new Floor();
         Hero hero = floor.hero;
@@ -224,6 +244,9 @@ public final class BlastAutoChasmDisposalTest {
         RingOfHaste ring = new RingOfHaste();
         DriedRose rose = new DriedRose();
         hero.belongings.backpack.items.add(upgrade);
+        PlateArmor futureUpgrade = new PlateArmor();
+        futureUpgrade.level(1);
+        hero.belongings.backpack.items.add(futureUpgrade);
         hero.belongings.backpack.items.add(ring);
         hero.belongings.backpack.items.add(rose);
         check(BlastAutoEquipment.spareForChasm(hero) == ring, "An unused ring is eligible");
@@ -232,7 +255,7 @@ public final class BlastAutoChasmDisposalTest {
                 "An unused artifact is eligible and quickslotted gear stays");
         Dungeon.quickslot.setSlot(1, rose);
         check(BlastAutoEquipment.spareForChasm(hero) == null,
-                "Keep armor upgrades when accessories are assigned to quickslots");
+                "Keep wearable upgrades and upgraded plate armor that requires more strength");
     }
 
     private static void checkThrowWithAlchemize(Item spare, MeleeWeapon worn) {
@@ -256,6 +279,7 @@ public final class BlastAutoChasmDisposalTest {
 
     public static void main(String[] args) {
         new Game(GameScene.class, null);
+        checkArmorAtChasm();
         checkThrowWithAlchemize(new RingOfHaste(), null);
         checkThrowWithAlchemize(new DriedRose(), null);
         checkThrowWithAlchemize(new Shortsword(), new HandAxe());
