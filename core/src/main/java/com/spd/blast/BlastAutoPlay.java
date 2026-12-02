@@ -674,7 +674,7 @@ public final class BlastAutoPlay {
         return true;
     }
 
-    /** Returns true only when a wand cast already started its own asynchronous turn. */
+    /** Returns true when auto-play has already started an action's turn. */
     public static boolean chooseAction(Hero hero) {
         resetForLevel(hero);
         progress.observe(hero.pos);
@@ -1103,17 +1103,17 @@ public final class BlastAutoPlay {
         if (BlastAutoEquipment.lightTorch(hero,
                 !BlastAutoEnvironment.hazardousAt(hero.pos, hazards) && !specialBarriers[hero.pos])) return true;
 
-        boolean canTrainArtifact = !hazardous && !specialBarriers[hero.pos]
+        boolean safeToUseItem = !hazardous && !specialBarriers[hero.pos]
                 && !collapsing && !attackWarningAt(hero.pos) && !hasVisibleEnemy(hero);
         debugDecision = "artifact-feed";
-        if (canTrainArtifact && BlastAutoArtifacts.feed(hero)) return true;
+        if (safeToUseItem && BlastAutoArtifacts.feed(hero)) return true;
 
         // Use a known pot or a ready equipped toolkit; never navigate to an alchemy site.
         debugDecision = "alchemy";
         if (BlastAutoAlchemy.brewIfPossible(hero, safe[hero.pos])) return true;
 
         debugDecision = "artifact-training";
-        if (canTrainArtifact && artifacts.trainWhileIdle(hero, safe)) return true;
+        if (safeToUseItem && artifacts.trainWhileIdle(hero, safe)) return true;
 
         // Finish quenching toxic vents before unrelated loot or crystal-door
         // interactions can draw the hero away from the gas room.
@@ -1156,9 +1156,19 @@ public final class BlastAutoPlay {
         debugDecision = "sell-gear";
         if (BlastAutoEquipment.sellSpares(hero, null)) return true;
 
-        // Mine known dark-gold veins after ordinary pickups, before roaming.
         idleSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.INTERACT);
         idleDistances = navigationDistances(hero.pos, safe, distances, idleSafe);
+        debugDecision = "throw-spare-chasm";
+        if (safeToUseItem) {
+            BlastAutoChasmDisposal.Action disposal =
+                    BlastAutoChasmDisposal.chooseAction(hero, idleSafe, idleDistances);
+            if (disposal != BlastAutoChasmDisposal.Action.NONE) {
+                progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
+                return disposal == BlastAutoChasmDisposal.Action.THROW;
+            }
+        }
+
+        // Mine known dark-gold veins after ordinary pickups, before roaming.
         debugDecision = "blacksmith-mine";
         if (BlastAutoBlacksmith.mine(hero, idleSafe, idleDistances)) {
             progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
@@ -1329,7 +1339,7 @@ public final class BlastAutoPlay {
         idleDistances = navigationDistances(hero.pos, safe, distances, idleSafe);
         debugDecision = "roam";
         int step = roamStep(hero, idleSafe, idleDistances);
-        if (canTrainArtifact && !hero.flying && !Dungeon.level.locked
+        if (safeToUseItem && !hero.flying && !Dungeon.level.locked
                 && !(Dungeon.level instanceof com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel)
                 && BlastAutoArtifacts.raiseKeyWall(hero, safe, step)) {
             debugDecision = "artifact-key-wall";

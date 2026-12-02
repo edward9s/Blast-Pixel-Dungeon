@@ -14,9 +14,11 @@ import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
@@ -41,7 +43,7 @@ import com.watabou.utils.Random;
 
 import java.util.ArrayList;
 
-/** Idle equipment maintenance, restricted to melee weapons and armor. */
+/** Idle equipment maintenance. */
 final class BlastAutoEquipment {
 
     private static final ThreadLocal<Boolean> automaticItemUse = new ThreadLocal<>();
@@ -403,6 +405,23 @@ final class BlastAutoEquipment {
             if (canSellSpare(hero, spare, upgrade)) batch.add(spare);
         }
         return batch;
+    }
+
+    static Item spareForChasm(Hero hero, boolean reachableShop) {
+        boolean canTrade = reachableShop || availableAlchemize(hero) != null;
+        Item accessory = null;
+        for (Item item : hero.belongings.backpack.items) {
+            if (!(isEquipment(item) || item instanceof Ring || item instanceof Artifact)
+                    || item.quantity() != 1 || item.isEquipped(hero) || item.unique
+                    || Dungeon.quickslot.contains(item) || isProtectedEquipment(item)
+                    || (canTrade && Shopkeeper.canSell(item))) continue;
+            if (isEquipment(item)) {
+                if (isCursed(item) || isSaleCandidate(hero, item)) return item;
+            } else if (accessory == null) {
+                accessory = item;
+            }
+        }
+        return accessory;
     }
 
     private static void sellBatch(Hero hero, Alchemize spell, ArrayList<Item> batch, Item detached) {
