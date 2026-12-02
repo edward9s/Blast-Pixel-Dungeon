@@ -28,7 +28,6 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.ShopRoom;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTradeItem;
 import com.watabou.utils.Bundle;
-import com.watabou.utils.PathFinder;
 import com.watabou.utils.Point;
 
 import java.util.Locale;
@@ -81,7 +80,13 @@ final class BlastAutoShop {
             logReason(hero, "lost-inventory");
             return false;
         }
-        Shopkeeper shop = shopkeeper(level, room);
+        Shopkeeper shop = null;
+        for (Mob mob : level.mobs) {
+            if (mob instanceof Shopkeeper && mob.isAlive() && room.inside(level.cellToPoint(mob.pos))) {
+                shop = (Shopkeeper) mob;
+                break;
+            }
+        }
         if (shop == null) {
             logReason(hero, "no-shopkeeper");
             return false;
@@ -189,30 +194,6 @@ final class BlastAutoShop {
         if (level instanceof CityBossLevel) return ((CityBossLevel) level).blastImpShopRoom();
         return level instanceof RegularLevel
                 ? (ShopRoom) ((RegularLevel) level).room(ShopRoom.class) : null;
-    }
-
-    private static Shopkeeper shopkeeper(Level level, ShopRoom room) {
-        for (Mob mob : level.mobs) {
-            if (mob instanceof Shopkeeper && mob.isAlive() && room.inside(level.cellToPoint(mob.pos))) {
-                return (Shopkeeper) mob;
-            }
-        }
-        return null;
-    }
-
-    static boolean hasReachableShop(Hero hero, int[] distances) {
-        Level level = Dungeon.level;
-        ShopRoom room = shopRoom(level);
-        if (room == null) return false;
-        Shopkeeper shop = shopkeeper(level, room);
-        if (shop == null) return false;
-        if (room.inside(level.cellToPoint(hero.pos))) return true;
-        for (int offset : PathFinder.NEIGHBOURS8) {
-            int cell = shop.pos + offset;
-            if (level.insideMap(cell) && distances[cell] != Integer.MAX_VALUE
-                    && room.inside(level.cellToPoint(cell))) return true;
-        }
-        return false;
     }
 
     private static void logOffer(Bundle offers, Heap heap, String status) {

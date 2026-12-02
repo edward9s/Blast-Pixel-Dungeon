@@ -12,6 +12,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.HandAxe;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
@@ -136,13 +139,12 @@ public final class BlastAutoChasmDisposalTest {
         check(floor.act() == BlastAutoChasmDisposal.Action.NONE, "Rooted hero cannot approach");
         floor.hero.rooted = false;
         floor.addShop();
-        check(floor.act() == BlastAutoChasmDisposal.Action.NONE,
-                "A reachable shop protects sellable equipment even outside the shop");
-        floor.mobs.clear();
-        check(floor.act() == BlastAutoChasmDisposal.Action.MOVE
+        floor.visited[CORNER] = floor.visited[STAND] = true;
+        check(!BlastAutoPlay.chooseAction(floor.hero)
                         && floor.hero.curAction instanceof HeroAction.Move
                         && floor.hero.curAction.dst == CORNER,
-                "Approach a clear throwing position when a wall blocks the throw");
+                "A shop outside the hero's room does not prevent approaching a chasm");
+        floor.mobs.clear();
         floor.hero.pos = STAND;
         floor.installThrowAnimation();
         check(BlastAutoPlay.chooseAction(floor.hero) && floor.landing != null,
@@ -168,24 +170,39 @@ public final class BlastAutoChasmDisposalTest {
         hero.belongings.backpack.items.add(upgrade);
         hero.belongings.backpack.items.add(ring);
         hero.belongings.backpack.items.add(rose);
-        check(BlastAutoEquipment.spareForChasm(hero, false) == ring, "An unused ring is eligible");
+        check(BlastAutoEquipment.spareForChasm(hero) == ring, "An unused ring is eligible");
         Dungeon.quickslot.setSlot(0, ring);
-        check(BlastAutoEquipment.spareForChasm(hero, false) == rose,
+        check(BlastAutoEquipment.spareForChasm(hero) == rose,
                 "An unused artifact is eligible and quickslotted gear stays");
-        hero.belongings.backpack.items.add(new Alchemize());
-        check(BlastAutoEquipment.spareForChasm(hero, false) == null,
-                "Keep equipment that can still be sold through Alchemize");
-        hero.belongings.backpack.items.remove(hero.belongings.getItem(Alchemize.class));
-        check(BlastAutoEquipment.spareForChasm(hero, true) == null,
-                "Keep sellable equipment when a shop is reachable");
-        check(Shopkeeper.canSell(rose), "The sale checks must use an ordinarily sellable artifact");
         Dungeon.quickslot.setSlot(1, rose);
-        check(BlastAutoEquipment.spareForChasm(hero, false) == null,
+        check(BlastAutoEquipment.spareForChasm(hero) == null,
                 "Keep armor upgrades when accessories are assigned to quickslots");
+    }
+
+    private static void checkThrowWithAlchemize(Item spare, MeleeWeapon worn) {
+        Floor floor = new Floor();
+        floor.hero.STR = 14;
+        floor.hero.belongings.weapon = worn;
+        check(Shopkeeper.canSell(spare) && !BlastAutoEquipment.isSaleCandidate(floor.hero, spare),
+                "The item can be sold manually but is skipped by the automatic sale");
+        Alchemize spell = new Alchemize();
+        floor.fill(spare, spell);
+        floor.visited[CHASM] = true;
+        floor.hero.pos = STAND;
+        floor.installThrowAnimation();
+        check(BlastAutoPlay.chooseAction(floor.hero) && floor.landing != null,
+                "Carrying Alchemize must not block the throw of a spare skipped by the automatic sale");
+        floor.landing.call();
+        check(Dungeon.droppedItems.get(4).get(0) == spare
+                        && floor.hero.belongings.backpack.items.contains(spell),
+                "Send the spare to the next floor without spending Alchemize");
     }
 
     public static void main(String[] args) {
         new Game(GameScene.class, null);
+        checkThrowWithAlchemize(new RingOfHaste(), null);
+        checkThrowWithAlchemize(new DriedRose(), null);
+        checkThrowWithAlchemize(new Shortsword(), new HandAxe());
         checkSpares();
         checkThrow();
         System.out.println("BlastAutoChasmDisposalTest passed");
