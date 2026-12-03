@@ -168,7 +168,26 @@ public final class BlastAutoTrapClearerTest {
         }
     }
 
+    private static void verifyRockfallDoorRay() {
+        equal(1, BlastAutoTrapClearer.reachesThroughDoor(
+                Arrays.asList(30, 31, 32, 33, 34), 33, 31, cell -> false) ? 1 : 0,
+                "opening the selected door exposes the trap");
+        equal(0, BlastAutoTrapClearer.reachesThroughDoor(
+                Arrays.asList(30, 31, 32, 33), 33, 31, cell -> cell == 32) ? 1 : 0,
+                "wall behind door still blocks the trap");
+        equal(0, BlastAutoTrapClearer.reachesThroughDoor(
+                Arrays.asList(30, 31, 32, 33), 33, 31, cell -> cell == 31) ? 1 : 0,
+                "occupied door still blocks the ray");
+        equal(0, BlastAutoTrapClearer.reachesThroughDoor(
+                Arrays.asList(30, 32, 33), 33, 31, cell -> false) ? 1 : 0,
+                "opening an unrelated door cannot help");
+        equal(0, BlastAutoTrapClearer.reachesThroughDoor(
+                Arrays.asList(30, 31, 32), 33, 31, cell -> false) ? 1 : 0,
+                "ray ending before the trap does not qualify");
+    }
+
     public static void main(String[] args) {
+        verifyRockfallDoorRay();
         verifyGasSearchEquivalence();
         verifyTrapCoverage();
         equal(-1, BlastAutoTrapClearer.minimumThrowDistance(new FlashingTrap()),
