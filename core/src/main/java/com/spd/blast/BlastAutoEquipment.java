@@ -10,6 +10,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
@@ -19,6 +20,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfMight;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
@@ -412,11 +414,32 @@ final class BlastAutoEquipment {
         return batch;
     }
 
+    /** Existing strength bonuses are already reflected in Hero.STR(). */
+    private static boolean increasesStrength(Item item) {
+        return item.quantity() > 0 && (item instanceof PotionOfStrength
+                || (item instanceof RingOfMight && !item.cursed && item.trueLevel() >= 0));
+    }
+
+    private static boolean hasStrengthSource(Hero hero) {
+        for (Item item : hero.belongings) {
+            if (!item.isEquipped(hero) && increasesStrength(item)) return true;
+        }
+        // Include unopened heaps and shop stock: a strength source need not be visible yet.
+        for (Heap heap : Dungeon.level.heaps.valueList()) {
+            for (Item item : heap.items) {
+                if (increasesStrength(item)) return true;
+            }
+        }
+        return false;
+    }
+
     static Item spareForChasm(Hero hero) {
         KindOfWeapon worn = hero.belongings.weapon();
         Armor wornArmor = hero.belongings.armor();
         BrokenSeal seal = wornArmor == null ? null : wornArmor.checkSeal();
         Item accessory = null;
+        Boolean strengthSource = null;
+        int strength = hero.STR();
         for (Item item : hero.belongings.backpack.items) {
             if (!(isEquipment(item) || item instanceof Ring || item instanceof Artifact)
                     || item.quantity() != 1 || item.isEquipped(hero) || item.unique
@@ -425,11 +448,18 @@ final class BlastAutoEquipment {
             if (isProtectedEquipment(item)) continue;
             if (isEquipment(item)) {
                 if (isCursed(item)) return item;
-                if (item instanceof Armor && wornArmor != null && item.trueLevel() <= 0
-                        && !canWearArmor((Armor) item, hero.STR(), seal)) return item;
+                // Ordinary gear too heavy for this floor can be recovered below.
+                // Upgrade level does not matter: the native throw preserves it.
+                boolean tooHeavy = item instanceof MeleeWeapon
+                        ? ((MeleeWeapon) item).STRReq(item.trueLevel()) > strength
+                        : wornArmor != null && !canWearArmor((Armor) item, strength, seal);
+                if (tooHeavy) {
+                    if (strengthSource == null) strengthSource = hasStrengthSource(hero);
+                    if (!strengthSource) return item;
+                }
                 if (item instanceof MeleeWeapon && worn instanceof MeleeWeapon
                         && betterWeapon(hero, (MeleeWeapon) worn, (MeleeWeapon) item)) return item;
-            } else if (accessory == null) {
+            } else if (accessory == null && !increasesStrength(item)) {
                 accessory = item;
             }
         }
@@ -500,6 +530,11 @@ final class BlastAutoEquipment {
     }
 
     static boolean sellSpares(Hero hero, Shopkeeper shop) {
+        return sellSpares(hero, shop, null);
+    }
+
+    /** Preserve the selected chasm spare from the post-strength clearance sale. */
+    static boolean sellSpares(Hero hero, Shopkeeper shop, Item chasmSpare) {
         if (hero.belongings.lostInventory()) return false;
         Alchemize spell = shop == null ? availableAlchemize(hero) : null;
         if (shop == null && spell == null) return false;
@@ -507,7 +542,8 @@ final class BlastAutoEquipment {
         if (pendingStrengthCleanup) {
             int strength = hero.STR();
             for (Item item : hero.belongings.backpack.items) {
-                if (!item.isEquipped(hero) && isUnwearableForSale(item, strength)
+                if (item != chasmSpare && !item.isEquipped(hero)
+                        && isUnwearableForSale(item, strength)
                         && Shopkeeper.canSell(item) && !batch.contains(item)) batch.add(item);
             }
             pendingStrengthCleanup = false;

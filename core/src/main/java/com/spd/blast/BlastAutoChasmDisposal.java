@@ -69,7 +69,7 @@ final class BlastAutoChasmDisposal {
 
         if (target == -1 && nearestStand == -1) return skip("no-safe-chasm");
         lastSkipReason = null;
-        if (BlastAutoEquipment.sellSpares(hero, null)) return Action.SELL;
+        if (BlastAutoEquipment.sellSpares(hero, null, spare)) return Action.SELL;
         if (target != -1) {
             BlastLog.debug("auto-gear action=throw-chasm item="
                     + spare.getClass().getSimpleName() + " target=" + target);

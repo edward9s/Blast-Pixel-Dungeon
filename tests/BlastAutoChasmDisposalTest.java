@@ -18,12 +18,16 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfMight;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.HandAxe;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sword;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Grim;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
@@ -278,6 +282,7 @@ public final class BlastAutoChasmDisposalTest {
     private static void checkSpares() {
         Floor floor = new Floor();
         Hero hero = floor.hero;
+        hero.STR = 12;
         hero.belongings.armor = new LeatherArmor();
         LeatherArmor upgrade = new LeatherArmor();
         upgrade.level(2);
@@ -289,13 +294,20 @@ public final class BlastAutoChasmDisposalTest {
         hero.belongings.backpack.items.add(futureUpgrade);
         hero.belongings.backpack.items.add(ring);
         hero.belongings.backpack.items.add(rose);
+        check(BlastAutoEquipment.spareForChasm(hero) == futureUpgrade,
+                "Strength-blocked upgraded armor takes precedence over accessories");
+        PotionOfStrength potion = new PotionOfStrength();
+        hero.belongings.backpack.items.add(potion);
         check(BlastAutoEquipment.spareForChasm(hero) == ring, "An unused ring is eligible");
         Dungeon.quickslot.setSlot(0, ring);
         check(BlastAutoEquipment.spareForChasm(hero) == rose,
                 "An unused artifact is eligible and quickslotted gear stays");
         Dungeon.quickslot.setSlot(1, rose);
         check(BlastAutoEquipment.spareForChasm(hero) == null,
-                "Keep wearable upgrades and upgraded plate armor that requires more strength");
+                "Keep wearable upgrades and armor while strength can still increase");
+        hero.belongings.backpack.items.remove(potion);
+        check(BlastAutoEquipment.spareForChasm(hero) == futureUpgrade,
+                "Defer upgraded armor when no strength source remains");
     }
 
     private static void checkThrowWithAlchemize(Item spare, MeleeWeapon worn) {
@@ -317,10 +329,67 @@ public final class BlastAutoChasmDisposalTest {
                 "Send the spare to the next floor without spending Alchemize");
     }
 
+    private static void checkStrengthBlockedWeapon() {
+        Floor floor = new Floor();
+        Hero hero = floor.hero;
+        hero.STR = 13;
+        hero.belongings.weapon = new Shortsword();
+        Sword sword = new Sword();
+        sword.level(0);
+        sword.levelKnown = false;
+        Alchemize spell = new Alchemize();
+        floor.fill(sword, spell);
+        check(sword.STRReq(sword.trueLevel()) > hero.STR()
+                        && !BlastAutoEquipment.isSaleCandidate(hero, sword),
+                "The stronger sword cannot yet be equipped or sold as redundant");
+        check(BlastAutoEquipment.spareForChasm(hero) == sword,
+                "Unidentified ordinary sword should be deferred without a strength source");
+
+        PotionOfStrength potion = new PotionOfStrength();
+        hero.belongings.backpack.items.add(potion);
+        check(BlastAutoEquipment.spareForChasm(hero) == null, "Retain sword until strength potion is used");
+        hero.belongings.backpack.items.remove(potion);
+
+        Heap heap = new Heap();
+        heap.pos = CORNER;
+        heap.items.add(potion);
+        floor.heaps.put(CORNER, heap);
+        check(BlastAutoEquipment.spareForChasm(hero) == null, "Retain sword if floor contains strength potion");
+        heap.items.clear();
+        RingOfMight might = new RingOfMight();
+        heap.items.add(might);
+        check(BlastAutoEquipment.spareForChasm(hero) == null, "Retain sword if floor contains usable strength ring");
+        floor.heaps.remove(CORNER);
+        hero.belongings.backpack.items.add(might);
+        check(BlastAutoEquipment.spareForChasm(hero) == null, "Retain available strength ring and sword");
+        hero.belongings.backpack.items.remove(might);
+
+        sword.level(1);
+        hero.STR = 12;
+        check(BlastAutoEquipment.spareForChasm(hero) == sword,
+                "Upgraded gear is also deferred if its strength requirement cannot be met");
+        sword.level(0);
+        sword.enchant(new Grim());
+        check(BlastAutoEquipment.spareForChasm(hero) == null, "Protected enchantment remains protected");
+        sword.enchant(null);
+
+        hero.STR = 13;
+        floor.visited[CHASM] = true;
+        hero.pos = STAND;
+        floor.installThrowAnimation();
+        check(floor.act() == BlastAutoChasmDisposal.Action.THROW && floor.landing != null,
+                "A full backpack sends the too-heavy sword down the chasm even with Alchemize");
+        floor.landing.call();
+        check(Dungeon.droppedItems.get(4).get(0) == sword
+                        && hero.belongings.backpack.items.contains(spell),
+                "The native throw preserves the sword for the next floor");
+    }
+
     public static void main(String[] args) {
         new Game(GameScene.class, null);
         checkDuplicateGlyphArmorSale();
         checkArmorAtChasm();
+        checkStrengthBlockedWeapon();
         checkThrowWithAlchemize(new RingOfHaste(), null);
         checkThrowWithAlchemize(new DriedRose(), null);
         checkThrowWithAlchemize(new Shortsword(), new HandAxe());
