@@ -6,11 +6,15 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostInventory;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
 import com.shatteredpixel.shatteredpixeldungeon.items.Dewdrop;
 import com.shatteredpixel.shatteredpixeldungeon.items.EnergyCrystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown;
+import com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack;
+import com.shatteredpixel.shatteredpixeldungeon.items.TengusMask;
 import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
@@ -21,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.CeremonialCandle;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.CorpseDust;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.Embers;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.EscapeCrystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEnergy;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
@@ -154,6 +159,8 @@ public final class BlastAutoPickup {
     }
 
     private static int pickupPriority(Item item) {
+        if (item instanceof LostBackpack) return 6;
+        if (isProgressionItem(item)) return 5;
         if (item instanceof SpiritBow) return 4;
         if (item instanceof Key) return 3;
         if (item instanceof PotionOfStrength || item instanceof ScrollOfUpgrade
@@ -287,8 +294,14 @@ public final class BlastAutoPickup {
         return item instanceof BlastDeathBomb || (item instanceof Bomb && ((Bomb) item).fuse != null);
     }
 
+    private static boolean isProgressionItem(Item item) {
+        return item instanceof TengusMask || item instanceof KingsCrown
+                || item instanceof Amulet || item instanceof EscapeCrystal;
+    }
+
     static boolean isPickupType(Item item, Predicate<Item> instantPickup) {
-        if (item instanceof SpiritBow || item instanceof CorpseDust || item instanceof Embers) return true;
+        if (isProgressionItem(item) || item instanceof LostBackpack
+                || item instanceof SpiritBow || item instanceof CorpseDust || item instanceof Embers) return true;
         if (item instanceof Bomb || item instanceof BlastDeathBomb) return !uncollectibleBomb(item);
         if (item instanceof Wand) return !item.cursed && BlastAutoCombat.supportsWand((Wand) item);
         if (item instanceof Ring) {
@@ -302,7 +315,7 @@ public final class BlastAutoPickup {
 
     /** These items are consumed on pickup without entering the backpack. */
     static boolean bypassesBackpack(Item item, Predicate<Item> instantPickup) {
-        return item instanceof Key || item instanceof Gold
+        return item instanceof LostBackpack || item instanceof Key || item instanceof Gold
                 || item instanceof EnergyCrystal || item instanceof DriedRose.Petal
                 || item instanceof TimekeepersHourglass.sandBag
                 || instantPickup.test(item);
