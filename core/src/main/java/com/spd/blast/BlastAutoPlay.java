@@ -1190,9 +1190,7 @@ public final class BlastAutoPlay {
             return false;
         }
 
-        // Use native actions to open visible containers and keyed doors.
-        idleSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.INTERACT);
-        idleDistances = navigationDistances(hero.pos, safe, distances, idleSafe);
+        // Reuse INTERACT navigation from the unsuccessful mining/boss checks.
         debugDecision = "interact";
         if (BlastAutoInteract.chooseAction(hero, idleSafe, idleDistances)) {
             progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
@@ -1283,8 +1281,10 @@ public final class BlastAutoPlay {
         }
 
         // Approach solvable fire and trap rooms before ordinary trap clearing.
-        idleSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.ROAM);
-        idleDistances = navigationDistances(hero.pos, safe, distances, idleSafe);
+        boolean[] roamSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.ROAM);
+        int[] roamDistances = navigationDistances(hero.pos, safe, distances, roamSafe);
+        idleSafe = roamSafe;
+        idleDistances = roamDistances;
         debugDecision = "special-room";
         BlastAutoSpecialRooms.Action roomAction =
                 BlastAutoSpecialRooms.chooseAction(hero, idleSafe, idleDistances,
@@ -1297,9 +1297,7 @@ public final class BlastAutoPlay {
             return roomAction == BlastAutoSpecialRooms.Action.USE;
         }
 
-        // Clear reachable traps before repeatedly planting new grass.
-        idleSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.ROAM);
-        idleDistances = navigationDistances(hero.pos, safe, distances, idleSafe);
+        // Clear reachable traps using the same ROAM navigation as the special-room check.
         debugDecision = "trap";
         BlastAutoTrapClearer.Action trapAction =
                 BlastAutoTrapClearer.chooseAction(hero, idleSafe, idleDistances);
@@ -1341,11 +1339,12 @@ public final class BlastAutoPlay {
             }
         }
 
-        idleSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.ROAM);
+        idleSafe = roamSafe;
+        idleDistances = roamDistances;
         if (Dungeon.level instanceof com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel) {
-            idleSafe = progress.safeFor(idleSafe, hero.pos, BlastAutoProgressGuard.Intent.VAULT);
+            idleSafe = progress.safeFor(roamSafe, hero.pos, BlastAutoProgressGuard.Intent.VAULT);
+            idleDistances = navigationDistances(hero.pos, roamSafe, roamDistances, idleSafe);
         }
-        idleDistances = navigationDistances(hero.pos, safe, distances, idleSafe);
         debugDecision = "roam";
         int step = roamStep(hero, idleSafe, idleDistances);
         if (safeToUseItem && !hero.flying && !Dungeon.level.locked
@@ -1371,7 +1370,7 @@ public final class BlastAutoPlay {
                 return false;
             }
             // If electricity blocks all remaining exploration, let the field expire.
-            if (BlastAutoEnvironment.electricityDanger(Dungeon.level, hazards) != null) {
+            if (BlastAutoEnvironment.activeElectricity(hazards) != null) {
                 debugDecision = "electricity-wait";
                 hero.spendAndNext(Actor.TICK);
                 return true;

@@ -20,7 +20,7 @@ class AutoTrapClearanceTest(unittest.TestCase):
         self.assertLess(PLAY.index('debugDecision = "trap";'), PLAY.index('debugDecision = "roam";'))
         # Farming may use its own restricted navigation grid; roaming must restore ROAM.
         roam_section = PLAY.split('debugDecision = "roam";', 1)[0]
-        self.assertIn("BlastAutoProgressGuard.Intent.ROAM", roam_section.split(
+        self.assertIn("idleSafe = roamSafe;", roam_section.split(
             'debugDecision = "farm";', 1)[1])
         self.assertIn("BlastAutoTrapClearer.chooseAction(hero, idleSafe, idleDistances)", PLAY)
         self.assertIn("trapAction == BlastAutoTrapClearer.Action.THROW", PLAY)
@@ -177,7 +177,7 @@ class AutoTrapClearanceTest(unittest.TestCase):
         self.assertIn("import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew;", CLEAR)
         self.assertIn("static boolean canDouse(Trap trap, int terrain)", CLEAR)
         self.assertIn("return trap.active && (terrain == Terrain.TRAP || terrain == Terrain.SECRET_TRAP)", CLEAR)
-        self.assertIn("AquaBrew aqua = hero.belongings.getItem(AquaBrew.class)", CLEAR)
+        self.assertIn("hero.belongings.getItem(AquaBrew.class)", CLEAR)
         self.assertIn("aqua.quantity() <= 0", CLEAR)
         self.assertIn("!canFlood(level, cell)", AQUA)
         self.assertIn("tile.allowWater(tileX, tileY)", AQUA)
@@ -186,7 +186,7 @@ class AutoTrapClearanceTest(unittest.TestCase):
         self.assertIn("throwingStand(hero, level, center, safe, distances)", AQUA)
         self.assertIn("if (aqua.throwPos(hero, bestCenter) != bestCenter)", AQUA)
         self.assertIn("aqua.cast(hero, bestCenter)", AQUA)
-        self.assertIn("Action aqua = douseWithAqua(hero, safe, distances)", CLEAR)
+        self.assertIn("Action aqua = douseWithAqua(hero, safe, distances, trap -> true,", CLEAR)
         self.assertIn("if (!aimedOnly)", CLEAR)
         self.assertNotIn("aqua.shatter(", CLEAR)
         self.assertNotIn("level.pressCell(", CLEAR)

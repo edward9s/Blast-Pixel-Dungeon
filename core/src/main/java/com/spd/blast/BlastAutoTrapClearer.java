@@ -378,21 +378,14 @@ final class BlastAutoTrapClearer {
     }
 
     /** Shared landing planner also covers ordinary non-special-room traps. */
-    private static Action douseWithAqua(Hero hero, boolean[] safe, int[] distances) {
-        if (hero.belongings.lostInventory()) return Action.NONE;
-        return douseWithAqua(hero, safe, distances, trap -> true);
-    }
-
     private static Action douseWithAqua(Hero hero, boolean[] safe, int[] distances,
-                                       Predicate<Trap> targets) {
-        if (hero.belongings.lostInventory()) return Action.NONE;
-        AquaBrew aqua = hero.belongings.getItem(AquaBrew.class);
+                                       Predicate<Trap> targets, boolean[] looted,
+                                       Iterable<Trap> traps, AquaBrew aqua,
+                                       Blob[] hazards, boolean[] barriers) {
         if (aqua == null || aqua.quantity() <= 0) return Action.NONE;
-        Level level = Dungeon.level;
         BlastAutoAqua.Action action = BlastAutoAqua.chooseAction(
-                hero, safe, distances, null, -1,
-                BlastAutoEnvironment.activeHazards(level),
-                BlastAutoEnvironment.activeSpecialBarriers(level), false, targets);
+                hero, safe, distances, null, -1, hazards, barriers, false,
+                targets, looted, traps, aqua);
         if (action == BlastAutoAqua.Action.MOVE) return Action.MOVE;
         if (action == BlastAutoAqua.Action.THROW) return Action.THROW;
         return Action.NONE;
@@ -492,6 +485,20 @@ final class BlastAutoTrapClearer {
                 : spareGear != null ? spareGear : BlastAutoFood.mostAbundant(foods);
     }
 
+    // Actor and test callers each own scratch storage. No search result survives a call.
+    private static final ThreadLocal<GasSearch> gasSearch = ThreadLocal.withInitial(GasSearch::new);
+
+    private static final class GasSearch {
+        private static final int SIDE = 2 * MAX_ESCAPE_STEPS + 1;
+        final int[] firstSteps = new int[SIDE * SIDE];
+        final int[] routeSteps = new int[SIDE * SIDE];
+        final int[] queue = new int[SIDE * SIDE];
+
+        GasSearch() {
+            Arrays.fill(firstSteps, -1);
+        }
+    }
+
     /** Find a route around corners without stepping closer to the gas. */
     static int gasEscapeStep(int trapCell, int origin, int width,
                                boolean[] safe, int minimumDistance) {
@@ -502,42 +509,54 @@ final class BlastAutoTrapClearer {
             throw new IllegalArgumentException("Invalid gas escape map");
         }
         int originDistance = gridDistance(origin, trapCell, width);
-        int[] firstSteps = new int[safe.length];
-        Arrays.fill(firstSteps, -1);
-        int[] routeSteps = new int[safe.length];
-        int[] queue = new int[safe.length];
+        GasSearch search = gasSearch.get();
+        int[] firstSteps = search.firstSteps;
+        int[] routeSteps = search.routeSteps;
+        int[] queue = search.queue;
+        int left = origin % width - MAX_ESCAPE_STEPS;
+        int top = origin / width - MAX_ESCAPE_STEPS;
+        int side = GasSearch.SIDE;
+        int start = MAX_ESCAPE_STEPS * side + MAX_ESCAPE_STEPS;
         int head = 0;
         int tail = 1;
-        queue[0] = origin;
-        firstSteps[origin] = origin;
-        while (head < tail) {
-            int cell = queue[head++];
-            int distance = gridDistance(cell, trapCell, width);
-            // Breadth-first search gives the shortest escape; no full-floor scan.
-            if (distance >= minimumDistance && distance > originDistance) {
-                return firstSteps[cell];
-            }
-            if (routeSteps[cell] >= MAX_ESCAPE_STEPS) continue;
-            int x = cell % width;
-            int y = cell / width;
-            for (int dy = -1; dy <= 1; dy++) {
-                int nextY = y + dy;
-                if (nextY < 0 || nextY >= safe.length / width) continue;
-                for (int dx = -1; dx <= 1; dx++) {
-                    int nextX = x + dx;
-                    if ((dx == 0 && dy == 0) || nextX < 0 || nextX >= width) continue;
-                    int next = nextX + nextY * width;
-                    if (!safe[next] || firstSteps[next] >= 0
-                            || gridDistance(next, trapCell, width) < originDistance
-                            || (dx != 0 && dy != 0 && !safe[cell + dx]
-                                    && !safe[cell + dy * width])) continue;
-                    firstSteps[next] = cell == origin ? next : firstSteps[cell];
-                    routeSteps[next] = routeSteps[cell] + 1;
-                    queue[tail++] = next;
+        queue[0] = start;
+        firstSteps[start] = origin;
+        routeSteps[start] = 0;
+        try {
+            while (head < tail) {
+                int local = queue[head++];
+                int x = left + local % side;
+                int y = top + local / side;
+                int cell = x + y * width;
+                int distance = gridDistance(cell, trapCell, width);
+                // Breadth-first search gives the shortest escape; no full-floor scan.
+                if (distance >= minimumDistance && distance > originDistance) {
+                    return firstSteps[local];
+                }
+                if (routeSteps[local] >= MAX_ESCAPE_STEPS) continue;
+                for (int dy = -1; dy <= 1; dy++) {
+                    int nextY = y + dy;
+                    if (nextY < 0 || nextY >= safe.length / width) continue;
+                    for (int dx = -1; dx <= 1; dx++) {
+                        int nextX = x + dx;
+                        if ((dx == 0 && dy == 0) || nextX < 0 || nextX >= width) continue;
+                        int next = nextX + nextY * width;
+                        int nextLocal = local + dx + dy * side;
+                        if (!safe[next] || firstSteps[nextLocal] >= 0
+                                || gridDistance(next, trapCell, width) < originDistance
+                                || (dx != 0 && dy != 0 && !safe[cell + dx]
+                                        && !safe[cell + dy * width])) continue;
+                        firstSteps[nextLocal] = cell == origin ? next : firstSteps[local];
+                        routeSteps[nextLocal] = routeSteps[local] + 1;
+                        queue[tail++] = nextLocal;
+                    }
                 }
             }
+            return -1;
+        } finally {
+            // Clear only visited cells, including when a route is found early.
+            for (int i = 0; i < tail; i++) firstSteps[queue[i]] = -1;
         }
-        return -1;
     }
 
     private static int gridDistance(int a, int b, int width) {
@@ -739,12 +758,19 @@ final class BlastAutoTrapClearer {
         if (safe.length != level.length() || distances.length != level.length()) {
             throw new IllegalArgumentException("Invalid trap clearance navigation map");
         }
+        // All scans in this decision use the same snapshot; no action has been taken.
+        Iterable<Trap> traps = level.traps.valueList();
+        boolean[] looted = aimedOnly ? null : BlastAutoSpecialRooms.lootedRoomCells(level, hero, distances);
+        AquaBrew brew = aimedOnly || hero.belongings.lostInventory() ? null
+                : hero.belongings.getItem(AquaBrew.class);
+        Blob[] hazards = brew == null ? null : BlastAutoEnvironment.activeHazards(level);
+        boolean[] barriers = brew == null ? null : BlastAutoEnvironment.activeSpecialBarriers(level);
         // Remove traps that cannot be safely triggered before choosing ordinary throws.
         if (!aimedOnly) {
-            Action aqua = douseWithAqua(hero, safe, distances, BlastAutoTrapClearer::preferAqua);
+            Action aqua = douseWithAqua(hero, safe, distances, BlastAutoTrapClearer::preferAqua,
+                    looted, traps, brew, hazards, barriers);
             if (aqua != Action.NONE) return aqua;
         }
-        boolean[] looted = aimedOnly ? null : BlastAutoSpecialRooms.lootedRoomCells(level, hero, distances);
         WandOfCorrosion corrosionWand = readyCorrosionWand(hero);
         Trap chosen = null;
         int bestStand = -1;
@@ -755,7 +781,7 @@ final class BlastAutoTrapClearer {
         Trap rejectedTrap = null;
         String rejectedReason = null;
         int rejectedDistance = MAX_THROW_DISTANCE + 1;
-        for (Trap trap : level.traps.valueList()) {
+        for (Trap trap : traps) {
             if (aimedOnly && !aimedTrap(trap)) continue;
             int cell = trap.pos;
             if (!level.insideMap(cell) || (looted != null && looted[cell]) || !trap.active
@@ -863,7 +889,8 @@ final class BlastAutoTrapClearer {
         }
         if (chosen == null) {
             if (!aimedOnly) {
-                Action aqua = douseWithAqua(hero, safe, distances);
+                Action aqua = douseWithAqua(hero, safe, distances, trap -> true,
+                        looted, traps, brew, hazards, barriers);
                 if (aqua != Action.NONE) return aqua;
             }
             logRejection(hero, rejectedTrap, rejectedReason);
@@ -883,7 +910,8 @@ final class BlastAutoTrapClearer {
         if (!aimedOnly && (noThrowable || chosen.getClass() == PitfallTrap.class
                 || chosen.getClass() == StormTrap.class)) {
             // Dousing avoids collapse or a long-lived storm and preserves the triggering item.
-            Action aqua = douseWithAqua(hero, safe, distances);
+            Action aqua = douseWithAqua(hero, safe, distances, trap -> true,
+                        looted, traps, brew, hazards, barriers);
             if (aqua != Action.NONE) return aqua;
         }
         if (noThrowable) {
