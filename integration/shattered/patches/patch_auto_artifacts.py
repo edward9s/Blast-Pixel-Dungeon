@@ -146,7 +146,10 @@ def patch(root: Path) -> None:
         """),
         (artifacts / "CloakOfShadows.java", "\t@Override\n\tpublic void activate", r"""
             public boolean blastStartStealth(Hero hero) {
-                if (activeBuff != null || !actions(hero).contains(AC_STEALTH)) return false;
+                // Batch automatic training into full-charge sessions instead of
+                // restarting stealth each time a single charge regenerates.
+                if (charge < chargeCap || activeBuff != null
+                        || !actions(hero).contains(AC_STEALTH)) return false;
                 execute(hero, AC_STEALTH);
                 return true;
             }
