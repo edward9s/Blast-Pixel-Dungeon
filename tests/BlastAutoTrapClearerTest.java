@@ -1,6 +1,10 @@
 package com.spd.blast;
 
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
+import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClothArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.MeatPie;
@@ -186,7 +190,39 @@ public final class BlastAutoTrapClearerTest {
                 "ray ending before the trap does not qualify");
     }
 
+    private static void verifyReusableToxicItems() {
+        Stylus stylus = new Stylus();
+        stylus.quantity(2);
+        DriedRose rose = new DriedRose();
+        TimekeepersHourglass hourglass = new TimekeepersHourglass();
+        Waterskin skin = new Waterskin();
+        same(stylus, BlastAutoTrapClearer.chooseToxicThrowItem(
+                Arrays.asList(rose, skin, stylus, hourglass), item -> false),
+                "ordinary stylus takes priority over artifacts");
+        stylus.quantity(0);
+        same(hourglass, BlastAutoTrapClearer.chooseToxicThrowItem(
+                Arrays.asList(stylus, rose, skin, hourglass), item -> item == rose),
+                "skip equipped artifact and prefer spare artifact");
+        same(skin, BlastAutoTrapClearer.chooseToxicThrowItem(
+                Arrays.asList(rose, skin), item -> item == rose),
+                "waterskin fallback");
+        same(null, BlastAutoTrapClearer.chooseToxicThrowItem(
+                Arrays.asList(rose, new Food()), item -> item == rose),
+                "no reusable unequipped candidate");
+        ToxicTrap toxic = new ToxicTrap();
+        equal(0, BlastAutoTrapClearer.recoverToxicItem(toxic, rose) ? 1 : 0,
+                "armed trap does not qualify for recovery");
+        toxic.active = false;
+        equal(1, BlastAutoTrapClearer.recoverToxicItem(toxic, rose) ? 1 : 0,
+                "recover the spare artifact from a disarmed toxic trap");
+        equal(1, BlastAutoTrapClearer.recoverToxicItem(toxic, skin) ? 1 : 0,
+                "recover the waterskin from a disarmed toxic trap");
+        equal(0, BlastAutoTrapClearer.recoverToxicItem(null, rose) ? 1 : 0,
+                "ordinary artifact loot policy is unchanged");
+    }
+
     public static void main(String[] args) {
+        verifyReusableToxicItems();
         verifyRockfallDoorRay();
         verifyGasSearchEquivalence();
         verifyTrapCoverage();

@@ -25,6 +25,16 @@ class AutoTrapClearanceTest(unittest.TestCase):
         self.assertIn("BlastAutoTrapClearer.chooseAction(hero, idleSafe, idleDistances)", PLAY)
         self.assertIn("trapAction == BlastAutoTrapClearer.Action.THROW", PLAY)
 
+    def test_reusable_toxic_trap_items_are_recovered(self):
+        self.assertIn("chosen.getClass() == ToxicTrap.class && bestTarget == chosen.pos", CLEAR)
+        self.assertIn("heap == null || heap.type == Heap.Type.HEAP", CLEAR)
+        self.assertIn("chooseToxicThrowItem(hero.belongings.backpack,", CLEAR)
+        self.assertIn("item instanceof Artifact && !item.unique", CLEAR)
+        self.assertIn("trap.getClass() == ToxicTrap.class && !trap.active", CLEAR)
+        self.assertIn("boolean recovery = BlastAutoTrapClearer.recoverToxicItem(level.traps.get(cell), item);", PICKUP)
+        self.assertIn("recovery || isPickupType(item, instantPickup)", PICKUP)
+        self.assertIn("!safe[cell] || distances[cell] == Integer.MAX_VALUE", PICKUP)
+
     def test_hidden_and_revealed_disarming_corridor_traps(self):
         self.assertIn("trap.active", CLEAR)
         self.assertNotIn("|| !trap.visible", CLEAR)
