@@ -47,7 +47,7 @@ class AutoTrapClearanceTest(unittest.TestCase):
         for name in ("CursingTrap", "WeakeningTrap", "DisarmingTrap",
                      "OozeTrap", "ChillingTrap", "FrostTrap", "BurningTrap",
                      "BlazingTrap", "ToxicTrap", "ConfusionTrap", "CorrosionTrap",
-                     "GeyserTrap", "ShockingTrap", "FlockTrap",
+                     "GeyserTrap", "ShockingTrap", "StormTrap", "FlockTrap",
                      "TeleportationTrap", "WarpingTrap"):
             self.assertIn("type == " + name + ".class", allowed)
         for name in ("WornDartTrap", "PoisonDartTrap",
@@ -59,6 +59,15 @@ class AutoTrapClearanceTest(unittest.TestCase):
         self.assertIn("return -1;", allowed)
         self.assertIn("item.throwPos(hero, bestTarget) != bestTarget", CLEAR)
         self.assertIn("Ballistica.PROJECTILE", CLEAR)
+
+    def test_storm_trap_standoff_and_water_safety(self):
+        self.assertIn("type == StormTrap.class) return 4", CLEAR)
+        self.assertIn("trap.getClass() == ShockingTrap.class || trap.getClass() == StormTrap.class", CLEAR)
+        self.assertIn("!electricTrap(trap) || !level.water[stand]", CLEAR)
+        self.assertIn("|| chosen.getClass() == StormTrap.class", CLEAR)
+        self.assertIn("BlastAutoEnvironment.electricityDanger(level, hazards)", PLAY)
+        self.assertIn("(electricity == null || !electricity[cell])", PLAY)
+        self.assertIn('debugDecision = "electricity-wait";', PLAY)
 
     def test_freezing_trap_standoff(self):
         # Chilling seeds adjacent cells; Frost reaches two path steps.
