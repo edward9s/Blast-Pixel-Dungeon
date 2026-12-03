@@ -195,12 +195,21 @@ final class BlastAutoAqua {
                                boolean[] specialBarriers, boolean requireRoute,
                                Predicate<Trap> targets) {
         Level level = Dungeon.level;
+        validateNavigation(level, safe, distances, specialBarriers, goal);
         if (hero.belongings.lostInventory()) return Action.NONE;
         AquaBrew aqua = hero.belongings.getItem(AquaBrew.class);
         if (aqua == null || aqua.quantity() <= 0) return Action.NONE;
         boolean[] looted = room == null ? BlastAutoSpecialRooms.lootedRoomCells(level, hero, distances) : null;
         return chooseAction(hero, safe, distances, room, goal, hazards, specialBarriers,
                 requireRoute, targets, looted, level.traps.valueList(), aqua);
+    }
+
+    private static void validateNavigation(Level level, boolean[] safe, int[] distances,
+                                           boolean[] specialBarriers, int goal) {
+        if (safe.length != level.length() || distances.length != level.length()
+                || specialBarriers.length != level.length() || goal >= level.length()) {
+            throw new IllegalArgumentException("Invalid Aqua Brew navigation map");
+        }
     }
 
     /** Share the same decision's room and trap snapshot across priority and fallback scans. */
@@ -210,11 +219,9 @@ final class BlastAutoAqua {
                                Predicate<Trap> targets, boolean[] looted,
                                Iterable<Trap> traps, AquaBrew aqua) {
         Level level = Dungeon.level;
-        if (safe.length != level.length() || distances.length != level.length()
-                || specialBarriers.length != level.length()
-                || (looted != null && looted.length != level.length())
-                || (goal >= level.length())) {
-            throw new IllegalArgumentException("Invalid Aqua Brew navigation map");
+        validateNavigation(level, safe, distances, specialBarriers, goal);
+        if (looted != null && looted.length != level.length()) {
+            throw new IllegalArgumentException("Invalid Aqua Brew room map");
         }
         if (aqua == null || aqua.quantity() <= 0) throw new IllegalArgumentException("Missing Aqua Brew");
 
