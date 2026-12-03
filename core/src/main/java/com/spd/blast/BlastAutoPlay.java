@@ -1370,6 +1370,12 @@ public final class BlastAutoPlay {
                 hero.curAction = new HeroAction.Move(firstStep(staging, safe, distances));
                 return false;
             }
+            // If electricity blocks all remaining exploration, let the field expire.
+            if (BlastAutoEnvironment.electricityDanger(Dungeon.level, hazards) != null) {
+                debugDecision = "electricity-wait";
+                hero.spendAndNext(Actor.TICK);
+                return true;
+            }
             debugDecision = "idle";
         }
         return false;
@@ -1678,6 +1684,7 @@ public final class BlastAutoPlay {
                 BlastAutoChasmRoom.flightRoom(level, hero);
 
         boolean[] vaultDanger = BlastAutoVault.imminent(hero, level, planTimedHazards);
+        boolean[] electricity = BlastAutoEnvironment.electricityDanger(level, hazards);
         int crystalExit = crystalRoute ? BlastAutoCrystalRooms.retreatExit() : -1;
         int crystalDoor = crystalRoute ? BlastAutoCrystalRooms.retreatDoor() : -1;
         for (int cell = 0; cell < safe.length; cell++) {
@@ -1698,6 +1705,7 @@ public final class BlastAutoPlay {
                     && !AutoPlayPlantSafety.isHarmful(level.plants.get(cell))
                     && (!BlastAutoEnvironment.hazardousAt(cell, hazards)
                         || (allowGas && BlastAutoEnvironment.gasOnlyAt(cell, hazards)))
+                    && (electricity == null || !electricity[cell])
                     && !specialBarriers[cell]
                     && !vaultDanger[cell];
         }
@@ -1713,6 +1721,7 @@ public final class BlastAutoPlay {
                     && !AutoPlayPlantSafety.isHarmful(level.plants.get(cell))
                     && (!BlastAutoEnvironment.hazardousAt(cell, hazards)
                         || (allowGas && BlastAutoEnvironment.gasOnlyAt(cell, hazards)))
+                    && (electricity == null || !electricity[cell])
                     && !specialBarriers[cell] && !vaultDanger[cell]) {
                 safe[cell] = true;
             } else {

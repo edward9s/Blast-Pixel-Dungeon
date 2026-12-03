@@ -66,6 +66,46 @@ public final class BlastAutoEnvironment {
         return active;
     }
 
+    /** Forecast the native cardinal water conduction before Electricity.evolve runs. */
+    static boolean[] electricityDanger(Level level, Blob[] hazards) {
+        for (Blob blob : hazards) {
+            if (blob == null) break;
+            if (blob instanceof Electricity) {
+                return electricityDanger(level.width(), level.water, blob.cur);
+            }
+        }
+        return null;
+    }
+
+    static boolean[] electricityDanger(int width, boolean[] water, int[] charge) {
+        if (width <= 0 || water.length != charge.length || charge.length % width != 0) {
+            throw new IllegalArgumentException("Invalid electricity map");
+        }
+        boolean[] danger = new boolean[charge.length];
+        int[] queue = new int[charge.length];
+        int end = 0;
+        for (int cell = 0; cell < charge.length; cell++) {
+            if (charge[cell] > 0) {
+                danger[cell] = true;
+                queue[end++] = cell;
+            }
+        }
+        for (int start = 0; start < end; start++) {
+            int cell = queue[start];
+            for (int next : new int[] {
+                    cell >= width ? cell - width : -1,
+                    cell % width > 0 ? cell - 1 : -1,
+                    cell % width < width - 1 ? cell + 1 : -1,
+                    cell < charge.length - width ? cell + width : -1}) {
+                if (next >= 0 && water[next] && !danger[next]) {
+                    danger[next] = true;
+                    queue[end++] = next;
+                }
+            }
+        }
+        return danger;
+    }
+
     /** Positive blob volume at a cell marks it unsuitable for automatic movement. */
     static boolean hazardousAt(int cell, Blob[] hazards) {
         for (Blob blob : hazards) {
