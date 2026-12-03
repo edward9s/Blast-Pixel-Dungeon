@@ -75,7 +75,8 @@ final class BlastAutoArtifacts {
     static boolean feed(Hero hero) {
         HornOfPlenty horn = trainable(hero, HornOfPlenty.class);
         if (horn != null && horn.isEquipped(hero)) {
-            Food food = BlastAutoFood.surplusForHorn(hero.belongings.getAllItems(Food.class));
+            Food food = BlastAutoFood.foodForHorn(
+                    hero.belongings.getAllItems(Food.class), BlastSettings.testAutoPlay());
             if (food != null && horn.blastFeed(hero, food)) return true;
         }
 

@@ -71,6 +71,18 @@ public final class BlastAutoFood {
         return chooseFood(foods, Float.POSITIVE_INFINITY, 1f, true, true);
     }
 
+    /** In death-protected testing, train the horn without reserving meals or pie ingredients. */
+    static Food foodForHorn(Iterable<? extends Food> foods, boolean testMode) {
+        if (!testMode) return surplusForHorn(foods);
+        Food best = null;
+        for (Food food : foods) {
+            if (food.quantity() <= 0 || food.energy <= 0
+                    || (food instanceof Blandfruit && ((Blandfruit) food).potionAttrib == null)) continue;
+            if (best == null || food.energy > best.energy) best = food;
+        }
+        return best;
+    }
+
     private static Food chooseFood(Iterable<? extends Food> foods,
                                    float remainingHunger, float foodMultiplier,
                                    boolean preferSatiety, boolean reserveMeal) {

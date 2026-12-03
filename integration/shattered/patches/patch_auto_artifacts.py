@@ -193,11 +193,14 @@ def patch(root: Path) -> None:
         """),
         (artifacts / "ChaliceOfBlood.java", "\tprivate int minPrickDmg", r"""
             public boolean blastPrick(Hero hero) {
-                // Even the maximum roll must leave at least half the hero's health.
-                if (!actions(hero).contains(AC_PRICK) || hero.buff(Doom.class) != null) return false;
-                double multiplier = Math.max(1, RingOfTenacity.effectiveDamageMultiplier(hero));
-                int maxLoss = Math.max(1, (int)Math.ceil(maxPrickDmg() * multiplier) - hero.shielding());
-                if (hero.HP - maxLoss < (hero.HT + 1) / 2) return false;
+                if (!actions(hero).contains(AC_PRICK)) return false;
+                // The test-mode death handler restores HP instead of ending the run.
+                if (!com.spd.blast.BlastSettings.testAutoPlay()) {
+                    if (hero.buff(Doom.class) != null) return false;
+                    double multiplier = Math.max(1, RingOfTenacity.effectiveDamageMultiplier(hero));
+                    int maxLoss = Math.max(1, (int)Math.ceil(maxPrickDmg() * multiplier) - hero.shielding());
+                    if (hero.HP - maxLoss < (hero.HT + 1) / 2) return false;
+                }
                 prick(hero);
                 return true;
             }
