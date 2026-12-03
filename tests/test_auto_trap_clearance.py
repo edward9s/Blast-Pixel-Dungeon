@@ -120,8 +120,12 @@ class AutoTrapClearanceTest(unittest.TestCase):
 
     def test_door_throw_and_toxic_escape(self):
         self.assertIn("level.map[cell] == Terrain.DOOR", CLEAR)
-        self.assertIn("stand = doorStand(", CLEAR)
-        self.assertIn("target = closedDoor(", CLEAR)
+        self.assertIn(": doorStand(", CLEAR)
+        self.assertIn("int door = closedDoor(", CLEAR)
+        self.assertIn("rockfallDoorStand(level, trap, door, safe, distances)", CLEAR)
+        self.assertIn("level.solid[cell] && level.map[cell] != Terrain.DOOR", CLEAR)
+        self.assertIn("!reachesThroughDoor(new Ballistica", CLEAR)
+        self.assertIn("bestTarget == chosen.pos && !standSafeForEffect", CLEAR)
         self.assertIn('openDoor ? "open-door" : item instanceof PotionOfFrost ? "frost" : "throw"', CLEAR)
         self.assertIn("gasEscapeStep(trapCell, stand, level.width(), safe", CLEAR)
         self.assertIn("Math.max(GAS_ESCAPE_DISTANCE, distance + 1)", CLEAR)
