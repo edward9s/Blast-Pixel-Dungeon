@@ -315,7 +315,10 @@ final class BlastAutoTrapClearer {
 
     /** Room-wide native Rockfall includes the door tiles on the room boundary. */
     private static boolean rockfallHits(Level level, int trapCell, int cell) {
-        if (!level.insideMap(cell) || level.solid[cell]) return false;
+        if (!level.insideMap(cell)) return false;
+        // A closed door becomes non-solid as soon as the hero steps onto it.
+        // Evaluate that future standing position, not the current terrain flags.
+        if (level.solid[cell] && level.map[cell] != Terrain.DOOR) return false;
         Room room = level instanceof RegularLevel ? ((RegularLevel) level).room(trapCell) : null;
         if (room == null) return level.distance(trapCell, cell) <= 2;
         return withinRockfallRoom(cell % level.width(), cell / level.width(),
@@ -666,18 +669,67 @@ final class BlastAutoTrapClearer {
     }
 
     /**
+     * Native Ballistica exposes the entire ray, including cells after a collision.
+     * Test the same ray with just the chosen door treated as open; never mutate the level.
+     */
+    static boolean reachesThroughDoor(Iterable<Integer> path, int target, int door,
+                                      java.util.function.IntPredicate blocked) {
+        boolean throughDoor = false;
+        boolean source = true;
+        for (int cell : path) {
+            if (source) {
+                source = false;
+                continue;
+            }
+            if (blocked.test(cell)) return false;
+            if (cell == door) throughDoor = true;
+            if (cell == target) return throughDoor;
+        }
+        return false;
+    }
+
+    private static int rockfallDoorStand(Level level, Trap trap, int door,
+                                         boolean[] safe, int[] distances) {
+        int width = level.width();
+        int x = trap.pos % width, y = trap.pos / width;
+        int best = -1, shortest = Integer.MAX_VALUE;
+        for (int row = Math.max(1, y - MAX_THROW_DISTANCE);
+                row <= Math.min(level.height() - 2, y + MAX_THROW_DISTANCE); row++) {
+            for (int col = Math.max(1, x - MAX_THROW_DISTANCE);
+                    col <= Math.min(width - 2, x + MAX_THROW_DISTANCE); col++) {
+                int stand = col + row * width;
+                if (stand == door || !safe[stand] || !level.passable[stand]
+                        || level.solid[stand] || distances[stand] >= shortest
+                        || level.distance(stand, trap.pos) < minimumThrowDistance(trap)
+                        || !standSafeForEffect(level, trap, stand)) continue;
+                if (new Ballistica(stand, door, Ballistica.PROJECTILE).collisionPos != door) continue;
+                if (!reachesThroughDoor(new Ballistica(stand, trap.pos, Ballistica.PROJECTILE).path,
+                        trap.pos, door, cell -> Actor.findChar(cell) != null
+                                || (cell != door && (level.solid[cell]
+                                    || (!level.passable[cell] && !level.avoid[cell]))))) continue;
+                best = stand;
+                shortest = distances[stand];
+            }
+        }
+        return best;
+    }
+
+    /**
      * Prepare a door-side throw even when corridor detection returns no preferred side.
      * The item holds the door open so later projectiles can reach the near-door trap.
      */
-    private static int[] doorPreparation(Level level, int trapCell,
+    private static int[] doorPreparation(Level level, Trap trap,
                                          boolean[] safe, int[] distances) {
+        int trapCell = trap.pos;
         int[] directions = {-level.width(), 1, level.width(), -1};
         int bestStand = -1;
         int bestDoor = -1;
         for (int side : directions) {
             int door = closedDoor(level, trapCell, side);
             if (door < 0 || level.distance(door, trapCell) > 2) continue;
-            int stand = doorStand(level, trapCell, side, 1, safe, distances);
+            int stand = trap.getClass() == RockfallTrap.class
+                    ? rockfallDoorStand(level, trap, door, safe, distances)
+                    : doorStand(level, trapCell, side, 1, safe, distances);
             if (stand >= 0 && (bestStand < 0
                     || distances[stand] < distances[bestStand])) {
                 bestStand = stand;
@@ -855,7 +907,7 @@ final class BlastAutoTrapClearer {
                     if (stand < 0) {
                         // A near-door trap may have no safe direct throw position.
                         // Place a disposable item on the door first, from outside.
-                        int[] preparation = doorPreparation(level, cell, safe, distances);
+                        int[] preparation = doorPreparation(level, trap, safe, distances);
                         if (preparation[0] >= 0) {
                             stand = preparation[0];
                             target = preparation[1];
@@ -955,6 +1007,10 @@ final class BlastAutoTrapClearer {
             return Action.THROW;
         }
         // A cast must use the item's real trajectory for both door and trap.
+        if (bestTarget == chosen.pos && !standSafeForEffect(level, chosen, hero.pos)) {
+            logRejection(hero, chosen, "unsafe-stand");
+            return Action.NONE;
+        }
         if (item.throwPos(hero, bestTarget) != bestTarget) {
             logRejection(hero, chosen, "blocked-trajectory");
             return Action.NONE;
