@@ -282,6 +282,7 @@ public final class BlastAutoChasmDisposalTest {
     private static void checkSpares() {
         Floor floor = new Floor();
         Hero hero = floor.hero;
+        hero.STR = 12;
         hero.belongings.armor = new LeatherArmor();
         LeatherArmor upgrade = new LeatherArmor();
         upgrade.level(2);
