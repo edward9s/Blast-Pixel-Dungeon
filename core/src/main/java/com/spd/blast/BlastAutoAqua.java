@@ -20,6 +20,7 @@ import com.shatteredpixel.shatteredpixeldungeon.tiles.CustomTilemap;
 import com.watabou.utils.PathFinder;
 
 import java.util.ArrayList;
+import java.util.function.Predicate;
 
 /** Choose Aqua Brew landing points using the actual GeyserTrap water footprint. */
 final class BlastAutoAqua {
@@ -181,6 +182,15 @@ final class BlastAutoAqua {
     static Action chooseAction(Hero hero, boolean[] safe, int[] distances,
                                Room room, int goal, Blob[] hazards,
                                boolean[] specialBarriers, boolean requireRoute) {
+        return chooseAction(hero, safe, distances, room, goal, hazards, specialBarriers,
+                requireRoute, trap -> true);
+    }
+
+    /** Restrict scoring to priority targets without changing the actual spray footprint. */
+    static Action chooseAction(Hero hero, boolean[] safe, int[] distances,
+                               Room room, int goal, Blob[] hazards,
+                               boolean[] specialBarriers, boolean requireRoute,
+                               Predicate<Trap> targets) {
         Level level = Dungeon.level;
         if (safe.length != level.length() || distances.length != level.length()
                 || specialBarriers.length != level.length()
@@ -200,7 +210,7 @@ final class BlastAutoAqua {
             if (!level.insideMap(cell) || (looted != null && looted[cell])) continue;
             boolean vent = room instanceof ToxicGasRoom
                     && BlastAutoToxicRoom.activeVent(level, trap);
-            if ((safe[cell] && !vent)
+            if (!targets.test(trap) || (safe[cell] && !vent)
                     || (room != null && !room.inside(level.cellToPoint(cell)))
                     || (!(room instanceof TrapsRoom)
                             && !BlastAutoSpecialRooms.knownCell(level, hero, cell))
