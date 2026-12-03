@@ -132,12 +132,13 @@ public final class BlastAutoPickup {
                     || !safe[cell] || distances[cell] == Integer.MAX_VALUE) continue;
 
             for (Item item : heap.items) {
-                int priority = pickupPriority(item);
+                boolean recovery = BlastAutoTrapClearer.recoverToxicItem(level.traps.get(cell), item);
+                int priority = recovery ? 2 : pickupPriority(item);
                 if (priority < bestPriority || (priority == bestPriority
                         && distances[cell] >= shortest)) continue;
                 if (BlastAutoCrystalRooms.isStaged(item)
                         || BlastAutoWandmaker.isPlacedCandle(level, cell, item)
-                        || !(isPickupType(item, instantPickup)
+                        || !(recovery || isPickupType(item, instantPickup)
                             || BlastAutoEquipment.canPickup(hero, item))
                         || !canCollectFromHeap(hero, item, instantPickup)
                         || (lastSlot && !BlastAutoEquipment.useLastSlot(hero, item))) continue;
@@ -190,7 +191,8 @@ public final class BlastAutoPickup {
             if (distance > 2) continue;
             Item candidate = firstEligibleItem(heap, item ->
                     !BlastAutoWandmaker.isPlacedCandle(level, cell, item)
-                    && (isPickupType(item, instantPickup)
+                    && (BlastAutoTrapClearer.recoverToxicItem(level.traps.get(cell), item)
+                            || isPickupType(item, instantPickup)
                             || BlastAutoEquipment.canPickup(hero, item))
                     && canCollectFromHeap(hero, item, instantPickup));
             if (candidate == null) candidate = heap.peek();
@@ -216,7 +218,8 @@ public final class BlastAutoPickup {
         else if (item instanceof Wand && !BlastAutoCombat.supportsWand((Wand) item))
             status = "unsupported-wand";
         else if (BlastAutoEquipment.blocksCursedPickup(hero, item)) status = "cursed";
-        else if (!isPickupType(item, instantPickup)
+        else if (!BlastAutoTrapClearer.recoverToxicItem(level.traps.get(cell), item)
+                && !isPickupType(item, instantPickup)
                 && !BlastAutoEquipment.canPickup(hero, item)) status = "type";
         else if (retries.containsKey(item)) status = "cooldown";
         else if (!canCollectFromHeap(hero, item, instantPickup)) {
