@@ -66,6 +66,11 @@ final class BlastAutoAqua {
         return candidate.approach < previous.approach;
     }
 
+    /** The first ranking key dominates all subsequent scores. Ties still need full evaluation. */
+    static boolean competitiveCoverage(int certain, Score best) {
+        return certain > 0 && (best == null || certain >= best.certain);
+    }
+
     /** GeyserTrap uses the same native distance map: 0-1 certain, 2 is 2/3 chance. */
     static int countTargets(int[] sprayDistance, Iterable<Integer> trapCells, boolean certain) {
         if (trapCells == null) throw new IllegalArgumentException("Missing Aqua Brew traps");
@@ -140,12 +145,10 @@ final class BlastAutoAqua {
     private static Score score(Hero hero, Level level, int[] sprayDistance,
                                ArrayList<Integer> trapCells, boolean[] safe, int[] distances,
                                int goal, int beforeGoalDistance, int stand, Room room,
-                               Blob[] hazards, boolean[] specialBarriers) {
-        int certain = countTargets(sprayDistance, trapCells, true);
+                               Blob[] hazards, boolean[] specialBarriers,
+                               int certain, boolean[] opened) {
         int possible = countTargets(sprayDistance, trapCells, false);
-        if (certain == 0) return null;
-
-        boolean[] opened = safe.clone();
+        System.arraycopy(safe, 0, opened, 0, safe.length);
         for (int cell : trapCells) {
             if (sprayDistance[cell] < 2
                     && !BlastAutoEnvironment.hazardousAt(cell, hazards)
@@ -192,20 +195,33 @@ final class BlastAutoAqua {
                                boolean[] specialBarriers, boolean requireRoute,
                                Predicate<Trap> targets) {
         Level level = Dungeon.level;
-        if (safe.length != level.length() || distances.length != level.length()
-                || specialBarriers.length != level.length()
-                || (goal >= level.length())) {
-            throw new IllegalArgumentException("Invalid Aqua Brew navigation map");
-        }
         if (hero.belongings.lostInventory()) return Action.NONE;
         AquaBrew aqua = hero.belongings.getItem(AquaBrew.class);
         if (aqua == null || aqua.quantity() <= 0) return Action.NONE;
         boolean[] looted = room == null ? BlastAutoSpecialRooms.lootedRoomCells(level, hero, distances) : null;
+        return chooseAction(hero, safe, distances, room, goal, hazards, specialBarriers,
+                requireRoute, targets, looted, level.traps.valueList(), aqua);
+    }
+
+    /** Share the same decision's room and trap snapshot across priority and fallback scans. */
+    static Action chooseAction(Hero hero, boolean[] safe, int[] distances,
+                               Room room, int goal, Blob[] hazards,
+                               boolean[] specialBarriers, boolean requireRoute,
+                               Predicate<Trap> targets, boolean[] looted,
+                               Iterable<Trap> traps, AquaBrew aqua) {
+        Level level = Dungeon.level;
+        if (safe.length != level.length() || distances.length != level.length()
+                || specialBarriers.length != level.length()
+                || (looted != null && looted.length != level.length())
+                || (goal >= level.length())) {
+            throw new IllegalArgumentException("Invalid Aqua Brew navigation map");
+        }
+        if (aqua == null || aqua.quantity() <= 0) throw new IllegalArgumentException("Missing Aqua Brew");
 
         ArrayList<Integer> trapCells = new ArrayList<>();
         boolean[] centers = new boolean[level.length()];
         int width = level.width();
-        for (Trap trap : level.traps.valueList()) {
+        for (Trap trap : traps) {
             int cell = trap.pos;
             if (!level.insideMap(cell) || (looted != null && looted[cell])) continue;
             boolean vent = room instanceof ToxicGasRoom
@@ -264,6 +280,8 @@ final class BlastAutoAqua {
         for (int i = 0; i < sprayPassable.length; i++)
             sprayPassable[i] = !level.solid[i];
 
+        // Scratch grids belong to this search, never to a later actor turn.
+        boolean[] opened = new boolean[safe.length];
         int bestCenter = -1, bestStand = -1;
         Score best = null;
         for (int center = 0; center < centers.length; center++) {
@@ -272,16 +290,17 @@ final class BlastAutoAqua {
                     || Actor.findChar(center) != null || level.heaps.get(center) != null
                     || level.plants.get(center) != null
                     || !safeGeyser(level, center, hero)) continue;
-            int stand = throwingStand(hero, level, center, safe, distances);
-            if (stand < 0) continue;
-
             // Exactly matches GeyserTrap.activate(): traverses non-solid cells,
             // with all eight neighboring directions and a maximum of two steps.
             PathFinder.buildDistanceMap(center, sprayPassable, SPLASH_RANGE);
-            int[] coverage = PathFinder.distance.clone();
-            if (countTargets(coverage, trapCells, true) == 0) continue;
-            Score candidate = score(hero, level, coverage, trapCells, safe, distances,
-                    goal, beforeGoalDistance, stand, room, hazards, specialBarriers);
+            int certain = countTargets(PathFinder.distance, trapCells, true);
+            if (!competitiveCoverage(certain, best)) continue;
+
+            int stand = throwingStand(hero, level, center, safe, distances);
+            if (stand < 0) continue;
+            // Score reads the footprint before rebuilding PathFinder.distance.
+            Score candidate = score(hero, level, PathFinder.distance, trapCells, safe, distances,
+                    goal, beforeGoalDistance, stand, room, hazards, specialBarriers, certain, opened);
             if (requireRoute && !candidate.opensGoal) continue;
             if (better(candidate, best)) {
                 best = candidate;
