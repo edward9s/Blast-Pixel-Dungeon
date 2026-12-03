@@ -11,6 +11,15 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.HeavyBoome
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingStone;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.AlarmTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.DistortionTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.GatewayTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.GnollRockfallTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.RockfallTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.SummoningTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.GuardianTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.WeakeningTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.BlazingTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.BurningTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.ChillingTrap;
@@ -49,7 +58,46 @@ public final class BlastAutoTrapClearerTest {
         if (expected != actual) throw new AssertionError(name);
     }
 
+    private static void verifyTrapCoverage() {
+        Trap[] throwable = {
+            new AlarmTrap(), new BlazingTrap(), new BurningTrap(), new ChillingTrap(),
+            new ConfusionTrap(), new CorrosionTrap(), new CursingTrap(), new DisarmingTrap(),
+            new DisintegrationTrap(), new DistortionTrap(), new FlockTrap(), new FrostTrap(),
+            new GeyserTrap(), new GrimTrap(), new GuardianTrap(), new OozeTrap(),
+            new PitfallTrap(), new PoisonDartTrap(), new RockfallTrap(), new ShockingTrap(),
+            new StormTrap(), new SummoningTrap(), new TeleportationTrap(), new ToxicTrap(),
+            new WarpingTrap(), new WeakeningTrap(), new WornDartTrap()
+        };
+        Trap[] nonactivating = {
+            new ExplosiveTrap(), new FlashingTrap(), new GatewayTrap(),
+            new GnollRockfallTrap(), new GrippingTrap(), new TenguDartTrap()
+        };
+        // All 33 concrete trap classes in SPD v4.0.2.
+        equal(33, throwable.length + nonactivating.length, "native trap count");
+        for (Trap trap : throwable) {
+            String name = trap.getClass().getSimpleName();
+            equal(1, BlastAutoTrapClearer.canTrigger(trap, Terrain.TRAP) ? 1 : 0, name);
+            equal(0, BlastAutoTrapClearer.requiresAqua(trap) ? 1 : 0, name);
+        }
+        for (Trap trap : nonactivating) {
+            String name = trap.getClass().getSimpleName();
+            equal(0, BlastAutoTrapClearer.canTrigger(trap, Terrain.TRAP) ? 1 : 0, name);
+            equal(1, BlastAutoTrapClearer.requiresAqua(trap) ? 1 : 0, name);
+            equal(1, BlastAutoTrapClearer.canDouse(trap, Terrain.TRAP) ? 1 : 0, name);
+            equal(1, BlastAutoTrapClearer.preferAqua(trap) ? 1 : 0, name);
+        }
+        equal(3, BlastAutoTrapClearer.minimumThrowDistance(new RockfallTrap()), "rockfall radius");
+        equal(3, BlastAutoTrapClearer.minimumThrowDistance(new SummoningTrap()), "summoning radius");
+        equal(3, BlastAutoTrapClearer.minimumThrowDistance(new DistortionTrap()), "distortion radius");
+        equal(2, BlastAutoTrapClearer.minimumThrowDistance(new AlarmTrap()), "alarm distance");
+        equal(1, BlastAutoTrapClearer.withinRockfallRoom(9, 3, 2, 2, 9, 7) ? 1 : 0,
+                "room boundary door is unsafe even far from trap");
+        equal(0, BlastAutoTrapClearer.withinRockfallRoom(10, 3, 2, 2, 9, 7) ? 1 : 0,
+                "outside room is safe from room rockfall");
+    }
+
     public static void main(String[] args) {
+        verifyTrapCoverage();
         equal(-1, BlastAutoTrapClearer.minimumThrowDistance(new FlashingTrap()),
                 "persistent flashing trap cannot be cleared");
         equal(-1, BlastAutoTrapClearer.minimumThrowDistance(new GrippingTrap()),
