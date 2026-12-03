@@ -45,6 +45,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.traps.OozeTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.PitfallTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.PoisonDartTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.ShockingTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.StormTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.TeleportationTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.ToxicTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
@@ -126,6 +127,8 @@ final class BlastAutoTrapClearer {
         if (type == TeleportationTrap.class || type == WarpingTrap.class
                 || type == GeyserTrap.class) return 2;
         if (type == ShockingTrap.class || type == FlockTrap.class) return 3;
+        // Storm seeds electricity two steps from the trap; keep an extra tile of clearance.
+        if (type == StormTrap.class) return 4;
         // Guardian traps summon hostile statues and alert mobs, but have no impact radius.
         if (type == GuardianTrap.class) return 1;
         // Ooze is applied to the trap and eight adjoining cells, without a lingering blob.
@@ -257,7 +260,11 @@ final class BlastAutoTrapClearer {
     }
 
     private static boolean standSafeForEffect(Level level, Trap trap, int stand) {
-        return trap == null || trap.getClass() != ShockingTrap.class || !level.water[stand];
+        return trap == null || !electricTrap(trap) || !level.water[stand];
+    }
+
+    private static boolean electricTrap(Trap trap) {
+        return trap.getClass() == ShockingTrap.class || trap.getClass() == StormTrap.class;
     }
 
     private static boolean fireTrap(Trap trap) {
@@ -798,8 +805,9 @@ final class BlastAutoTrapClearer {
             item = hero.belongings.getItem(PotionOfFrost.class);
         }
         boolean noThrowable = !bestCorrosion && (item == null || item.quantity() <= 0);
-        if (!aimedOnly && (noThrowable || chosen.getClass() == PitfallTrap.class)) {
-            // Dousing avoids the collapse and preserves the item that would trigger it.
+        if (!aimedOnly && (noThrowable || chosen.getClass() == PitfallTrap.class
+                || chosen.getClass() == StormTrap.class)) {
+            // Dousing avoids collapse or a long-lived storm and preserves the triggering item.
             Action aqua = douseWithAqua(hero, safe, distances);
             if (aqua != Action.NONE) return aqua;
         }
