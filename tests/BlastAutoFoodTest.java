@@ -88,6 +88,20 @@ public final class BlastAutoFoodTest {
         same(ration, BlastAutoFood.surplusForHorn(Arrays.asList(pasty, ration, rawMeat, pie)),
                 "feed an excess ration when one meal remains");
 
+        ration.quantity(1);
+        same(null, BlastAutoFood.foodForHorn(Collections.singletonList(ration), false),
+                "normal mode keeps the last ration");
+        same(ration, BlastAutoFood.foodForHorn(Collections.singletonList(ration), true),
+                "test mode feeds the last ration");
+        same(pasty, BlastAutoFood.foodForHorn(Collections.singletonList(pasty), true),
+                "test mode feeds reserved pasties");
+        same(pie, BlastAutoFood.foodForHorn(Collections.singletonList(pie), true),
+                "test mode feeds finished pies");
+        same(rawMeat, BlastAutoFood.foodForHorn(Arrays.asList(rawFruit, rawMeat), true),
+                "test mode feeds usable meat but rejects uncooked blandfruit");
+        same(null, BlastAutoFood.foodForHorn(Collections.singletonList(rawFruit), true),
+                "unusable raw fruit does not start a feeding action");
+
         ration.quantity(3);
         rawMeat.quantity(8);
         same(rawMeat, BlastAutoFood.mostAbundant(Arrays.asList(pasty, ration, rawMeat)),
