@@ -103,6 +103,38 @@ def patch_key_wall(source: str) -> str:
     """)
 
 
+def patch_spellbook(source: str) -> str:
+    # Reuse the native feeding effect. Only the automatic entry bypasses identification.
+    first = "\t\t\t\t\t\thero.sprite.operate( hero.pos );\n"
+    last = "\t\t\t\t\t\treturn;\n"
+    if source.count(first) != 1:
+        raise ValueError("expected the native spellbook feeding effect")
+    start = source.index(first)
+    end = source.index(last, start)
+    effect = dedent(source[start:end])
+    source = replace(source, source[start:end],
+                     "\t\t\t\t\t\tfeedScroll(hero, (Scroll) item, i);\n")
+    effect = replace(effect, "scrolls.remove(i);", "scrolls.remove(index);")
+    effect = replace(effect, "item.detach(hero.belongings.backpack);",
+                     "scroll.detach(hero.belongings.backpack);")
+    method = (
+        "\tprivate void feedScroll(Hero hero, Scroll scroll, int index) {\n"
+        + indent(effect.rstrip(), "\t\t") + "\n\t}\n\n"
+    )
+    anchor = "\tprotected WndBag.ItemSelector itemSelector"
+    source = insert(source, anchor, r"""
+        public boolean blastFeed(Hero hero, Scroll scroll) {
+            int index = scrolls.indexOf(scroll.getClass());
+            if (!actions(hero).contains(AC_ADD) || scroll.quantity() <= 0
+                    || index < 0 || index > 1) return false;
+            super.execute(hero, AC_ADD);
+            feedScroll(hero, scroll, index);
+            return true;
+        }
+    """)
+    return replace(source, anchor, method + anchor)
+
+
 def patch(root: Path) -> None:
     artifacts = root / "items/artifacts"
     spells = root / "actors/hero/spells"
@@ -186,16 +218,6 @@ def patch(root: Path) -> None:
                 return true;
             }
         """),
-        (artifacts / "UnstableSpellbook.java", "\tprotected WndBag.ItemSelector itemSelector", r"""
-            public boolean blastFeed(Hero hero, Scroll scroll) {
-                int index = scrolls.indexOf(scroll.getClass());
-                if (!actions(hero).contains(AC_ADD) || !scroll.isIdentified()
-                        || index < 0 || index > 1) return false;
-                super.execute(hero, AC_ADD);
-                itemSelector.onSelect(scroll);
-                return true;
-            }
-        """),
         (artifacts / "HolyTome.java", "\tpublic void setQuickSpell", r"""
             public ClericSpell blastQuickSpell() {
                 return quickSpell;
@@ -230,6 +252,8 @@ def patch(root: Path) -> None:
     updates[talisman] = patch_talisman(talisman.read_text(encoding="utf-8"))
     key = artifacts / "SkeletonKey.java"
     updates[key] = patch_key_wall(updates[key])
+    spellbook = artifacts / "UnstableSpellbook.java"
+    updates[spellbook] = patch_spellbook(spellbook.read_text(encoding="utf-8"))
     for path, source in updates.items():
         path.write_text(source, encoding="utf-8")
 
