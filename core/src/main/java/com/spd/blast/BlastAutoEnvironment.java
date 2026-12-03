@@ -68,11 +68,14 @@ public final class BlastAutoEnvironment {
 
     /** Forecast the native cardinal water conduction before Electricity.evolve runs. */
     static boolean[] electricityDanger(Level level, Blob[] hazards) {
+        Blob electricity = activeElectricity(hazards);
+        return electricity == null ? null : electricityDanger(level.width(), level.water, electricity.cur);
+    }
+
+    static Blob activeElectricity(Blob[] hazards) {
         for (Blob blob : hazards) {
             if (blob == null) break;
-            if (blob instanceof Electricity) {
-                return electricityDanger(level.width(), level.water, blob.cur);
-            }
+            if (blob instanceof Electricity) return blob;
         }
         return null;
     }
@@ -92,18 +95,22 @@ public final class BlastAutoEnvironment {
         }
         for (int start = 0; start < end; start++) {
             int cell = queue[start];
-            for (int next : new int[] {
-                    cell >= width ? cell - width : -1,
-                    cell % width > 0 ? cell - 1 : -1,
-                    cell % width < width - 1 ? cell + 1 : -1,
-                    cell < charge.length - width ? cell + width : -1}) {
-                if (next >= 0 && water[next] && !danger[next]) {
-                    danger[next] = true;
-                    queue[end++] = next;
-                }
-            }
+            int x = cell % width;
+            if (cell >= width) end = conduct(cell - width, water, danger, queue, end);
+            if (x > 0) end = conduct(cell - 1, water, danger, queue, end);
+            if (x < width - 1) end = conduct(cell + 1, water, danger, queue, end);
+            if (cell < charge.length - width)
+                end = conduct(cell + width, water, danger, queue, end);
         }
         return danger;
+    }
+
+    private static int conduct(int cell, boolean[] water, boolean[] danger, int[] queue, int end) {
+        if (water[cell] && !danger[cell]) {
+            danger[cell] = true;
+            queue[end++] = cell;
+        }
+        return end;
     }
 
     /** Positive blob volume at a cell marks it unsuitable for automatic movement. */
