@@ -293,13 +293,20 @@ public final class BlastAutoChasmDisposalTest {
         hero.belongings.backpack.items.add(futureUpgrade);
         hero.belongings.backpack.items.add(ring);
         hero.belongings.backpack.items.add(rose);
+        check(BlastAutoEquipment.spareForChasm(hero) == futureUpgrade,
+                "Strength-blocked upgraded armor takes precedence over accessories");
+        PotionOfStrength potion = new PotionOfStrength();
+        hero.belongings.backpack.items.add(potion);
         check(BlastAutoEquipment.spareForChasm(hero) == ring, "An unused ring is eligible");
         Dungeon.quickslot.setSlot(0, ring);
         check(BlastAutoEquipment.spareForChasm(hero) == rose,
                 "An unused artifact is eligible and quickslotted gear stays");
         Dungeon.quickslot.setSlot(1, rose);
         check(BlastAutoEquipment.spareForChasm(hero) == null,
-                "Keep wearable upgrades and upgraded plate armor that requires more strength");
+                "Keep wearable upgrades and armor while strength can still increase");
+        hero.belongings.backpack.items.remove(potion);
+        check(BlastAutoEquipment.spareForChasm(hero) == futureUpgrade,
+                "Defer upgraded armor when no strength source remains");
     }
 
     private static void checkThrowWithAlchemize(Item spare, MeleeWeapon worn) {
@@ -358,7 +365,8 @@ public final class BlastAutoChasmDisposalTest {
 
         sword.level(1);
         hero.STR = 12;
-        check(BlastAutoEquipment.spareForChasm(hero) == null, "Upgraded gear remains protected from strength fallback");
+        check(BlastAutoEquipment.spareForChasm(hero) == sword,
+                "Upgraded gear is also deferred if its strength requirement cannot be met");
         sword.level(0);
         sword.enchant(new Grim());
         check(BlastAutoEquipment.spareForChasm(hero) == null, "Protected enchantment remains protected");
