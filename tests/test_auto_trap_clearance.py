@@ -6,6 +6,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 CLEAR = (ROOT / "core/src/main/java/com/spd/blast/BlastAutoTrapClearer.java").read_text(encoding="utf-8")
 PLAY = (ROOT / "core/src/main/java/com/spd/blast/BlastAutoPlay.java").read_text(encoding="utf-8")
+AQUA = (ROOT / "core/src/main/java/com/spd/blast/BlastAutoAqua.java").read_text(encoding="utf-8")
 PICKUP = (ROOT / "core/src/main/java/com/spd/blast/BlastAutoPickup.java").read_text(encoding="utf-8")
 
 
@@ -42,7 +43,7 @@ class AutoTrapClearanceTest(unittest.TestCase):
 
     def test_only_safe_known_effects(self):
         allowed = CLEAR.split("static int minimumThrowDistance(", 1)[1].split(
-            "static int reachableSide(", 1
+            "static boolean requiresAqua(", 1
         )[0]
         for name in ("CursingTrap", "WeakeningTrap", "DisarmingTrap",
                      "OozeTrap", "ChillingTrap", "FrostTrap", "BurningTrap",
@@ -50,12 +51,15 @@ class AutoTrapClearanceTest(unittest.TestCase):
                      "GeyserTrap", "ShockingTrap", "StormTrap", "FlockTrap",
                      "TeleportationTrap", "WarpingTrap"):
             self.assertIn("type == " + name + ".class", allowed)
+        aimed = CLEAR.split("private static boolean aimedTrap(", 1)[1].split("}", 1)[0]
         for name in ("WornDartTrap", "PoisonDartTrap",
                      "DisintegrationTrap", "GrimTrap"):
-            self.assertIn("type == " + name + ".class", allowed)
+            self.assertIn("type == " + name + ".class", aimed)
+        nonactivating = CLEAR.split("static boolean requiresAqua(", 1)[1].split("}", 1)[0]
         for name in ("ExplosiveTrap", "FlashingTrap", "GrippingTrap",
-                     "TenguDartTrap"):
+                     "GatewayTrap", "GnollRockfallTrap", "TenguDartTrap"):
             self.assertNotIn("type == " + name + ".class", allowed)
+            self.assertIn("type == " + name + ".class", nonactivating)
         self.assertIn("return -1;", allowed)
         self.assertIn("item.throwPos(hero, bestTarget) != bestTarget", CLEAR)
         self.assertIn("Ballistica.PROJECTILE", CLEAR)
@@ -63,11 +67,22 @@ class AutoTrapClearanceTest(unittest.TestCase):
     def test_storm_trap_standoff_and_water_safety(self):
         self.assertIn("type == StormTrap.class) return 4", CLEAR)
         self.assertIn("trap.getClass() == ShockingTrap.class || trap.getClass() == StormTrap.class", CLEAR)
-        self.assertIn("!electricTrap(trap) || !level.water[stand]", CLEAR)
+        self.assertIn("electricTrap(trap) && level.water[stand]", CLEAR)
         self.assertIn("|| chosen.getClass() == StormTrap.class", CLEAR)
         self.assertIn("BlastAutoEnvironment.electricityDanger(level, hazards)", PLAY)
         self.assertIn("(electricity == null || !electricity[cell])", PLAY)
         self.assertIn('debugDecision = "electricity-wait";', PLAY)
+
+    def test_missing_traps_use_explicit_safe_policies(self):
+        self.assertIn("type == AlarmTrap.class) return 2", CLEAR)
+        self.assertIn("type == SummoningTrap.class || type == DistortionTrap.class) return 3", CLEAR)
+        self.assertIn("type == RockfallTrap.class) return 3", CLEAR)
+        self.assertIn("!rockfallHits(level, trap.pos, stand)", CLEAR)
+        self.assertIn("rockfallHits(level, trap.pos, character.pos)", CLEAR)
+        self.assertIn("level.distance(nearby.pos, trap.pos) <= spawnRadius", CLEAR)
+        self.assertIn("BlastAutoTrapClearer::preferAqua", CLEAR)
+        self.assertIn("!targets.test(trap)", AQUA)
+        self.assertIn('"requires-aqua"', CLEAR)
 
     def test_freezing_trap_standoff(self):
         # Chilling seeds adjacent cells; Frost reaches two path steps.
