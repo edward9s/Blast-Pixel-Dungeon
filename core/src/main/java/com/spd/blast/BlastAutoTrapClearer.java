@@ -498,7 +498,7 @@ final class BlastAutoTrapClearer {
         for (Item item : inventory) {
             if (item.quantity() <= 0 || equipped.test(item)) continue;
             if (item instanceof Stylus) return item;
-            if (item instanceof Artifact && artifact == null) artifact = item;
+            if (item instanceof Artifact && !item.unique && artifact == null) artifact = item;
             if (item instanceof Waterskin) waterskin = item;
         }
         return artifact != null ? artifact : waterskin;
@@ -974,12 +974,22 @@ final class BlastAutoTrapClearer {
             logRejection(hero, chosen, "lost-inventory");
             return Action.NONE;
         }
-        Item item = bestCorrosion ? null : bestFrost ? hero.belongings.getItem(PotionOfFrost.class)
-                : chosen.getClass() == ToxicTrap.class && bestTarget == chosen.pos
-                    ? chooseToxicThrowItem(hero.belongings.backpack, candidate -> candidate.isEquipped(hero))
-                    : null;
-        if (!bestCorrosion && !bestFrost && item == null) {
-            item = chooseThrowItem(hero.belongings.backpack, candidate -> candidate.isEquipped(hero));
+        Item item = null;
+        if (!bestCorrosion) {
+            if (bestFrost) {
+                item = hero.belongings.getItem(PotionOfFrost.class);
+            } else {
+                Heap heap = level.heaps.get(bestTarget);
+                if (chosen.getClass() == ToxicTrap.class && bestTarget == chosen.pos
+                        && (heap == null || heap.type == Heap.Type.HEAP)) {
+                    item = chooseToxicThrowItem(hero.belongings.backpack,
+                            candidate -> candidate.isEquipped(hero));
+                }
+                if (item == null) {
+                    item = chooseThrowItem(hero.belongings.backpack,
+                            candidate -> candidate.isEquipped(hero));
+                }
+            }
         }
         // If no spare item exists, a frost potion can still clear a fire trap.
         if (!bestCorrosion && item == null && bestTarget == chosen.pos && fireTrap(chosen)) {
