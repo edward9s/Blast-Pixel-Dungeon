@@ -3,6 +3,7 @@ package com.spd.blast;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
+import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
 import com.shatteredpixel.shatteredpixeldungeon.items.Dewdrop;
 import com.shatteredpixel.shatteredpixeldungeon.items.EnergyCrystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
@@ -13,6 +14,10 @@ import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.WornKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown;
+import com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack;
+import com.shatteredpixel.shatteredpixeldungeon.items.TengusMask;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.EscapeCrystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
@@ -149,12 +154,54 @@ public final class BlastAutoPickupTest {
                 || !(hero.curAction instanceof HeroAction.Move) || hero.curAction.dst != potions.pos) {
             throw new AssertionError("A lit bomb must not attract auto-pickup");
         }
+
+        bombs.items.clear();
+        bombs.items.add(new TengusMask());
+        if (!BlastAutoPickup.chooseAction(hero, safe, distances, BLAST_INSTANT)
+                || !(hero.curAction instanceof HeroAction.Move) || hero.curAction.dst != hero.pos - 1) {
+            throw new AssertionError("Progression rewards must precede closer ordinary loot");
+        }
+        potions.items.addFirst(new LostBackpack());
+        if (!BlastAutoPickup.chooseAction(hero, safe, distances, BLAST_INSTANT)
+                || !(hero.curAction instanceof HeroAction.Move) || hero.curAction.dst != potions.pos) {
+            throw new AssertionError("Recovering lost inventory must take precedence");
+        }
         BlastAutoPickup.reset();
         Dungeon.level = null;
         Dungeon.hero = null;
     }
 
+    private static void testProgressionPickup() {
+        Hero hero = Dungeon.hero = new Hero();
+        Item[] rewards = {new TengusMask(), new KingsCrown(), new Amulet(), new EscapeCrystal()};
+        for (Item reward : rewards) {
+            check(true, reward);
+            if (!BlastAutoPickup.isPickupType(reward, item -> false)
+                    || BlastAutoPickup.bypassesBackpack(reward, BLAST_INSTANT)
+                    || !BlastAutoPickup.canCollectFromHeap(hero, reward, BLAST_INSTANT)) {
+                throw new AssertionError("Progression item must use normal inventory capacity: "
+                        + reward.getClass().getName());
+            }
+        }
+        while (hero.belongings.backpack.items.size() < hero.belongings.backpack.capacity()) {
+            hero.belongings.backpack.items.add(new Item());
+        }
+        for (Item reward : rewards) {
+            if (BlastAutoPickup.canCollectFromHeap(hero, reward, BLAST_INSTANT)) {
+                throw new AssertionError("Full backpack must reject ordinary progression rewards");
+            }
+        }
+        LostBackpack lost = new LostBackpack();
+        check(true, lost);
+        if (!BlastAutoPickup.bypassesBackpack(lost, BLAST_INSTANT)
+                || !BlastAutoPickup.canCollectFromHeap(hero, lost, BLAST_INSTANT)) {
+            throw new AssertionError("Lost backpack must remain recoverable with a full inventory");
+        }
+        Dungeon.hero = null;
+    }
+
     public static void main(String[] args) {
+        testProgressionPickup();
         check(true, new Dewdrop());
         check(true, new Gold());
         if (!BlastAutoPickup.knownLoot(false, true)
