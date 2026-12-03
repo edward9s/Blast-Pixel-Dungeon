@@ -27,7 +27,10 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfCorrosion;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.AlarmTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.BlazingTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.BurningTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.ChillingTrap;
@@ -36,17 +39,26 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.traps.CorrosionTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.CursingTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisarmingTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisintegrationTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.DistortionTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.ExplosiveTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.FlashingTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.FlockTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.FrostTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.GatewayTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.GeyserTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.GnollRockfallTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.GrimTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.GrippingTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.GuardianTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.OozeTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.PitfallTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.PoisonDartTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.RockfallTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.ShockingTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.StormTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.SummoningTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.TeleportationTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.TenguDartTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.ToxicTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.WarpingTrap;
@@ -123,7 +135,12 @@ final class BlastAutoTrapClearer {
         Class<?> type = trap.getClass();
         if (type == CursingTrap.class || type == WeakeningTrap.class
                 || type == DisarmingTrap.class) return 1;
-        // Flashing and Gripping traps remain armed after activation.
+        // Alarm alerts the floor without directly damaging or moving characters.
+        if (type == AlarmTrap.class) return 2;
+        // Both summoning effects place mobs on the eight adjacent cells.
+        if (type == SummoningTrap.class || type == DistortionTrap.class) return 3;
+        // Rockfall affects the entire containing room, checked separately at each stand.
+        if (type == RockfallTrap.class) return 3;
         if (type == TeleportationTrap.class || type == WarpingTrap.class
                 || type == GeyserTrap.class) return 2;
         if (type == ShockingTrap.class || type == FlockTrap.class) return 3;
@@ -146,6 +163,21 @@ final class BlastAutoTrapClearer {
         // These native traps select the closest line-of-fire character.
         if (aimedTrap(trap)) return 2;
         return -1;
+    }
+
+    /** Persistent, destructive or boss-specific effects need non-activating removal. */
+    static boolean requiresAqua(Trap trap) {
+        Class<?> type = trap.getClass();
+        return type == FlashingTrap.class || type == GrippingTrap.class
+                || type == GatewayTrap.class || type == ExplosiveTrap.class
+                || type == GnollRockfallTrap.class || type == TenguDartTrap.class;
+    }
+
+    /** Prefer non-activating removal of especially disruptive single-use traps too. */
+    static boolean preferAqua(Trap trap) {
+        Class<?> type = trap.getClass();
+        return requiresAqua(trap) || type == RockfallTrap.class
+                || type == SummoningTrap.class || type == DistortionTrap.class;
     }
 
     private static boolean aimedTrap(Trap trap) {
@@ -232,11 +264,27 @@ final class BlastAutoTrapClearer {
 
     private static boolean safeToActivate(Hero hero, Level level, Trap trap) {
         if (trap.getClass() == PitfallTrap.class) return safePitfall(hero, level, trap.pos);
-        if (trap.getClass() != FlockTrap.class) return true;
-        // Sheep may press other traps within their two-tile spawning radius.
+        Class<?> type = trap.getClass();
+        if (type == RockfallTrap.class) {
+            for (Char character : Actor.chars()) {
+                if (character != hero && character.isAlive()
+                        && character.alignment != Char.Alignment.ENEMY
+                        && rockfallHits(level, trap.pos, character.pos)) return false;
+            }
+        }
+        int spawnRadius = type == FlockTrap.class ? 2
+                : type == SummoningTrap.class || type == DistortionTrap.class ? 1 : 0;
+        if (spawnRadius == 0) return true;
+        // Spawned mobs may immediately press even hidden adjacent traps.
         for (Trap nearby : level.traps.valueList()) {
-            if (nearby != trap && nearby.active && level.distance(nearby.pos, trap.pos) <= 2) {
+            if (nearby != trap && nearby.active && level.distance(nearby.pos, trap.pos) <= spawnRadius) {
                 return false;
+            }
+        }
+        if (type != FlockTrap.class) {
+            for (int offset : PathFinder.NEIGHBOURS8) {
+                int cell = trap.pos + offset;
+                if (level.insideMap(cell) && level.plants.get(cell) != null) return false;
             }
         }
         return true;
@@ -260,7 +308,22 @@ final class BlastAutoTrapClearer {
     }
 
     private static boolean standSafeForEffect(Level level, Trap trap, int stand) {
-        return trap == null || !electricTrap(trap) || !level.water[stand];
+        if (trap == null) return true;
+        if (electricTrap(trap) && level.water[stand]) return false;
+        return trap.getClass() != RockfallTrap.class || !rockfallHits(level, trap.pos, stand);
+    }
+
+    /** Room-wide native Rockfall includes the door tiles on the room boundary. */
+    private static boolean rockfallHits(Level level, int trapCell, int cell) {
+        if (!level.insideMap(cell) || level.solid[cell]) return false;
+        Room room = level instanceof RegularLevel ? ((RegularLevel) level).room(trapCell) : null;
+        if (room == null) return level.distance(trapCell, cell) <= 2;
+        return withinRockfallRoom(cell % level.width(), cell / level.width(),
+                room.left, room.top, room.right, room.bottom);
+    }
+
+    static boolean withinRockfallRoom(int x, int y, int left, int top, int right, int bottom) {
+        return x >= left && x <= right && y >= top && y <= bottom;
     }
 
     private static boolean electricTrap(Trap trap) {
@@ -317,13 +380,19 @@ final class BlastAutoTrapClearer {
     /** Shared landing planner also covers ordinary non-special-room traps. */
     private static Action douseWithAqua(Hero hero, boolean[] safe, int[] distances) {
         if (hero.belongings.lostInventory()) return Action.NONE;
+        return douseWithAqua(hero, safe, distances, trap -> true);
+    }
+
+    private static Action douseWithAqua(Hero hero, boolean[] safe, int[] distances,
+                                       Predicate<Trap> targets) {
+        if (hero.belongings.lostInventory()) return Action.NONE;
         AquaBrew aqua = hero.belongings.getItem(AquaBrew.class);
         if (aqua == null || aqua.quantity() <= 0) return Action.NONE;
         Level level = Dungeon.level;
         BlastAutoAqua.Action action = BlastAutoAqua.chooseAction(
                 hero, safe, distances, null, -1,
                 BlastAutoEnvironment.activeHazards(level),
-                BlastAutoEnvironment.activeSpecialBarriers(level));
+                BlastAutoEnvironment.activeSpecialBarriers(level), false, targets);
         if (action == BlastAutoAqua.Action.MOVE) return Action.MOVE;
         if (action == BlastAutoAqua.Action.THROW) return Action.THROW;
         return Action.NONE;
@@ -670,6 +739,11 @@ final class BlastAutoTrapClearer {
         if (safe.length != level.length() || distances.length != level.length()) {
             throw new IllegalArgumentException("Invalid trap clearance navigation map");
         }
+        // Remove traps that cannot be safely triggered before choosing ordinary throws.
+        if (!aimedOnly) {
+            Action aqua = douseWithAqua(hero, safe, distances, BlastAutoTrapClearer::preferAqua);
+            if (aqua != Action.NONE) return aqua;
+        }
         boolean[] looted = aimedOnly ? null : BlastAutoSpecialRooms.lootedRoomCells(level, hero, distances);
         WandOfCorrosion corrosionWand = readyCorrosionWand(hero);
         Trap chosen = null;
@@ -689,7 +763,8 @@ final class BlastAutoTrapClearer {
                 continue;
             }
             String reason = null;
-            if (!canTrigger(trap, level.map[cell])) reason = "unsupported";
+            if (!canTrigger(trap, level.map[cell]))
+                reason = requiresAqua(trap) ? "requires-aqua" : "unsupported";
             else if (!safeToActivate(hero, level, trap))
                 reason = trap.getClass() == PitfallTrap.class ? "unsafe-collapse" : "chain-reaction";
             else if (safe[cell]) reason = "traversable";
@@ -725,7 +800,7 @@ final class BlastAutoTrapClearer {
                     int target = cell;
                     boolean frost = false;
                     boolean corrosion = false;
-                    if (!hero.rooted && corrosionWand != null
+                    if (!hero.rooted && corrosionWand != null && !preferAqua(trap)
                             && corrosionSafeForTrap(hero, level, cell)) {
                         // Corrosion presses the unoccupied impact tile, but seeds gas.
                         int wandMinimum = Math.max(CORROSION_MIN_DISTANCE, minimum);
