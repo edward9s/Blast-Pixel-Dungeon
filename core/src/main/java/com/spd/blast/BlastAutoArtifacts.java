@@ -19,7 +19,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourg
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.UnstableSpellbook;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
-import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.ConeAOE;
@@ -96,14 +95,8 @@ final class BlastAutoArtifacts {
         UnstableSpellbook spellbook = trainable(hero, UnstableSpellbook.class);
         if (spellbook != null && spellbook.isEquipped(hero)) {
             List<Scroll> scrolls = hero.belongings.getAllItems(Scroll.class);
-            int removeCurse = 0;
             for (Scroll scroll : scrolls) {
-                if (scroll instanceof ScrollOfRemoveCurse) removeCurse += scroll.quantity();
-            }
-            for (Scroll scroll : scrolls) {
-                if (scroll.quantity() <= 0 || scroll instanceof ScrollOfUpgrade
-                        || (scroll instanceof ScrollOfRemoveCurse
-                            && removeCurse <= BlastAutoAlchemy.REMOVE_CURSE_STOCK)) continue;
+                if (scroll.quantity() <= 0 || scroll instanceof ScrollOfUpgrade) continue;
                 if (spellbook.blastFeed(hero, scroll)) return true;
             }
         }
