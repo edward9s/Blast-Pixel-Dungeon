@@ -449,11 +449,11 @@ final class BlastAutoEquipment {
             if (isEquipment(item)) {
                 if (isCursed(item)) return item;
                 // Ordinary gear too heavy for this floor can be recovered below.
-                // Never apply this fallback to upgraded or protected gear.
+                // Upgrade level does not matter: the native throw preserves it.
                 boolean tooHeavy = item instanceof MeleeWeapon
                         ? ((MeleeWeapon) item).STRReq(item.trueLevel()) > strength
                         : wornArmor != null && !canWearArmor((Armor) item, strength, seal);
-                if (item.trueLevel() <= 0 && tooHeavy) {
+                if (tooHeavy) {
                     if (strengthSource == null) strengthSource = hasStrengthSource(hero);
                     if (!strengthSource) return item;
                 }
