@@ -51,6 +51,11 @@ public final class BlastAutoAquaTest {
         check(!BlastAutoAqua.waterableTerrain(Terrain.WALL), "cannot flood a wall");
 
         BlastAutoAqua.Score base = new BlastAutoAqua.Score(2, false, 0, 3, 1, 2);
+        check(!BlastAutoAqua.competitiveCoverage(0, null), "empty coverage is never competitive");
+        check(BlastAutoAqua.competitiveCoverage(1, null), "first valid coverage must be evaluated");
+        check(!BlastAutoAqua.competitiveCoverage(1, base), "inferior guaranteed coverage can be pruned");
+        check(BlastAutoAqua.competitiveCoverage(2, base), "ties must evaluate the remaining ranking keys");
+        check(BlastAutoAqua.competitiveCoverage(3, base), "better guaranteed coverage must be evaluated");
         check(BlastAutoAqua.better(new BlastAutoAqua.Score(3, false, 0, 0, 0, 8), base),
                 "certain removals outrank travel cost");
         check(BlastAutoAqua.better(new BlastAutoAqua.Score(2, true, 0, 0, 0, 8), base),
