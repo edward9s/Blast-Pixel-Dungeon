@@ -40,16 +40,19 @@ final class BlastAutoArtifacts {
     }
 
     static boolean trainStealth(Hero hero) {
-        CloakOfShadows cloak = trainable(hero, CloakOfShadows.class);
+        CloakOfShadows cloak = usable(hero, CloakOfShadows.class);
         return hero.invisible == 0 && cloak != null && cloak.blastStartStealth(hero);
     }
 
     static boolean trainInCombat(Hero hero, boolean[] safe) {
-        MasterThievesArmband armband = trainable(hero, MasterThievesArmband.class);
-        HolyTome tome = trainable(hero, HolyTome.class);
-        if (armband == null && tome == null) return false;
+        MasterThievesArmband armband = usable(hero, MasterThievesArmband.class);
+        HolyTome tome = usable(hero, HolyTome.class);
+        TimekeepersHourglass hourglass = usable(hero, TimekeepersHourglass.class);
+        if (armband == null && tome == null && hourglass == null) return false;
         List<Mob> targets = BlastAutoCombat.enemies(hero);
         targets.removeIf(target -> !hero.fieldOfView[target.pos]);
+        if (!targets.isEmpty() && hero.invisible == 0 && safe[hero.pos]
+                && hourglass != null && hourglass.blastFreeze(hero)) return true;
         for (Mob target : targets) {
             if (armband != null && armband.blastSteal(hero, target)) return true;
         }
@@ -65,10 +68,10 @@ final class BlastAutoArtifacts {
         // Scrying and spells dispel existing stealth before it can train the cloak.
         if (hero.invisible > 0) return false;
 
-        TalismanOfForesight talisman = trainable(hero, TalismanOfForesight.class);
+        TalismanOfForesight talisman = usable(hero, TalismanOfForesight.class);
         if (talisman != null && talisman.blastCanScry(hero) && scry(hero, talisman)) return true;
 
-        HolyTome tome = trainable(hero, HolyTome.class);
+        HolyTome tome = usable(hero, HolyTome.class);
         return tome != null && BlastAutoCleric.cast(tome, hero, Collections.emptyList(), safe);
     }
 
@@ -146,13 +149,13 @@ final class BlastAutoArtifacts {
     }
 
     static SkeletonKey skeletonKey(Hero hero) {
-        SkeletonKey key = trainable(hero, SkeletonKey.class);
+        SkeletonKey key = usable(hero, SkeletonKey.class);
         return key != null && key.isEquipped(hero) ? key : null;
     }
 
     static boolean raiseKeyWall(Hero hero, boolean[] safe, int nextStep) {
         SkeletonKey key = skeletonKey(hero);
-        if (key == null || !key.blastCanRaiseWall(hero)) return false;
+        if (key == null || !key.blastCanGainLevels() || !key.blastCanRaiseWall(hero)) return false;
 
         Level level = Dungeon.level;
         Blob wall = level.blobs.get(SkeletonKey.KeyWall.class);
@@ -206,9 +209,13 @@ final class BlastAutoArtifacts {
         return trainable(hero, TimekeepersHourglass.class) != null;
     }
 
-    private static <T extends Artifact> T trainable(Hero hero, Class<T> type) {
+    private static <T extends Artifact> T usable(Hero hero, Class<T> type) {
         T artifact = hero.belongings.getItem(type);
-        return artifact != null && !artifact.cursed && artifact.blastCanGainLevels()
-                ? artifact : null;
+        return artifact != null && !artifact.cursed ? artifact : null;
+    }
+
+    private static <T extends Artifact> T trainable(Hero hero, Class<T> type) {
+        T artifact = usable(hero, type);
+        return artifact != null && artifact.blastCanGainLevels() ? artifact : null;
     }
 }

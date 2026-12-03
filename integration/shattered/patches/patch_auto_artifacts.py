@@ -103,6 +103,35 @@ def patch_key_wall(source: str) -> str:
     """)
 
 
+def patch_hourglass(source: str) -> str:
+    # Share the native freeze action, without opening the manual choice window.
+    first = "\t\t\t\t\t\t\t\t\t//This might be really good...\n"
+    last = "\t\t\t\t\t\t\t\t\t((timeFreeze)activeBuff).processTime(0f);\n"
+    if source.count(first) != 1 or source.count(last) != 1:
+        raise ValueError("expected the native hourglass freeze effect")
+    start = source.index(first)
+    end = source.index(last, start) + len(last)
+    effect = dedent(source[start:end])
+    source = replace(source, source[start:end], "\t\t\t\t\t\t\t\t\tfreezeTime();\n")
+    methods = (
+        "\tprivate void freezeTime() {\n"
+        + indent(effect.rstrip(), "\t\t") + "\n\t}\n\n"
+    )
+    anchor = "\t@Override\n\tpublic void activate(Char ch)"
+    source = insert(source, anchor, r"""
+        public boolean blastFreeze(Hero hero) {
+            if (charge < chargeCap || activeBuff != null
+                    || !actions(hero).contains(AC_ACTIVATE)) return false;
+            super.execute(hero, AC_ACTIVATE);
+            freezeTime();
+            // Native activation costs no time. Resume the actor loop explicitly.
+            hero.next();
+            return true;
+        }
+    """)
+    return replace(source, anchor, methods + anchor)
+
+
 def patch_spellbook(source: str) -> str:
     # Reuse the native feeding effect. Only the automatic entry bypasses identification.
     first = "\t\t\t\t\t\thero.sprite.operate( hero.pos );\n"
@@ -146,7 +175,10 @@ def patch(root: Path) -> None:
         """),
         (artifacts / "CloakOfShadows.java", "\t@Override\n\tpublic void activate", r"""
             public boolean blastStartStealth(Hero hero) {
-                if (activeBuff != null || !actions(hero).contains(AC_STEALTH)) return false;
+                // Batch automatic training into full-charge sessions instead of
+                // restarting stealth each time a single charge regenerates.
+                if (charge < chargeCap || activeBuff != null
+                        || !actions(hero).contains(AC_STEALTH)) return false;
                 execute(hero, AC_STEALTH);
                 return true;
             }
@@ -257,6 +289,8 @@ def patch(root: Path) -> None:
     updates[key] = patch_key_wall(updates[key])
     spellbook = artifacts / "UnstableSpellbook.java"
     updates[spellbook] = patch_spellbook(spellbook.read_text(encoding="utf-8"))
+    hourglass = artifacts / "TimekeepersHourglass.java"
+    updates[hourglass] = patch_hourglass(hourglass.read_text(encoding="utf-8"))
     for path, source in updates.items():
         path.write_text(source, encoding="utf-8")
 
