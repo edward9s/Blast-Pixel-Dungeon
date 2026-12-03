@@ -96,7 +96,80 @@ public final class BlastAutoTrapClearerTest {
                 "outside room is safe from room rockfall");
     }
 
+    // Compare the bounded scratch search with the previous full-map algorithm.
+    private static int referenceGasEscapeStep(int trapCell, int origin, int width,
+                               boolean[] safe, int minimumDistance) {
+        if (width < 3 || safe == null || safe.length % width != 0
+                || trapCell < 0 || trapCell >= safe.length
+                || origin < 0 || origin >= safe.length || !safe[origin]
+                || minimumDistance < 1) {
+            throw new IllegalArgumentException("Invalid gas escape map");
+        }
+        int originDistance = gridDistance(origin, trapCell, width);
+        int[] firstSteps = new int[safe.length];
+        Arrays.fill(firstSteps, -1);
+        int[] routeSteps = new int[safe.length];
+        int[] queue = new int[safe.length];
+        int head = 0;
+        int tail = 1;
+        queue[0] = origin;
+        firstSteps[origin] = origin;
+        while (head < tail) {
+            int cell = queue[head++];
+            int distance = gridDistance(cell, trapCell, width);
+            // Breadth-first search gives the shortest escape; no full-floor scan.
+            if (distance >= minimumDistance && distance > originDistance) {
+                return firstSteps[cell];
+            }
+            if (routeSteps[cell] >= 8) continue;
+            int x = cell % width;
+            int y = cell / width;
+            for (int dy = -1; dy <= 1; dy++) {
+                int nextY = y + dy;
+                if (nextY < 0 || nextY >= safe.length / width) continue;
+                for (int dx = -1; dx <= 1; dx++) {
+                    int nextX = x + dx;
+                    if ((dx == 0 && dy == 0) || nextX < 0 || nextX >= width) continue;
+                    int next = nextX + nextY * width;
+                    if (!safe[next] || firstSteps[next] >= 0
+                            || gridDistance(next, trapCell, width) < originDistance
+                            || (dx != 0 && dy != 0 && !safe[cell + dx]
+                                    && !safe[cell + dy * width])) continue;
+                    firstSteps[next] = cell == origin ? next : firstSteps[cell];
+                    routeSteps[next] = routeSteps[cell] + 1;
+                    queue[tail++] = next;
+                }
+            }
+        }
+        return -1;
+    }
+
+    private static int gridDistance(int a, int b, int width) {
+        return Math.max(Math.abs(a % width - b % width),
+                Math.abs(a / width - b / width));
+    }
+
+
+    private static void verifyGasSearchEquivalence() {
+        java.util.Random random = new java.util.Random(228);
+        for (int trial = 0; trial < 1500; trial++) {
+            int width = 3 + random.nextInt(38);
+            int height = 3 + random.nextInt(38);
+            boolean[] safe = new boolean[width * height];
+            for (int cell = 0; cell < safe.length; cell++)
+                safe[cell] = random.nextInt(5) != 0;
+            int origin = random.nextInt(safe.length);
+            int trap = random.nextInt(safe.length);
+            safe[origin] = true;
+            int minimum = 1 + random.nextInt(12);
+            equal(referenceGasEscapeStep(trap, origin, width, safe, minimum),
+                    BlastAutoTrapClearer.gasEscapeStep(trap, origin, width, safe, minimum),
+                    "bounded gas search trial " + trial);
+        }
+    }
+
     public static void main(String[] args) {
+        verifyGasSearchEquivalence();
         verifyTrapCoverage();
         equal(-1, BlastAutoTrapClearer.minimumThrowDistance(new FlashingTrap()),
                 "persistent flashing trap cannot be cleared");
