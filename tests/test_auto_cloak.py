@@ -17,9 +17,10 @@ class AutoCloakTests(unittest.TestCase):
         self.assertIn("execute(hero, AC_STEALTH);", method)
         self.assertLess(method.index("charge < chargeCap"), method.index("execute(hero, AC_STEALTH);"))
 
-    def test_automatic_training_still_checks_invisibility_and_level(self):
+    def test_automatic_stealth_checks_invisibility_without_level_limit(self):
         source = AUTO.read_text(encoding="utf-8")
-        self.assertIn("trainable(hero, CloakOfShadows.class)", source)
+        self.assertIn("usable(hero, CloakOfShadows.class)", source)
+        self.assertNotIn("trainable(hero, CloakOfShadows.class)", source)
         self.assertIn("hero.invisible == 0 && cloak != null && cloak.blastStartStealth(hero)", source)
         self.assertIn("artifact.blastCanGainLevels()", source)
 
