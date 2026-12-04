@@ -63,6 +63,21 @@ class AutoClearTests(unittest.TestCase):
                         CLEAR.index("(exempt == null || !exempt[cell])"))
         self.assertNotIn("level.visited[cell] =", helper)
 
+    def test_well_room_has_priority_over_stairs(self):
+        self.assertIn("WeakFloorRoom.WellID.class", CLEAR)
+        self.assertIn("room(cell) instanceof WeakFloorRoom", CLEAR)
+        self.assertIn("level.map[cell] != Terrain.CHASM", CLEAR)
+        self.assertIn("!level.passable[next] || level.pit[next]", CLEAR)
+        self.assertIn("!safe[next] || distances[next] >= shortest", CLEAR)
+        self.assertIn("next != door && ((RegularLevel) level).room(next) != room", CLEAR)
+        self.assertIn("Chasm.heroFall(pit);", CLEAR)
+        self.assertIn("if (!returning && Dungeon.depth < 25)", CLEAR)
+        self.assertLess(CLEAR.index("!returning && !explored"),
+                        CLEAR.index("return approachWell(hero"))
+        self.assertLess(CLEAR.index("return approachWell(hero"),
+                        CLEAR.index("for (LevelTransition transition : level.transitions)"))
+        self.assertIn("return clearAction == BlastAutoClear.Action.FALL;", AUTO)
+
     def test_direction_and_native_safe_transition(self):
         self.assertIn("hero.belongings.getItem(Amulet.class) != null", CLEAR)
         self.assertIn("hero.buff(AscensionChallenge.class) != null", CLEAR)

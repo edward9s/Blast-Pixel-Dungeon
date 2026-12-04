@@ -207,12 +207,16 @@
 
 - 獨立隱藏測試選項，預設關閉、全域儲存；僅在自動操作執行中生效。暫停時不自動換樓，隱藏測試選項時一併關閉。
 - 主線下降：完成現有戰鬥、危害處理、撿拾、互動、特殊房及拆障礙等優先行動後，確認所有可探索的非深淵通行格／避讓格已實際看見（visited 或目前視野），且沒有未揭露的隱藏門，才選擇通往下一層的原版出口。魔法製圖的 mapped 標記本身不等於探索；漫遊仍會調查該區。
+- 有井的脆弱地板房（WeakFloorRoom）：完成樓層探索後，已發現房內深淵且有原版 WellID 時優先走到同房內或入口的安全鄰格，呼叫原版 Chasm.heroFall，落入下一層 PitRoom 的水晶鎖門房；保留墜落傷害及樓層切換。若暫時無安全跳落位置，繼續探索／等待，不改走一般樓梯。返回模式不跳落。
+- 區域轉場：自動通關執行時，跳過 5→6、10→11、15→16、20→21、25→26 的區域介紹等待及淡入淡出；仍等待原版載入完成，手動或暫停狀態保留原流程。
+- 角色成長：安全時自動使用天狗面具、已穿護甲時使用矮人王冠，與原版隨機按鈕共用隨機轉職及能力選擇方法；每階有可用天賦點數時，共用原版隨機分配整階點數的方法，不額外開啟確認或資訊視窗。保留原版隨機勝利成就資格、道具消耗、天賦上限及解鎖條件。
+- 王冠後換裝：既有自動換裝會將符合換裝判定的較強普通護甲屬性轉移到目前的 ClassArmor，保留英雄能力、充能及既有重要刻印保護，使用與原版手動轉移共用的 transferStatsFrom。此行為不需要額外開啟自動通關。
 - 永久毒氣房例外：入口已發現、仍有永久毒氣來源且依既有撿拾規則無待處理物品時，僅略過房間內部目前有毒氣的未探索格。無毒氣地格、入口、其他房間與隱藏門仍適用原探索要求，不修改 visited／mapped，也不放寬移動安全限制。
 - 返回：取得護符並選擇留在地牢後，依持有護符或 AscensionChallenge 判斷方向，直接改往上一層，不要求舊樓層重新探索。保留原版 25F 返回挑戰確認；自動提出確認時暫停，接受後繼續自動操作，取消則保持暫停。到達 1F 地面出口時使用原版返回地面／勝利流程。
 - 透過安全路徑逐步靠近，站上合格樓梯格後使用原版 HeroAction.LvlTransition；不直接更改 Dungeon.depth。不走支線出口、不繞過原版任務、樓層封鎖或鎖住的出口。路徑阻斷或尚有未探索地格時，不強制離開。
 - 自動通關與自動農耕同時開啟時，主線以通關為優先，不主動反覆種植；仍採集已有草與植物。支線保留原有操作，需要手動進出。
 
-程式：[BlastAutoClear](../core/src/main/java/com/spd/blast/BlastAutoClear.java)、[BlastAutoPlay](../core/src/main/java/com/spd/blast/BlastAutoPlay.java)。
+程式：[BlastAutoProgression](../core/src/main/java/com/spd/blast/BlastAutoProgression.java)、[BlastAutoClear](../core/src/main/java/com/spd/blast/BlastAutoClear.java)、[BlastAutoPlay](../core/src/main/java/com/spd/blast/BlastAutoPlay.java)。
 
 ## 11. 維護與驗證
 
