@@ -173,9 +173,23 @@ class CompactSettingsTests(unittest.TestCase):
         self.assertIn("layoutTabs();", patch)
         self.assertNotIn("add(blast);", patch)
 
+    def test_new_options_are_localized_in_every_resource(self):
+        locales = sorted((ROOT / "messages").glob("misc*.properties"))
+        self.assertEqual(24, len(locales))
+        for locale in locales:
+            lines = locale.read_text(encoding="utf-8").splitlines()
+            for key in ("blast.settings.infinite_blacksmith_favor",
+                        "blast.settings.auto_clear", "blast.blacksmith.infinite_favor"):
+                values = [line.split("=", 1)[1] for line in lines if line.startswith(key + "=")]
+                self.assertEqual(len(values), 1, (locale.name, key))
+                self.assertTrue(values[0].strip(), (locale.name, key))
+        traditional = (ROOT / "messages/misc_zh-hant.properties").read_text(encoding="utf-8")
+        self.assertIn("blast.settings.infinite_blacksmith_favor=無限人情\n", traditional)
+        self.assertIn("blast.settings.auto_clear=自動通關\n", traditional)
+
     def test_all_labels_have_no_test_prefix(self):
         locales = sorted((ROOT / "messages").glob("misc*.properties"))
-        self.assertEqual(23, len(locales))
+        self.assertEqual(24, len(locales))
         for locale in locales:
             messages = dict(
                 line.split("=", 1)
