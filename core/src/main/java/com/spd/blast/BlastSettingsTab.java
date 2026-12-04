@@ -38,6 +38,7 @@ public final class BlastSettingsTab extends Component {
     private CheckBox remoteThrow;
     private CheckBox demolition;
     private CheckBox autoPlay;
+    private CheckBox autoClear;
     private CheckBox autoFarming;
     private CheckBox enchantmentReverseAlchemy;
     private CheckBox[] testOptions;
@@ -112,7 +113,6 @@ public final class BlastSettingsTab extends Component {
             }
         };
         infiniteBlacksmithFavor.checked(BlastSettings.infiniteBlacksmithFavor());
-        infiniteBlacksmithFavor.multiline = true;
         add(infiniteBlacksmithFavor);
 
         testInfiniteBomb = new CheckBox(BlastMessages.get("settings.infinite_bomb")) {
@@ -185,6 +185,17 @@ public final class BlastSettingsTab extends Component {
         autoPlay.checked(BlastSettings.testAutoPlay());
         add(autoPlay);
 
+        autoClear = new CheckBox(BlastMessages.get("settings.auto_clear")) {
+            @Override
+            protected void onClick() {
+                super.onClick();
+                BlastSettings.setAutoClear(checked());
+                BlastAutoPlay.onSettingChanged();
+            }
+        };
+        autoClear.checked(BlastSettings.autoClear());
+        add(autoClear);
+
         autoFarming = new CheckBox(BlastMessages.get("settings.auto_farming")) {
             @Override
             protected void onClick() {
@@ -228,8 +239,10 @@ public final class BlastSettingsTab extends Component {
 
         testOptions = new CheckBox[]{
                 testInfiniteBomb, indestructible, freeMovement, remoteThrow,
-                demolition, autoPlay, autoFarming, enchantmentReverseAlchemy,
-                weakMobDrops, weakMobExpEffects
+                demolition, enchantmentReverseAlchemy,
+                weakMobDrops, weakMobExpEffects,
+                infiniteBlacksmithFavor, autoFarming,
+                autoPlay, autoClear
         };
         for (CheckBox option : testOptions) {
             option.multiline = true;
@@ -295,6 +308,8 @@ public final class BlastSettingsTab extends Component {
         BlastSettings.setTestRemoteThrow(false);
         BlastSettings.setTestDemolition(false);
         BlastSettings.setTestAutoPlay(false);
+        BlastSettings.setAutoClear(false);
+        BlastSettings.setInfiniteBlacksmithFavor(false);
         BlastSettings.setAutoFarming(false);
         BlastSettings.setEnchantmentStoneReverseAlchemy(false);
         BlastSettings.setWeakMobDrops(false);
@@ -380,12 +395,8 @@ public final class BlastSettingsTab extends Component {
         spawnSlider.setRect(0, spawnTop, width, SLIDER_HEIGHT);
         debugLog.setRect(0, spawnSlider.bottom() + GAP, width, BUTTON_HEIGHT);
 
-        infiniteBlacksmithFavor.setRect(0, debugLog.bottom() + GAP, width, BUTTON_HEIGHT);
-        infiniteBlacksmithFavor.setRect(0, infiniteBlacksmithFavor.top(), width,
-                Math.max(BUTTON_HEIGHT, infiniteBlacksmithFavor.reqHeight()));
-
         float columnWidth = (width - GAP) / 2f;
-        float bottom = infiniteBlacksmithFavor.bottom();
+        float bottom = debugLog.bottom();
         if (BlastSettings.showTests()) {
             for (int i = 0; i < testOptions.length; i += 2) {
                 CheckBox left = testOptions[i];
