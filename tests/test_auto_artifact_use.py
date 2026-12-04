@@ -107,6 +107,25 @@ class AutoArtifactUseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_rose(fixture.replace("new GhostHero( this )", "new GhostHero()"))
 
+    def test_ghost_outfit_uses_only_redundant_eligible_gear(self):
+        patch = (ROOT / "integration/shattered/patches/patch_auto_artifacts.py").read_text(encoding="utf-8")
+        gear = AUTO.with_name("BlastAutoEquipment.java").read_text(encoding="utf-8")
+        self.assertIn("actions(hero).contains(AC_OUTFIT)", patch)
+        self.assertIn("item.cursed || !item.cursedKnown", patch)
+        self.assertIn("item instanceof MeleeWeapon && weapon == null", patch)
+        self.assertIn("item instanceof Armor && armor == null", patch)
+        self.assertIn("next.STRReq() <= ghostStrength()", patch)
+        self.assertIn("next.checkSeal() == null", patch)
+        self.assertIn("hero.belongings.backpack.items.contains(item)", patch)
+        self.assertIn("if (roseSpare(hero, item)) return Pickup.KEEP;", gear)
+        self.assertIn("return isUpgrade(hero, item) || roseSpare(hero, item);", gear)
+        self.assertIn("Dungeon.quickslot.contains(item) || isUpgrade(hero, item)", gear)
+        self.assertIn("|| !isSaleCandidate(hero, item)", gear)
+        self.assertIn("rose.blastOutfit(hero, item)", gear)
+        manage = gear.split("static boolean manage(Hero hero)", 1)[1]
+        self.assertLess(manage.index("equipBetterWeapon(hero) || equipBetterArmor(hero)"),
+                        manage.index("outfitRose(hero)"))
+
     def test_sandals_only_use_contextual_effects(self):
         source = AUTO.read_text(encoding="utf-8")
         patch = (ROOT / "integration/shattered/patches/patch_auto_artifacts.py").read_text(encoding="utf-8")
