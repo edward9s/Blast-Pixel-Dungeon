@@ -24,6 +24,10 @@ final class BlastAutoRoaming {
         crossingPosition = -1;
     }
 
+    int destination() {
+        return destination;
+    }
+
     void clearDestination() {
         destination = -1;
         frontierDestination = false;
