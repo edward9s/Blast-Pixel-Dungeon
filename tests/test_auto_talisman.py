@@ -20,7 +20,7 @@ FIXTURE = """	public CellSelector.Listener scry = new CellSelector.Listener(){
 
 				float dist = Dungeon.level.trueDistance(curUser.pos, target);
 
-				if (dist >= 3 && dist > maxDist()){
+				if (dist > maxDist()){
 					Ballistica trajectory = new Ballistica(curUser.pos, target, Ballistica.STOP_TARGET);
 					int i = 0;
 					while (i < trajectory.path.size()
@@ -29,13 +29,24 @@ FIXTURE = """	public CellSelector.Listener scry = new CellSelector.Listener(){
 						i++;
 					}
 					dist = Dungeon.level.trueDistance(curUser.pos, target);
+
+				} else if (dist < 5){
+					Ballistica trajectory = new Ballistica(curUser.pos, target, Ballistica.WONT_STOP);
+					int i = 0;
+					while (i < trajectory.path.size()
+							&& Dungeon.level.trueDistance(curUser.pos, trajectory.path.get(i)) <= 5){
+						target = trajectory.path.get(i);
+						i++;
+					}
+					dist = Dungeon.level.trueDistance(curUser.pos, target);
 				}
 
-				//starts at 200 degrees, loses 8% per tile of distance
-				float angle = Math.round(200*(float)Math.pow(0.92, dist));
+				//starts at 160 degrees, loses 5% per tile of distance
+				// roughly 123/96/74/57/44 degrees at 5/10/15/20/25 tiles
+				float angle = Math.round(160*(float)Math.pow(0.95, dist));
 				ConeAOE cone = new ConeAOE(new Ballistica(curUser.pos, target, Ballistica.STOP_TARGET), angle);
 
-				int earnedExp = 0;
+				float discoveredTiles = 0;
 			}
 		}
 	};
@@ -48,16 +59,16 @@ class AutoTalismanTests(unittest.TestCase):
         self.assertIn("target = scryTarget(curUser, target);", source)
         self.assertIn("int aim = scryTarget(hero, target);", source)
         self.assertIn("return aim == hero.pos ? null : scryCone(hero, aim);", source)
-        self.assertIn("int earnedExp = 0;", source)
+        self.assertIn("float discoveredTiles = 0;", source)
         self.assertIn("return charge >= chargeCap;", source)
         self.assertIn("return maxDist();", source)
         with self.assertRaises(ValueError):
-            patch_talisman(FIXTURE.replace("int earnedExp = 0;", "int other = 0;"))
+            patch_talisman(FIXTURE.replace("float discoveredTiles = 0;", "float other = 0;"))
 
     def test_secrets_receive_native_experience_weights(self):
         self.assertIn("terrain == Terrain.SECRET_DOOR) return 100;", AUTO)
-        self.assertIn("terrain == Terrain.SECRET_TRAP) return 10;", AUTO)
-        self.assertIn("level.secret[cell] && secretExperience(level.map[cell]) > 0", AUTO)
+        self.assertIn("terrain == Terrain.SECRET_TRAP) return tenguTrap ? 2 : 5;", AUTO)
+        self.assertIn("level.secret[cell] && secretExperience(level.map[cell], false) > 0", AUTO)
         self.assertIn("secretExp > bestSecretExp", AUTO)
         self.assertIn("secretExp == bestSecretExp && exp > bestExp", AUTO)
 
@@ -66,6 +77,9 @@ class AutoTalismanTests(unittest.TestCase):
         self.assertIn("if (!worthwhileScry(secretExp, awarenessExp, mapExp, fullCharge)) continue;", AUTO)
         self.assertIn("!hero.fieldOfView[cell]", AUTO)
         self.assertIn("heap != null && !heap.seen", AUTO)
+        self.assertIn("character.buff(TalismanOfForesight.CharDetectTracker.class) == null) awarenessExp += 20;", AUTO)
+        self.assertIn("level.traps.get(cell) instanceof TenguDartTrap", AUTO)
+        self.assertIn("mapExp = Math.min(mapExp, (int)(2 * level.trueDistance(hero.pos, cone.coreRay.collisionPos)));", AUTO)
         self.assertLess(AUTO.index("if (level.secret[cell]) secretExp +="),
                         AUTO.index("if (scanned.get(cell)) continue;"))
         self.assertIn("if (bestCone == null) return false;", AUTO)
