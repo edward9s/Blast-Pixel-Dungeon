@@ -15,6 +15,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DemonSpawner;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Necromancer;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Pylon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC;
@@ -34,6 +35,7 @@ import com.watabou.utils.PathFinder;
 import java.util.ArrayDeque;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.IntPredicate;
 
 /** Autonomous testing, one ordinary HeroAction per actor turn. */
 public final class BlastAutoPlay {
@@ -944,6 +946,8 @@ public final class BlastAutoPlay {
             return combat == BlastAutoCombat.Action.STARTED;
         }
 
+        if (pursueCavesBoss(hero, hazards, specialBarriers)) return false;
+
         Mob invulnerable = null;
         Mob hiddenNecromancer = null;
         int hiddenNecromancerGoal = -1;
@@ -958,6 +962,7 @@ public final class BlastAutoPlay {
         for (Mob mob : Dungeon.level.mobs) {
             if (!mob.isAlive() || mob.alignment == Char.Alignment.ALLY
                     || isAutoAttackExcluded(mob)
+                    || (mob instanceof Pylon && mob.alignment == Char.Alignment.NEUTRAL)
                     || mob.invisible > 0 || !isAwake(mob) || ignored(mob)
                     || hero.isCharmedBy(mob)) continue;
 
@@ -1756,7 +1761,7 @@ public final class BlastAutoPlay {
 
     private static boolean[] safeCells(Hero hero, Blob[] hazards, boolean[] specialBarriers,
                                        boolean allowGas, boolean crystalRoute, boolean planTimedHazards,
-                                       Room plannedRoom) {
+                                       IntPredicate plannedGround) {
         Level level = Dungeon.level;
         boolean[] safe = Dungeon.findPassable(hero, level.passable, hero.fieldOfView, true).clone();
         boolean phaseEnabled = BlastMovement.enabled();
@@ -1773,7 +1778,7 @@ public final class BlastAutoPlay {
             boolean crystal = crystalRoute && BlastAutoCrystalRooms.containsActive(cell);
             boolean known = level.visited[cell] || level.mapped[cell] || hero.fieldOfView[cell]
                     || crystal || cell == crystalDoor || cell == crystalExit;
-            boolean planned = plannedRoom != null && plannedRoom.inside(level.cellToPoint(cell));
+            boolean planned = plannedGround != null && plannedGround.test(cell);
             boolean airborne = known && flightRoom != null
                     && BlastAutoSpecialRooms.flightTile(level, flightRoom, cell);
             airborne |= chasmRoom != null && BlastAutoChasmRoom.flightTile(level, chasmRoom, cell);
@@ -1821,6 +1826,26 @@ public final class BlastAutoPlay {
         }
         safe[hero.pos] = true;
         return safe;
+    }
+
+    private static boolean pursueCavesBoss(Hero hero, Blob[] hazards, boolean[] specialBarriers) {
+        if (hero.rooted) return false;
+        Mob target = BlastAutoCombat.cavesBossTarget(hero);
+        if (target == null) return false;
+
+        // The sparks point to the active pylon even when the hero cannot see it.
+        // Plan through unexplored floor using the same hazard and occupancy checks.
+        Level level = Dungeon.level;
+        boolean[] route = safeCells(hero, hazards, specialBarriers, false, false, false,
+                cell -> level.passable[cell] && !level.invalidHeroPos(cell));
+        PathFinder.buildDistanceMap(hero.pos, route);
+        int[] distances = PathFinder.distance;
+        int goal = nearCell(hero.pos, target.pos, route, distances);
+        if (goal < 0) return false;
+
+        debugDecision = target instanceof Pylon ? "caves-pylon" : "caves-boss";
+        hero.curAction = new HeroAction.Move(firstStep(goal, route, distances));
+        return true;
     }
 
     /** Find a shortest reachable destination at or beside an occupied target. */
@@ -1936,7 +1961,7 @@ public final class BlastAutoPlay {
         if (!treasure && !BlastAutoVault.nearTimedHazard(hero, level)) return -1;
         boolean[] passable = safeCells(hero, BlastAutoEnvironment.activeHazards(level, true),
                 BlastAutoEnvironment.activeSpecialBarriers(level), false, false, true,
-                treasure ? room : null);
+                treasure ? cell -> room.inside(level.cellToPoint(cell)) : null);
         passable = progress.safeFor(passable, hero.pos, BlastAutoProgressGuard.Intent.VAULT);
         BlastAutoVault.TimedRoutes routes = BlastAutoVault.timedRoutes(hero, level, passable);
         if (goal >= 0 && goal != hero.pos) return routes.toward(hero.pos, goal, passable);
