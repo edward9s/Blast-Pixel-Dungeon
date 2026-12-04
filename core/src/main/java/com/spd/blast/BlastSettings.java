@@ -27,6 +27,7 @@ public final class BlastSettings {
     private static final String REMOTE_THROW = "blast_test_remote_throw";
     private static final String DEMOLITION = "blast_test_demolition";
     private static final String AUTO_PLAY = "blast_test_auto_play";
+    private static final String AUTO_CLEAR = "blast_test_auto_clear";
     private static final String AUTO_FARMING = "blast_auto_farming";
     private static final String WEAK_MOB_DROPS = "blast_weak_mob_drops";
     private static final String WEAK_MOB_EXP_EFFECTS = "blast_weak_mob_exp_effects";
@@ -117,6 +118,14 @@ public final class BlastSettings {
 
     public static void setTestAutoPlay(boolean value) {
         GameSettings.put(AUTO_PLAY, value);
+    }
+
+    public static boolean autoClear() {
+        return GameSettings.getBoolean(AUTO_CLEAR, false);
+    }
+
+    public static void setAutoClear(boolean value) {
+        GameSettings.put(AUTO_CLEAR, value);
     }
 
     public static boolean autoFarming() {
