@@ -2,9 +2,12 @@ package com.spd.blast;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood;
@@ -21,6 +24,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.ConeAOE;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Rotberry;
@@ -30,6 +34,7 @@ import com.watabou.utils.Point;
 import java.util.BitSet;
 import java.util.Collections;
 import java.util.List;
+import java.util.LinkedHashSet;
 
 /** Spend renewable artifact charges on native actions that train the equipped artifact. */
 final class BlastAutoArtifacts {
@@ -108,13 +113,30 @@ final class BlastAutoArtifacts {
         return false;
     }
 
+    static int secretExperience(int terrain) {
+        if (terrain == Terrain.SECRET_DOOR) return 100;
+        if (terrain == Terrain.SECRET_TRAP) return 10;
+        return 0;
+    }
+
+    static boolean worthwhileScry(int secretExp, int awarenessExp, int mapExp, boolean fullCharge) {
+        return secretExp > 0 || awarenessExp > 0 || (fullCharge && mapExp > 0);
+    }
+
     private boolean scry(Hero hero, TalismanOfForesight talisman) {
         Level level = Dungeon.level;
         Point from = level.cellToPoint(hero.pos);
-        int best = -1;
-        int bestUnmapped = 0;
-        int bestUnscanned = 0;
-        ConeAOE bestCone = null;
+        LinkedHashSet<Integer> targets = new LinkedHashSet<>();
+        float range = talisman.blastScryRange();
+        // Aim at actual secrets as well as the eight exploration directions.
+        // A narrow long-range cone may otherwise miss an off-axis hidden door.
+        for (int cell = 0; cell < level.length(); cell++) {
+            if (level.secret[cell] && secretExperience(level.map[cell]) > 0
+                    && cell != hero.pos && level.trueDistance(hero.pos, cell) <= Math.max(2, range)) {
+                if (!level.adjacent(hero.pos, cell)
+                        || level.insideMap(cell + (cell - hero.pos))) targets.add(cell);
+            }
+        }
         for (int offset : PathFinder.NEIGHBOURS8) {
             Point direction = level.cellToPoint(hero.pos + offset);
             int dx = direction.x - from.x;
@@ -124,21 +146,39 @@ final class BlastAutoArtifacts {
             int vertical = dy == 0 ? level.width() + level.height()
                     : dy < 0 ? from.y : level.height() - 1 - from.y;
             int target = hero.pos + Math.min(horizontal, vertical) * offset;
-            if (target == hero.pos || level.adjacent(hero.pos, target)) continue;
+            if (target != hero.pos && !level.adjacent(hero.pos, target)) targets.add(target);
+        }
+
+        int best = -1;
+        int bestSecretExp = 0;
+        int bestExp = 0;
+        ConeAOE bestCone = null;
+        boolean fullCharge = talisman.blastScryFullCharge();
+        for (int target : targets) {
             ConeAOE cone = talisman.blastScryPreview(hero, target);
             if (cone == null) continue;
 
-            int unmapped = 0;
-            int unscanned = 0;
+            int secretExp = 0;
+            int awarenessExp = 0;
+            int mapExp = 0;
             for (int cell : cone.cells) {
-                if (!level.discoverable[cell] || scanned.get(cell)) continue;
-                unscanned++;
-                if (!level.visited[cell] && !level.mapped[cell]) unmapped++;
+                // Secrets may be newly created even in an earlier scanned area.
+                if (level.secret[cell]) secretExp += secretExperience(level.map[cell]);
+                if (scanned.get(cell)) continue;
+                if (level.discoverable[cell] && !level.visited[cell] && !level.mapped[cell]) mapExp++;
+                Char character = Actor.findChar(cell);
+                if (character != null && !hero.fieldOfView[cell]
+                        && (character.alignment != Char.Alignment.NEUTRAL || character instanceof Mimic)
+                        && character.alignment != hero.alignment) awarenessExp += 10;
+                Heap heap = level.heaps.get(cell);
+                if (heap != null && !heap.seen) awarenessExp += 10;
             }
-            if (unmapped > bestUnmapped || unmapped == bestUnmapped && unscanned > bestUnscanned) {
+            if (!worthwhileScry(secretExp, awarenessExp, mapExp, fullCharge)) continue;
+            int exp = secretExp + awarenessExp + mapExp;
+            if (secretExp > bestSecretExp || (secretExp == bestSecretExp && exp > bestExp)) {
                 best = target;
-                bestUnmapped = unmapped;
-                bestUnscanned = unscanned;
+                bestSecretExp = secretExp;
+                bestExp = exp;
                 bestCone = cone;
             }
         }
