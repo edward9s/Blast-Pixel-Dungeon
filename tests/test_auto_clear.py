@@ -64,14 +64,24 @@ class AutoClearTests(unittest.TestCase):
         self.assertNotIn("level.visited[cell] =", helper)
 
     def test_well_room_has_priority_over_stairs(self):
-        self.assertIn("WeakFloorRoom.WellID.class", CLEAR)
+        self.assertIn("((RegularLevel) level).room(WeakFloorRoom.class)", CLEAR)
+        self.assertNotIn("WeakFloorRoom.WellID.class", CLEAR)
+        self.assertNotIn("knownWellRoom(", CLEAR)
+        approach = CLEAR.split("private static Action approachWell(", 1)[1].split(
+            "static Action chooseAction(", 1)[0]
+        self.assertNotIn("level.visited[cell]", approach)
+        self.assertNotIn("level.mapped[cell]", approach)
+        self.assertNotIn("hero.fieldOfView[cell]", approach)
+        self.assertIn("if (well != null) return approachWell(hero, level, well, safe, distances);", CLEAR)
+        self.assertIn("if (stand < 0)", approach)
+        self.assertIn("return Action.NONE;", approach)
         self.assertIn("room(cell) instanceof WeakFloorRoom", CLEAR)
         self.assertIn("level.map[cell] != Terrain.CHASM", CLEAR)
         self.assertIn("!level.passable[next] || level.pit[next]", CLEAR)
         self.assertIn("!safe[next] || distances[next] >= shortest", CLEAR)
         self.assertIn("next != door && ((RegularLevel) level).room(next) != room", CLEAR)
         self.assertIn("Chasm.heroFall(pit);", CLEAR)
-        self.assertIn("if (!returning && Dungeon.depth < 25)", CLEAR)
+        self.assertIn("if (!returning && Dungeon.depth < 25 && level instanceof RegularLevel)", CLEAR)
         self.assertLess(CLEAR.index("!returning && !explored"),
                         CLEAR.index("return approachWell(hero"))
         self.assertLess(CLEAR.index("return approachWell(hero"),

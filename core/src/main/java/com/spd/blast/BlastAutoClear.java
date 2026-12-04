@@ -2,7 +2,6 @@ package com.spd.blast;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
-import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
@@ -48,22 +47,6 @@ final class BlastAutoClear {
                 && transition.destDepth == depth + 1;
     }
 
-    /** The native well marker identifies the special room whose chasm leads to a PitRoom. */
-    private static WeakFloorRoom knownWellRoom(Level level, boolean[] visible) {
-        if (!(level instanceof RegularLevel)) return null;
-        WeakFloorRoom room = (WeakFloorRoom) ((RegularLevel) level).room(WeakFloorRoom.class);
-        Blob well = level.blobs.get(WeakFloorRoom.WellID.class);
-        if (room == null || well == null || well.volume <= 0) return null;
-        for (int y = room.top + 1; y < room.bottom; y++) {
-            for (int x = room.left + 1; x < room.right; x++) {
-                int cell = x + y * level.width();
-                if (level.map[cell] == Terrain.CHASM
-                        && (level.visited[cell] || level.mapped[cell] || visible[cell])) return room;
-            }
-        }
-        return null;
-    }
-
     private static Action approachWell(Hero hero, Level level, WeakFloorRoom room,
                                        boolean[] safe, int[] distances) {
         int door = level.pointToCell(room.entrance());
@@ -74,7 +57,6 @@ final class BlastAutoClear {
             for (int x = room.left + 1; x < room.right; x++) {
                 int cell = x + y * level.width();
                 if (level.map[cell] != Terrain.CHASM || !level.pit[cell] || level.solid[cell]
-                        || !(level.visited[cell] || level.mapped[cell] || hero.fieldOfView[cell])
                         || !(((RegularLevel) level).room(cell) instanceof WeakFloorRoom)) continue;
                 for (int offset : PathFinder.NEIGHBOURS8) {
                     int next = cell + offset;
@@ -87,13 +69,18 @@ final class BlastAutoClear {
                 }
             }
         }
-        if (stand < 0) return Action.NONE;
+        if (stand < 0) {
+            BlastLog.debug("auto-clear-well action=blocked reason=no-safe-adjacent-cell");
+            return Action.NONE;
+        }
         if (hero.pos != stand) {
+            BlastLog.debug("auto-clear-well action=approach stand=" + stand + " pit=" + pit);
             hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(stand, safe, distances));
             return Action.MOVE;
         }
         // Identical to the confirmed native chasm jump: preserve fall damage,
         // save/scene handling and the destination PitRoom selection.
+        BlastLog.debug("auto-clear-well action=fall from=" + hero.pos + " pit=" + pit);
         Chasm.heroFall(pit);
         return Action.FALL;
     }
@@ -108,8 +95,10 @@ final class BlastAutoClear {
         if (!returning && !explored(level, hero.fieldOfView,
                 BlastAutoToxicRoom.explorationExemptions(hero, level))) return Action.NONE;
 
-        if (!returning && Dungeon.depth < 25) {
-            WeakFloorRoom well = knownWellRoom(level, hero.fieldOfView);
+        // Native Chasm.heroFall uses the room type, not the visual WellID blob.
+        // Once the floor has been explored, never fall back to stairs on this room.
+        if (!returning && Dungeon.depth < 25 && level instanceof RegularLevel) {
+            WeakFloorRoom well = (WeakFloorRoom) ((RegularLevel) level).room(WeakFloorRoom.class);
             if (well != null) return approachWell(hero, level, well, safe, distances);
         }
 
