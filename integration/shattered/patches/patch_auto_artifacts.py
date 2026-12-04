@@ -111,6 +111,71 @@ def patch_key_wall(source: str) -> str:
     """)
 
 
+def patch_rose(source: str) -> str:
+    # Extract the native summon effect; manual spawning keeps its original candidates.
+    first = "\t\t\t\tif (spawnPoints.size() > 0) {\n\t\t\t\t\tghost = new GhostHero( this );\n"
+    last = '\t\t\t\t\tGLog.i( Messages.get(this, "no_space") );'
+    if source.count(first) != 1 or source.count(last) != 1:
+        raise ValueError("expected the native rose summon block")
+    start = source.index(first)
+    end = source.index(last, start) + len(last)
+    effect = dedent(source[start:end])
+    source = replace(source, source[start:end], "\t\t\t\tsummon(hero, spawnPoints);")
+    anchor = "\tprivate void findGhost(){"
+    method = (
+        "\tprivate void summon(Hero hero, ArrayList<Integer> spawnPoints) {\n"
+        + indent(effect, "\t\t") + "\n\t}\n\n"
+    )
+    source = insert(source, anchor, r"""
+        /** Native outfit restrictions, with automatic assignments limited to empty slots. */
+        public boolean blastCanOutfit(Hero hero, Item item) {
+            if (!isEquipped(hero) || !actions(hero).contains(AC_OUTFIT)
+                    || item.unique || item.cursed || !item.cursedKnown
+                    || item.quantity() != 1 || item.isEquipped(hero)) return false;
+            if (item instanceof MeleeWeapon && weapon == null) {
+                MeleeWeapon next = (MeleeWeapon) item;
+                return (next.levelKnown || next.STRReq(0) <= ghostStrength())
+                        && next.STRReq() <= ghostStrength();
+            }
+            if (item instanceof Armor && armor == null) {
+                Armor next = (Armor) item;
+                return next.checkSeal() == null
+                        && (next.levelKnown || next.STRReq(0) <= ghostStrength())
+                        && next.STRReq() <= ghostStrength();
+            }
+            return false;
+        }
+
+        public boolean blastOutfit(Hero hero, Item item) {
+            if (!blastCanOutfit(hero, item)
+                    || !hero.belongings.backpack.items.contains(item)) return false;
+            item.detach(hero.belongings.backpack);
+            if (item instanceof MeleeWeapon) weapon = (MeleeWeapon) item;
+            else armor = (Armor) item;
+            updateQuickslot();
+            return true;
+        }
+
+        public boolean blastSummon(Hero hero, boolean[] safe) {
+            if (!actions(hero).contains(AC_SUMMON) || ghost != null) return false;
+            ArrayList<Integer> spawnPoints = new ArrayList<>();
+            for (int offset : PathFinder.NEIGHBOURS8) {
+                int cell = hero.pos + offset;
+                if (Dungeon.level.insideMap(cell) && safe[cell]
+                        && Dungeon.level.passable[cell] && !Dungeon.level.solid[cell]
+                        && !Dungeon.level.pit[cell] && Actor.findChar(cell) == null
+                        && Dungeon.level.traps.get(cell) == null
+                        && Dungeon.level.plants.get(cell) == null) spawnPoints.add(cell);
+            }
+            if (spawnPoints.isEmpty()) return false;
+            super.execute(hero, AC_SUMMON);
+            summon(hero, spawnPoints);
+            return true;
+        }
+    """)
+    return replace(source, anchor, method + anchor)
+
+
 def patch_hourglass(source: str) -> str:
     # Share the native freeze action, without opening the manual choice window.
     first = "\t\t\t\t\t\t\t\t\t//This might be really good...\n"
@@ -128,7 +193,18 @@ def patch_hourglass(source: str) -> str:
     anchor = "\t@Override\n\tpublic void activate(Char ch)"
     source = insert(source, anchor, r"""
         public boolean blastFreeze(Hero hero) {
-            if (charge < chargeCap || activeBuff != null
+            if (charge < chargeCap) return false;
+            return startBlastFreeze(hero);
+        }
+
+        public boolean blastFreezeForEscape(Hero hero, int steps) {
+            // Each charge gives two turns of movement at normal speed.
+            if (steps <= 0 || charge <= 0 || steps / hero.speed() > 2f * charge) return false;
+            return startBlastFreeze(hero);
+        }
+
+        private boolean startBlastFreeze(Hero hero) {
+            if (activeBuff != null
                     || !actions(hero).contains(AC_ACTIVATE)) return false;
             super.execute(hero, AC_ACTIVATE);
             freezeTime();
@@ -188,6 +264,38 @@ def patch(root: Path) -> None:
                 if (charge < chargeCap || activeBuff != null
                         || !actions(hero).contains(AC_STEALTH)) return false;
                 execute(hero, AC_STEALTH);
+                return true;
+            }
+        """),
+        (artifacts / "EtherealChains.java", "\tpublic CellSelector.Listener caster", r"""
+            public int blastPullRange(Hero hero) {
+                return isEquipped(hero) && !cursed && !hero.rooted
+                        && hero.buff(MagicImmune.class) == null ? Math.max(0, charge) : 0;
+            }
+
+            public boolean blastCanPull(Hero hero, int cell) {
+                com.shatteredpixel.shatteredpixeldungeon.levels.Level level = Dungeon.level;
+                if (cell == hero.pos || !level.insideMap(cell)
+                        || !(level.visited[cell] || level.mapped[cell])
+                        || level.solid[cell] || !level.passable[cell] || level.pit[cell]
+                        || Actor.findChar(cell) != null
+                        || level.distance(hero.pos, cell) > blastPullRange(hero)) return false;
+                for (int offset : PathFinder.NEIGHBOURS8) {
+                    if (level.solid[cell + offset]) return true;
+                }
+                return false;
+            }
+
+            public boolean blastPull(Hero hero, int cell) {
+                if (!blastCanPull(hero, cell)) return false;
+                // Same topology and trajectory as the native targeting listener.
+                PathFinder.buildDistanceMap(cell, BArray.or(Dungeon.level.passable, Dungeon.level.avoid, null));
+                if (!(Dungeon.level instanceof MiningLevel)
+                        && PathFinder.distance[hero.pos] == Integer.MAX_VALUE) return false;
+                Ballistica chain = new Ballistica(hero.pos, cell, Ballistica.STOP_TARGET);
+                if (chain.collisionPos != cell) return false;
+                super.execute(hero, AC_CAST);
+                chainLocation(chain, hero);
                 return true;
             }
         """),
@@ -254,6 +362,16 @@ def patch(root: Path) -> None:
             }
         """),
         (artifacts / "SandalsOfNature.java", "\tprotected WndBag.ItemSelector itemSelector", r"""
+            public boolean blastActivate(Hero hero, int cell) {
+                if (!actions(hero).contains(AC_ROOT) || !Dungeon.level.insideMap(cell)
+                        || !Dungeon.level.heroFOV[cell]
+                        || Dungeon.level.distance(hero.pos, cell) > 3
+                        || Actor.findChar(cell) == null) return false;
+                super.execute(hero, AC_ROOT);
+                cellSelector.onSelect(cell);
+                return true;
+            }
+
             public boolean blastFeed(Hero hero, Plant.Seed seed) {
                 if (!actions(hero).contains(AC_FEED) || !canUseSeed(seed)) return false;
                 super.execute(hero, AC_FEED);
@@ -297,6 +415,8 @@ def patch(root: Path) -> None:
     updates[key] = patch_key_wall(updates[key])
     spellbook = artifacts / "UnstableSpellbook.java"
     updates[spellbook] = patch_spellbook(spellbook.read_text(encoding="utf-8"))
+    rose = artifacts / "DriedRose.java"
+    updates[rose] = patch_rose(rose.read_text(encoding="utf-8"))
     hourglass = artifacts / "TimekeepersHourglass.java"
     updates[hourglass] = patch_hourglass(hourglass.read_text(encoding="utf-8"))
     for path, source in updates.items():

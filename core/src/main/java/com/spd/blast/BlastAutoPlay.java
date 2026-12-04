@@ -736,6 +736,11 @@ public final class BlastAutoPlay {
                     return false;
                 }
             }
+            if (BlastAutoMobility.escapeHazard(hero, safe)) {
+                debugDecision = "artifact-warning-escape";
+                progress.hazardousRetreat(hero.pos);
+                return true;
+            }
         }
 
         // Finish toxic-room loot even without protection; generic gas retreat
@@ -846,6 +851,12 @@ public final class BlastAutoPlay {
                         return false;
                     }
                 }
+                if (!sentryAttack && !specialBarriers[hero.pos]
+                        && BlastAutoMobility.escapeHazard(hero, safe)) {
+                    debugDecision = "artifact-hazard-escape";
+                    progress.hazardousRetreat(hero.pos);
+                    return true;
+                }
                 // With no clean adjacent tile, walk through gas to the nearest
                 // reachable clean tile. Other hazards and terrain rules stay blocked.
                 if (BlastAutoEnvironment.gasOnlyAt(hero.pos, hazards)) {
@@ -854,6 +865,10 @@ public final class BlastAutoPlay {
                     int exit = BlastAutoEnvironment.nearestSafeExit(
                             hero.pos, safe, PathFinder.distance);
                     if (exit >= 0) {
+                        if (BlastAutoMobility.freezeEscape(hero, PathFinder.distance[exit])) {
+                            debugDecision = "artifact-gas-escape";
+                            return true;
+                        }
                         int step = firstStep(exit, gasEscape, PathFinder.distance);
                         progress.hazardousRetreat(hero.pos);
                         progress.intent(BlastAutoProgressGuard.Intent.RETREAT);
@@ -1022,6 +1037,10 @@ public final class BlastAutoPlay {
                 && !(lastAttacker instanceof NPC)
                 && (!(lastAttacker instanceof Mob) || isAwake((Mob) lastAttacker))) {
             int step = retreatStep(hero, lastAttacker.pos, safe, distances);
+            if (BlastAutoMobility.escapeThreat(hero, lastAttacker.pos, step, safe)) {
+                debugDecision = "artifact-enemy-escape";
+                return true;
+            }
             if (step >= 0) hero.curAction = new HeroAction.Move(step);
             return false;
         }
@@ -1029,6 +1048,10 @@ public final class BlastAutoPlay {
         // Avoid an adjacent invulnerable foe; a distant one cannot pre-empt combat.
         if (invulnerable != null && Dungeon.level.adjacent(hero.pos, invulnerable.pos)) {
             int step = retreatStep(hero, invulnerable.pos, safe, distances);
+            if (BlastAutoMobility.escapeThreat(hero, invulnerable.pos, step, safe)) {
+                debugDecision = "artifact-enemy-escape";
+                return true;
+            }
             if (step >= 0) hero.curAction = new HeroAction.Move(step);
             return false;
         }
@@ -1365,6 +1388,12 @@ public final class BlastAutoPlay {
         }
         debugDecision = "roam";
         int step = roamStep(hero, idleSafe, idleDistances);
+        if (safeToUseItem && step >= 0
+                && BlastAutoMobility.shortcut(hero, roaming.destination(), idleSafe, idleDistances)) {
+            debugDecision = "artifact-shortcut";
+            progress.intent(BlastAutoProgressGuard.Intent.ROAM);
+            return true;
+        }
         if (safeToUseItem && !hero.flying && !Dungeon.level.locked
                 && !(Dungeon.level instanceof com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel)
                 && BlastAutoArtifacts.raiseKeyWall(hero, safe, step)) {
