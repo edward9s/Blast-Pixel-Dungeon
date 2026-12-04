@@ -88,6 +88,27 @@ class AutoClearTests(unittest.TestCase):
                         CLEAR.index("for (LevelTransition transition : level.transitions)"))
         self.assertIn("return clearAction == BlastAutoClear.Action.FALL;", AUTO)
 
+    def test_final_shopping_before_any_main_floor_descent(self):
+        shop = (JAVA / "BlastAutoShop.java").read_text(encoding="utf-8")
+        gear = (JAVA / "BlastAutoEquipment.java").read_text(encoding="utf-8")
+        self.assertIn("!returning && BlastAutoShop.finishShopping(hero, safe, distances)", CLEAR)
+        self.assertLess(CLEAR.index("!returning && !explored"),
+                        CLEAR.index("BlastAutoShop.finishShopping(hero"))
+        self.assertLess(CLEAR.index("BlastAutoShop.finishShopping(hero"),
+                        CLEAR.index("return approachWell(hero"))
+        self.assertLess(CLEAR.index("BlastAutoShop.finishShopping(hero"),
+                        CLEAR.index("for (LevelTransition transition : level.transitions)"))
+        self.assertIn("return chooseAction(hero, safe, distances, false);", shop)
+        self.assertIn("return chooseAction(hero, safe, distances, true);", shop)
+        self.assertIn("if (!inside && !revisit)", shop)
+        self.assertIn("inside && BlastAutoEquipment.sellSpares(hero, shop)", shop)
+        self.assertIn("!inside && BlastAutoEquipment.hasSellableSpares(hero)", shop)
+        self.assertIn("!saleBatchForCleanup(hero, null).isEmpty()", gear)
+        self.assertIn("ArrayList<Item> batch = saleBatchForCleanup(hero, chasmSpare);", gear)
+        self.assertLess(AUTO.index("BlastAutoEquipment.hasSellableSpares(hero)"),
+                        AUTO.index("chasmDisposal.chooseAction(hero"))
+        self.assertIn("if (clearAction == BlastAutoClear.Action.SHOP)", AUTO)
+
     def test_direction_and_native_safe_transition(self):
         self.assertIn("hero.belongings.getItem(Amulet.class) != null", CLEAR)
         self.assertIn("hero.buff(AscensionChallenge.class) != null", CLEAR)
