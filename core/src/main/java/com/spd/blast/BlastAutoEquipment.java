@@ -16,6 +16,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
@@ -86,7 +87,7 @@ final class BlastAutoEquipment {
     static boolean useLastSlot(Hero hero, Item item) {
         if (!(item instanceof MeleeWeapon || item instanceof Armor)) return true;
         if (pickup(hero, item) == Pickup.SELL || isProtectedEquipment(item)) return true;
-        return isUpgrade(hero, item);
+        return isUpgrade(hero, item) || roseSpare(hero, item);
     }
 
     private static boolean isUpgrade(Hero hero, Item item) {
@@ -158,6 +159,7 @@ final class BlastAutoEquipment {
         boolean canSell = !hero.belongings.lostInventory() && availableAlchemize(hero) != null
                 && Shopkeeper.canSell(item);
         if (isCursed(item)) return canSell ? Pickup.SELL : Pickup.SKIP;
+        if (roseSpare(hero, item)) return Pickup.KEEP;
         if (canSell && isObsoleteStarter(hero, item)) return Pickup.SELL;
         if (worthPickingWithoutAlchemize(
                 item, hero.belongings, hero.belongings.armor(), hero.STR())) return Pickup.KEEP;
@@ -697,11 +699,55 @@ final class BlastAutoEquipment {
         return true;
     }
 
+    /** Only donate gear already redundant for the hero; preserve manual outfits. */
+    private static boolean roseSpare(Hero hero, Item item) {
+        if (hero.belongings.lostInventory() || isCursed(item) || isProtectedEquipment(item)
+                || Dungeon.quickslot.contains(item) || isUpgrade(hero, item)
+                || !isSaleCandidate(hero, item)) return false;
+        // Require usable worn equipment before calling a backup redundant.
+        if (item instanceof Armor) {
+            Armor worn = hero.belongings.armor();
+            if (worn == null || !canWearArmor(worn, hero.STR(), null)) return false;
+        } else if (item instanceof MeleeWeapon) {
+            KindOfWeapon worn = hero.belongings.weapon();
+            if (!(worn instanceof MeleeWeapon) || !canEquip(hero, (MeleeWeapon) worn)) return false;
+        } else return false;
+        DriedRose rose = hero.belongings.getItem(DriedRose.class);
+        return rose != null && rose.blastCanOutfit(hero, item);
+    }
+
+    private static void outfitRose(Hero hero) {
+        DriedRose rose = hero.belongings.getItem(DriedRose.class);
+        if (rose == null || !rose.isEquipped(hero)) return;
+        MeleeWeapon weapon = null;
+        Armor armor = null;
+        int strength = rose.ghostStrength();
+        for (Item item : hero.belongings.backpack.items) {
+            if (!roseSpare(hero, item)) continue;
+            if (item instanceof MeleeWeapon) {
+                MeleeWeapon candidate = (MeleeWeapon) item;
+                if (weapon == null || weaponScore(candidate, strength) > weaponScore(weapon, strength))
+                    weapon = candidate;
+            } else if (item instanceof Armor) {
+                Armor candidate = (Armor) item;
+                if (armor == null || armorRating(candidate) > armorRating(armor)) armor = candidate;
+            }
+        }
+        for (Item item : new Item[]{weapon, armor}) {
+            if (item == null) continue;
+            if (!rose.blastOutfit(hero, item)) throw new IllegalStateException("Eligible ghost gear failed to equip");
+            BlastLog.debug("auto-gear action=outfit-ghost item=" + item.getClass().getSimpleName());
+        }
+    }
+
     /** One native item action at a time. */
     static boolean manage(Hero hero) {
         if (hero.belongings.lostInventory()) return false;
         // Finish all strength potions before making irreversible sale decisions.
         if (drinkStrength(hero)) return true;
-        return equipBetterWeapon(hero) || equipBetterArmor(hero);
+        if (equipBetterWeapon(hero) || equipBetterArmor(hero)) return true;
+        // Native ghost outfit assignment does not spend a turn.
+        outfitRose(hero);
+        return false;
     }
 }
