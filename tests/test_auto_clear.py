@@ -46,7 +46,7 @@ class AutoClearTests(unittest.TestCase):
                         AUTO.index("BlastAutoClear.chooseAction(hero"))
         self.assertLess(AUTO.index("BlastAutoClear.chooseAction(hero"),
                         AUTO.index("BlastAutoFarming.chooseAction(hero"))
-        self.assertIn("!(BlastSettings.autoClear() && Dungeon.branch == 0)", AUTO)
+        self.assertIn("BlastSettings.autoFarming() && !BlastSettings.autoClear()", AUTO)
 
     def test_looted_permanent_gas_exemption_is_scoped(self):
         helper = TOXIC.split("static boolean[] explorationExemptions(", 1)[1].split(
