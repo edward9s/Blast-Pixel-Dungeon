@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.TenguDartTrap;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.ConeAOE;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Rotberry;
@@ -113,9 +114,9 @@ final class BlastAutoArtifacts {
         return false;
     }
 
-    static int secretExperience(int terrain) {
+    static int secretExperience(int terrain, boolean tenguTrap) {
         if (terrain == Terrain.SECRET_DOOR) return 100;
-        if (terrain == Terrain.SECRET_TRAP) return 10;
+        if (terrain == Terrain.SECRET_TRAP) return tenguTrap ? 2 : 5;
         return 0;
     }
 
@@ -131,7 +132,7 @@ final class BlastAutoArtifacts {
         // Aim at actual secrets as well as the eight exploration directions.
         // A narrow long-range cone may otherwise miss an off-axis hidden door.
         for (int cell = 0; cell < level.length(); cell++) {
-            if (level.secret[cell] && secretExperience(level.map[cell]) > 0
+            if (level.secret[cell] && secretExperience(level.map[cell], false) > 0
                     && cell != hero.pos && level.trueDistance(hero.pos, cell) <= Math.max(2, range)) {
                 if (!level.adjacent(hero.pos, cell)
                         || level.insideMap(cell + (cell - hero.pos))) targets.add(cell);
@@ -163,16 +164,20 @@ final class BlastAutoArtifacts {
             int mapExp = 0;
             for (int cell : cone.cells) {
                 // Secrets may be newly created even in an earlier scanned area.
-                if (level.secret[cell]) secretExp += secretExperience(level.map[cell]);
+                if (level.secret[cell]) secretExp += secretExperience(level.map[cell],
+                        level.traps.get(cell) instanceof TenguDartTrap);
                 if (scanned.get(cell)) continue;
                 if (level.discoverable[cell] && !level.visited[cell] && !level.mapped[cell]) mapExp++;
                 Char character = Actor.findChar(cell);
                 if (character != null && !hero.fieldOfView[cell]
                         && (character.alignment != Char.Alignment.NEUTRAL || character instanceof Mimic)
-                        && character.alignment != hero.alignment) awarenessExp += 10;
+                        && character.alignment != hero.alignment
+                        && character.buff(TalismanOfForesight.CharDetectTracker.class) == null) awarenessExp += 20;
                 Heap heap = level.heaps.get(cell);
                 if (heap != null && !heap.seen) awarenessExp += 10;
             }
+            // SPD v4.0.3 caps mapping experience at twice the actual scry distance.
+            mapExp = Math.min(mapExp, (int)(2 * level.trueDistance(hero.pos, cone.coreRay.collisionPos)));
             if (!worthwhileScry(secretExp, awarenessExp, mapExp, fullCharge)) continue;
             int exp = secretExp + awarenessExp + mapExp;
             if (secretExp > bestSecretExp || (secretExp == bestSecretExp && exp > bestExp)) {
