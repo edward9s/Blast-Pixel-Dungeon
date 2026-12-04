@@ -137,7 +137,7 @@ final class BlastAutoBlacksmith {
         return (gold != null && gold.quantity() >= GOLD_FOR_FULL_REWARD) || goldCollected();
     }
 
-    private static boolean goldCollected() {
+    static boolean goldCollected() {
         if (!active()) return false;
         for (int cell = 0; cell < Dungeon.level.length(); cell++) {
             if (Dungeon.level.map[cell] == Terrain.WALL_DECO) return false;
