@@ -113,7 +113,7 @@ def patch_key_wall(source: str) -> str:
 
 def patch_rose(source: str) -> str:
     # Extract the native summon effect; manual spawning keeps its original candidates.
-    first = "\t\t\t\tif (spawnPoints.size() > 0) {\n"
+    first = "\t\t\t\tif (spawnPoints.size() > 0) {\n\t\t\t\t\tghost = new GhostHero( this );\n"
     last = '\t\t\t\t\tGLog.i( Messages.get(this, "no_space") );'
     if source.count(first) != 1 or source.count(last) != 1:
         raise ValueError("expected the native rose summon block")
