@@ -111,6 +111,42 @@ def patch_key_wall(source: str) -> str:
     """)
 
 
+def patch_rose(source: str) -> str:
+    # Extract the native summon effect; manual spawning keeps its original candidates.
+    first = "\t\t\t\tif (spawnPoints.size() > 0) {\n"
+    last = '\t\t\t\t\tGLog.i( Messages.get(this, "no_space") );'
+    if source.count(first) != 1 or source.count(last) != 1:
+        raise ValueError("expected the native rose summon block")
+    start = source.index(first)
+    end = source.index(last, start) + len(last)
+    effect = dedent(source[start:end])
+    source = replace(source, source[start:end], "\t\t\t\tsummon(hero, spawnPoints);")
+    anchor = "\tprivate void findGhost(){"
+    method = (
+        "\tprivate void summon(Hero hero, ArrayList<Integer> spawnPoints) {\n"
+        + indent(effect, "\t\t") + "\n\t}\n\n"
+    )
+    source = insert(source, anchor, r"""
+        public boolean blastSummon(Hero hero, boolean[] safe) {
+            if (!actions(hero).contains(AC_SUMMON) || ghost != null) return false;
+            ArrayList<Integer> spawnPoints = new ArrayList<>();
+            for (int offset : PathFinder.NEIGHBOURS8) {
+                int cell = hero.pos + offset;
+                if (Dungeon.level.insideMap(cell) && safe[cell]
+                        && Dungeon.level.passable[cell] && !Dungeon.level.solid[cell]
+                        && !Dungeon.level.pit[cell] && Actor.findChar(cell) == null
+                        && Dungeon.level.traps.get(cell) == null
+                        && Dungeon.level.plants.get(cell) == null) spawnPoints.add(cell);
+            }
+            if (spawnPoints.isEmpty()) return false;
+            super.execute(hero, AC_SUMMON);
+            summon(hero, spawnPoints);
+            return true;
+        }
+    """)
+    return replace(source, anchor, method + anchor)
+
+
 def patch_hourglass(source: str) -> str:
     # Share the native freeze action, without opening the manual choice window.
     first = "\t\t\t\t\t\t\t\t\t//This might be really good...\n"
@@ -297,6 +333,16 @@ def patch(root: Path) -> None:
             }
         """),
         (artifacts / "SandalsOfNature.java", "\tprotected WndBag.ItemSelector itemSelector", r"""
+            public boolean blastActivate(Hero hero, int cell) {
+                if (!actions(hero).contains(AC_ROOT) || !Dungeon.level.insideMap(cell)
+                        || !Dungeon.level.heroFOV[cell]
+                        || Dungeon.level.distance(hero.pos, cell) > 3
+                        || Actor.findChar(cell) == null) return false;
+                super.execute(hero, AC_ROOT);
+                cellSelector.onSelect(cell);
+                return true;
+            }
+
             public boolean blastFeed(Hero hero, Plant.Seed seed) {
                 if (!actions(hero).contains(AC_FEED) || !canUseSeed(seed)) return false;
                 super.execute(hero, AC_FEED);
@@ -340,6 +386,8 @@ def patch(root: Path) -> None:
     updates[key] = patch_key_wall(updates[key])
     spellbook = artifacts / "UnstableSpellbook.java"
     updates[spellbook] = patch_spellbook(spellbook.read_text(encoding="utf-8"))
+    rose = artifacts / "DriedRose.java"
+    updates[rose] = patch_rose(rose.read_text(encoding="utf-8"))
     hourglass = artifacts / "TimekeepersHourglass.java"
     updates[hourglass] = patch_hourglass(hourglass.read_text(encoding="utf-8"))
     for path, source in updates.items():
