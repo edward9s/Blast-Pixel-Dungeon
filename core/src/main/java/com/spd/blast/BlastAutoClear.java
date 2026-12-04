@@ -18,12 +18,13 @@ final class BlastAutoClear {
                 || hero.buff(AscensionChallenge.class) != null;
     }
 
-    static boolean explored(Level level, boolean[] visible) {
+    static boolean explored(Level level, boolean[] visible, boolean[] exempt) {
         for (int cell = 0; cell < level.length(); cell++) {
             if (!level.insideMap(cell) || !level.discoverable[cell] || level.pit[cell]) continue;
             if (level.map[cell] == Terrain.SECRET_DOOR) return false;
             if ((level.passable[cell] || level.avoid[cell])
-                    && !level.visited[cell] && !visible[cell]) return false;
+                    && !level.visited[cell] && !visible[cell]
+                    && (exempt == null || !exempt[cell])) return false;
         }
         return true;
     }
@@ -47,7 +48,8 @@ final class BlastAutoClear {
         boolean returning = returning(hero);
         // Return travel follows the already explored dungeon; do not require
         // unexplored tiles on old floors or repeated farming to finish again.
-        if (!returning && !explored(level, hero.fieldOfView)) return false;
+        if (!returning && !explored(level, hero.fieldOfView,
+                BlastAutoToxicRoom.explorationExemptions(hero, level))) return false;
 
         int goal = -1;
         int shortest = Integer.MAX_VALUE;
