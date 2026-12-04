@@ -1135,6 +1135,19 @@ public final class BlastAutoPlay {
             debugDecision = "auto-progression";
             if (BlastAutoProgression.chooseAction(hero)) return true;
         }
+        if (safeToUseItem && BlastSettings.autoClear()) {
+            boolean[] questSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.INTERACT);
+            int[] questDistances = navigationDistances(hero.pos, safe, distances, questSafe);
+            BlastAutoQuests.Action quest = BlastAutoQuests.chooseTalk(hero, questSafe, questDistances);
+            if (quest == BlastAutoQuests.Action.NONE && BlastAutoQuests.vaultActive())
+                quest = BlastAutoQuests.chooseTravel(hero, questSafe, questDistances);
+            if (quest != BlastAutoQuests.Action.NONE) {
+                debugDecision = "auto-quest";
+                progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
+                roaming.clearDestination();
+                return quest == BlastAutoQuests.Action.USE;
+            }
+        }
         debugDecision = "artifact-feed";
         if (safeToUseItem && BlastAutoArtifacts.feed(hero)) return true;
 
@@ -1354,6 +1367,13 @@ public final class BlastAutoPlay {
         if (BlastSettings.autoClear() && safeToUseItem) {
             boolean[] travelSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.TRAVEL);
             int[] travelDistances = navigationDistances(hero.pos, safe, distances, travelSafe);
+            BlastAutoQuests.Action quest = BlastAutoQuests.chooseTravel(hero, travelSafe, travelDistances);
+            if (quest != BlastAutoQuests.Action.NONE) {
+                roaming.clearDestination();
+                debugDecision = "auto-quest-travel";
+                progress.intent(BlastAutoProgressGuard.Intent.TRAVEL);
+                return quest == BlastAutoQuests.Action.USE;
+            }
             BlastAutoClear.Action clearAction = BlastAutoClear.chooseAction(hero, travelSafe, travelDistances);
             if (clearAction != BlastAutoClear.Action.NONE) {
                 roaming.clearDestination();
@@ -1365,7 +1385,7 @@ public final class BlastAutoPlay {
 
         // Only planting new grass depends on the separate farming setting.
         debugDecision = "farm";
-        if (BlastSettings.autoFarming() && !(BlastSettings.autoClear() && Dungeon.branch == 0)) {
+        if (BlastSettings.autoFarming() && !BlastSettings.autoClear()) {
             idleSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.FARM);
             idleDistances = navigationDistances(hero.pos, safe, distances, idleSafe);
             BlastAutoFarming.Action farmingAction =
@@ -1935,7 +1955,7 @@ public final class BlastAutoPlay {
                     level.visited, level.mapped, hero.fieldOfView, level.passable, level.solid);
         }
         // Auto-clear must actually investigate magically mapped areas, too.
-        boolean[] mapped = BlastSettings.autoClear() && Dungeon.branch == 0
+        boolean[] mapped = BlastSettings.autoClear()
                 && !BlastAutoClear.returning(hero) ? level.visited : level.mapped;
         int goal = roaming.chooseDestination(hero.pos, level.width(), safe, distances,
                 level.visited, mapped, hero.fieldOfView, level.solid);
