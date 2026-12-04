@@ -127,6 +127,35 @@ def patch_rose(source: str) -> str:
         + indent(effect, "\t\t") + "\n\t}\n\n"
     )
     source = insert(source, anchor, r"""
+        /** Native outfit restrictions, with automatic assignments limited to empty slots. */
+        public boolean blastCanOutfit(Hero hero, Item item) {
+            if (!isEquipped(hero) || !actions(hero).contains(AC_OUTFIT)
+                    || item.unique || item.cursed || !item.cursedKnown
+                    || item.quantity() != 1 || item.isEquipped(hero)) return false;
+            if (item instanceof MeleeWeapon && weapon == null) {
+                MeleeWeapon next = (MeleeWeapon) item;
+                return (next.levelKnown || next.STRReq(0) <= ghostStrength())
+                        && next.STRReq() <= ghostStrength();
+            }
+            if (item instanceof Armor && armor == null) {
+                Armor next = (Armor) item;
+                return next.checkSeal() == null
+                        && (next.levelKnown || next.STRReq(0) <= ghostStrength())
+                        && next.STRReq() <= ghostStrength();
+            }
+            return false;
+        }
+
+        public boolean blastOutfit(Hero hero, Item item) {
+            if (!blastCanOutfit(hero, item)
+                    || !hero.belongings.backpack.items.contains(item)) return false;
+            item.detach(hero.belongings.backpack);
+            if (item instanceof MeleeWeapon) weapon = (MeleeWeapon) item;
+            else armor = (Armor) item;
+            updateQuickslot();
+            return true;
+        }
+
         public boolean blastSummon(Hero hero, boolean[] safe) {
             if (!actions(hero).contains(AC_SUMMON) || ghost != null) return false;
             ArrayList<Integer> spawnPoints = new ArrayList<>();
