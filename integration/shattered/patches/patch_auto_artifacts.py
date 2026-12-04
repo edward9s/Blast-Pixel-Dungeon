@@ -129,13 +129,17 @@ def patch_hourglass(source: str) -> str:
     source = insert(source, anchor, r"""
         public boolean blastFreeze(Hero hero) {
             if (charge < chargeCap) return false;
-            return blastFreezeForEscape(hero, 1);
+            return startBlastFreeze(hero);
         }
 
         public boolean blastFreezeForEscape(Hero hero, int steps) {
             // Each charge gives two turns of movement at normal speed.
-            if (steps <= 0 || charge <= 0 || steps / hero.speed() > 2f * charge
-                    || activeBuff != null
+            if (steps <= 0 || charge <= 0 || steps / hero.speed() > 2f * charge) return false;
+            return startBlastFreeze(hero);
+        }
+
+        private boolean startBlastFreeze(Hero hero) {
+            if (activeBuff != null
                     || !actions(hero).contains(AC_ACTIVATE)) return false;
             super.execute(hero, AC_ACTIVATE);
             freezeTime();
