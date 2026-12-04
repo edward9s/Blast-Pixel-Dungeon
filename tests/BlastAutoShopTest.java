@@ -11,6 +11,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier;
@@ -76,10 +77,23 @@ public final class BlastAutoShopTest {
             heaps.put(cell, heap);
         }
 
+        void outsideShop() {
+            rooms.get(0).set(2, 0, 6, 6);
+            hero.pos = BAG;
+            for (int cell = BAG; cell <= SUPPLY; cell++) passable[cell] = true;
+        }
+
         int nextStep() {
+            return nextStep(false);
+        }
+
+        int nextStep(boolean finish) {
             hero.curAction = null;
             PathFinder.buildDistanceMap(hero.pos, safe);
-            if (!BlastAutoShop.chooseAction(hero, safe, PathFinder.distance.clone())) return -1;
+            boolean acted = finish
+                    ? BlastAutoShop.finishShopping(hero, safe, PathFinder.distance.clone())
+                    : BlastAutoShop.chooseAction(hero, safe, PathFinder.distance.clone());
+            if (!acted) return -1;
             check(hero.curAction instanceof HeroAction.Move, "Expected an approach step");
             return hero.curAction.dst;
         }
@@ -300,6 +314,33 @@ public final class BlastAutoShopTest {
                 "Imp shop stock was ignored at depth " + depth);
     }
 
+    private static void finalShopping() {
+        Shop shop = new Shop();
+        shop.outsideShop();
+        SmallRation ration = new SmallRation();
+        shop.stock(SUPPLY, ration);
+        int price = Shopkeeper.sellPrice(ration);
+        Dungeon.gold = price - 1;
+        check(shop.nextStep(true) == -1, "Final check waited for more gold");
+        Dungeon.gold = price;
+        check(shop.nextStep() == -1, "Ordinary auto-play returned to shop");
+        check(shop.nextStep(true) == BAG + 1, "Final check missed newly affordable stock");
+        shop.safe[BAG + 1] = false;
+        check(shop.nextStep(true) == -1, "Final check selected unreachable stock");
+        shop.safe[BAG + 1] = true;
+        shop.heaps.clear();
+        check(shop.nextStep(true) == -1, "Final check returned to empty shop");
+
+        shop.hero.belongings.armor = new LeatherArmor();
+        LeatherArmor spare = new LeatherArmor();
+        shop.hero.belongings.backpack.items.add(spare);
+        check(BlastAutoEquipment.hasSellableSpares(shop.hero), "Sale preview missed redundant armor");
+        check(shop.nextStep(true) == BAG + 1, "Final check missed saleable spare");
+        check(shop.hero.belongings.backpack.items.contains(spare), "Sale preview mutated inventory");
+        shop.mobs.clear();
+        check(shop.nextStep(true) == -1, "Final check returned without a shopkeeper");
+    }
+
     private static void impShops() throws ReflectiveOperationException {
         ImpShopRoom bossShop = new ImpShopRoom();
         CityBossLevel boss = new CityBossLevel();
@@ -330,6 +371,7 @@ public final class BlastAutoShopTest {
         buyStylusLast();
         armband();
         impShops();
+        finalShopping();
         System.out.println("BlastAutoShopTest passed");
     }
 }
