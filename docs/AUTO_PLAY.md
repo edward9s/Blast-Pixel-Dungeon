@@ -135,7 +135,7 @@
 | 神器 | 自動行為 | 滿級後 |
 |---|---|---|
 | 暗影斗篷 | 未隱身、未啟動且充能全滿才啟動，避免每恢復一點充能就重啟。 | 繼續 |
-| 時光沙漏 | 充能全滿、有可見可攻擊敵人、英雄站位安全且未隱身時直接暫停外界時間，不開啟選擇視窗。 | 繼續；停止沙袋升級 |
+| 時光沙漏 | 保留原有滿充能戰鬥暫停；多步毒氣撤退或近距離無敵敵人撤退時，可使用足夠的未滿充能凍結時間，仍遵守正常安全路徑及每充能兩回合的原版限制。 | 繼續；停止沙袋升級 |
 | 先見護符 | 空閒、未隱身且充能至少 5；依 SPD v4.0.3，優先隱藏門（100 XP）與隱藏陷阱（5 XP；天狗陷阱 2 XP），其次首次偵測的視野外角色（20 XP）及未見物品堆（10 XP）；純地圖揭露（每格 1 XP、上限為掃描距離的兩倍）須充能全滿，無新發現不掃描。以原版實際掃描扇形評估，額外瞄準範圍內的秘密；已掃描格不重複計算一般發現，新生成秘密仍可掃描。 | 繼續 |
 | 聖典 | 依 Action Indicator 指定的法術與各法術適用條件施放，分戰鬥／空閒。 | 繼續 |
 | 神偷臂章 | 對符合條件的敵人偷竊；商店依偷竊成功率與充能規則交易。 | 繼續 |
@@ -145,9 +145,10 @@
 | 自然之履 | 餵食可用種子，排除腐莓，優先較大堆疊。 | 停止餵食 |
 | 不穩定魔典 | 餵食原版需求清單前兩種卷軸，不消耗升級卷軸；不要求鑑定，無祛邪卷軸保留門檻。 | 停止餵食；未新增隨機閱讀 |
 | 煉金工具箱 | 可升級時自動充能訓練；煉金模組可使用已備妥的工具箱。 | 停止純訓練；煉金仍依模組條件 |
-| 乾枯玫瑰、虛無鎖鏈 | 本次基準的神器模組沒有新增主動召喚或拉動行為。 | — |
+| 虛無鎖鏈 | 裝備且未受詛咒時，使用原版自我拉動：可跨牆到已探索或製圖、無敵人、無陷阱與其他危害的合法落點。漫遊捷徑至少節省三格（扣除充能消耗），保留兩點充能；攻擊警示或毒氣無安全鄰格、撤離無敵敵人時可使用剩餘充能。保留原版可達性、鄰接固體、距離與充能限制。礦區與機關寶庫維持既有專用路線。 | 繼續 |
+| 乾枯玫瑰 | 尚無新增主動召喚行為。 | — |
 
-程式：[BlastAutoArtifacts](../core/src/main/java/com/spd/blast/BlastAutoArtifacts.java)、[BlastAutoCleric](../core/src/main/java/com/spd/blast/BlastAutoCleric.java)、[神器原版補丁](../integration/shattered/patches/patch_auto_artifacts.py)。
+程式：[BlastAutoMobility](../core/src/main/java/com/spd/blast/BlastAutoMobility.java)、[BlastAutoArtifacts](../core/src/main/java/com/spd/blast/BlastAutoArtifacts.java)、[BlastAutoCleric](../core/src/main/java/com/spd/blast/BlastAutoCleric.java)、[神器原版補丁](../integration/shattered/patches/patch_auto_artifacts.py)。
 
 ## 8. 食物、煉金與商店
 
