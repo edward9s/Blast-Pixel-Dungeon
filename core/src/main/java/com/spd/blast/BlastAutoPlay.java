@@ -1379,6 +1379,10 @@ public final class BlastAutoPlay {
                 roaming.clearDestination();
                 debugDecision = clearAction == BlastAutoClear.Action.FALL ? "auto-clear-fall" : "auto-clear";
                 progress.intent(BlastAutoProgressGuard.Intent.TRAVEL);
+                if (clearAction == BlastAutoClear.Action.SHOP) {
+                    debugDecision = "auto-clear-shop";
+                    return hero.curAction == null;
+                }
                 return clearAction == BlastAutoClear.Action.FALL;
             }
         }
