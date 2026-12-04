@@ -42,7 +42,11 @@ class CompactSettingsTests(unittest.TestCase):
     def test_test_switches_use_a_compact_two_column_layout(self):
         source = TAB.read_text(encoding="utf-8")
         self.assertIn("testOptions = new CheckBox[]{", source)
-        self.assertIn("demolition, autoPlay, autoFarming, enchantmentReverseAlchemy", source)
+        self.assertIn("demolition, enchantmentReverseAlchemy", source)
+        self.assertIn("infiniteBlacksmithFavor, autoFarming", source)
+        self.assertIn("autoPlay, autoClear", source)
+        options = source.split("testOptions = new CheckBox[]{", 1)[1].split("};", 1)[0]
+        self.assertEqual(len(options.split(",")), 12)
         self.assertNotIn("Messages.lang()", source)
         self.assertNotIn("Languages.CHI_TRAD", source)
         self.assertIn("option.multiline = true;", source)
