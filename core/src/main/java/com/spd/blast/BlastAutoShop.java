@@ -69,10 +69,20 @@ final class BlastAutoShop {
     }
 
     static boolean chooseAction(Hero hero, boolean[] safe, int[] distances) {
+        return chooseAction(hero, safe, distances, false);
+    }
+
+    /** Finish the same trading policy before automatic main-floor descent. */
+    static boolean finishShopping(Hero hero, boolean[] safe, int[] distances) {
+        return chooseAction(hero, safe, distances, true);
+    }
+
+    private static boolean chooseAction(Hero hero, boolean[] safe, int[] distances, boolean revisit) {
         Level level = Dungeon.level;
         ShopRoom room = shopRoom(level);
         if (room == null) return false;
-        if (!room.inside(level.cellToPoint(hero.pos))) {
+        boolean inside = room.inside(level.cellToPoint(hero.pos));
+        if (!inside && !revisit) {
             logControl(hero, "outside-shop");
             return false;
         }
@@ -152,9 +162,27 @@ final class BlastAutoShop {
             nearest = distances[cell];
         }
 
-        if (targetPriority != Priority.BAG && BlastAutoEquipment.sellSpares(hero, shop)) {
-            logDecision(hero, trace, "sell-spares", target);
-            return true;
+        if (targetPriority != Priority.BAG) {
+            if (inside && BlastAutoEquipment.sellSpares(hero, shop)) {
+                logDecision(hero, trace, "sell-spares", target);
+                return true;
+            }
+            if (!inside && BlastAutoEquipment.hasSellableSpares(hero)) {
+                int stand = -1;
+                int shortest = Integer.MAX_VALUE;
+                for (int cell = 0; cell < level.length(); cell++) {
+                    if (!level.insideMap(cell) || !safe[cell] || !level.passable[cell]
+                            || level.pit[cell] || distances[cell] >= shortest
+                            || !room.inside(level.cellToPoint(cell))) continue;
+                    stand = cell;
+                    shortest = distances[cell];
+                }
+                if (stand >= 0 && !hero.rooted) {
+                    hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(stand, safe, distances));
+                    logDecision(hero, trace, "return-to-sell", null);
+                    return true;
+                }
+            }
         }
         if (unaffordableBag != null && targetPriority != Priority.BAG && payment != Payment.STEAL) {
             logDecision(hero, trace, "reserve-gold-for-bag", unaffordableBag);
@@ -166,7 +194,7 @@ final class BlastAutoShop {
         }
         if (hero.pos != target.pos) {
             hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(target.pos, safe, distances));
-            logDecision(hero, trace, "approach", target);
+            logDecision(hero, trace, inside ? "approach" : "return-to-buy", target);
             return true;
         }
         logDecision(hero, trace, "trade", target);
