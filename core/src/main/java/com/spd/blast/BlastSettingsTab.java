@@ -28,6 +28,7 @@ public final class BlastSettingsTab extends Component {
     private RenderedTextBlock spawnValue;
     private OptionSlider spawnSlider;
     private CheckBox debugLog;
+    private CheckBox infiniteBlacksmithFavor;
     private CheckBox weakMobDrops;
     private CheckBox weakMobExpEffects;
 
@@ -102,6 +103,17 @@ public final class BlastSettingsTab extends Component {
         };
         debugLog.checked(BlastSettings.debugLog());
         add(debugLog);
+
+        infiniteBlacksmithFavor = new CheckBox(BlastMessages.get("settings.infinite_blacksmith_favor")) {
+            @Override
+            protected void onClick() {
+                super.onClick();
+                BlastSettings.setInfiniteBlacksmithFavor(checked());
+            }
+        };
+        infiniteBlacksmithFavor.checked(BlastSettings.infiniteBlacksmithFavor());
+        infiniteBlacksmithFavor.multiline = true;
+        add(infiniteBlacksmithFavor);
 
         testInfiniteBomb = new CheckBox(BlastMessages.get("settings.infinite_bomb")) {
             @Override
@@ -368,8 +380,12 @@ public final class BlastSettingsTab extends Component {
         spawnSlider.setRect(0, spawnTop, width, SLIDER_HEIGHT);
         debugLog.setRect(0, spawnSlider.bottom() + GAP, width, BUTTON_HEIGHT);
 
+        infiniteBlacksmithFavor.setRect(0, debugLog.bottom() + GAP, width, BUTTON_HEIGHT);
+        infiniteBlacksmithFavor.setRect(0, infiniteBlacksmithFavor.top(), width,
+                Math.max(BUTTON_HEIGHT, infiniteBlacksmithFavor.reqHeight()));
+
         float columnWidth = (width - GAP) / 2f;
-        float bottom = debugLog.bottom();
+        float bottom = infiniteBlacksmithFavor.bottom();
         if (BlastSettings.showTests()) {
             for (int i = 0; i < testOptions.length; i += 2) {
                 CheckBox left = testOptions[i];
