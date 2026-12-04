@@ -203,7 +203,17 @@
 
 程式：[BlastAutoTrapClearer](../core/src/main/java/com/spd/blast/BlastAutoTrapClearer.java)、[BlastAutoAqua](../core/src/main/java/com/spd/blast/BlastAutoAqua.java)、[BlastAutoSpecialRooms](../core/src/main/java/com/spd/blast/BlastAutoSpecialRooms.java)。
 
-## 10. 維護與驗證
+## 10. 自動通關
+
+- 獨立隱藏測試選項，預設關閉、全域儲存；僅在自動操作執行中生效。暫停時不自動換樓，隱藏測試選項時一併關閉。
+- 主線下降：完成現有戰鬥、危害處理、撿拾、互動、特殊房及拆障礙等優先行動後，確認所有可探索的非深淵通行格／避讓格已實際看見（visited 或目前視野），且沒有未揭露的隱藏門，才選擇通往下一層的原版出口。魔法製圖的 mapped 標記本身不等於探索；漫遊仍會調查該區。
+- 返回：取得護符並選擇留在地牢後，依持有護符或 AscensionChallenge 判斷方向，直接改往上一層，不要求舊樓層重新探索。保留原版 25F 返回挑戰確認；自動提出確認時暫停，接受後繼續自動操作，取消則保持暫停。到達 1F 地面出口時使用原版返回地面／勝利流程。
+- 透過安全路徑逐步靠近，站上合格樓梯格後使用原版 HeroAction.LvlTransition；不直接更改 Dungeon.depth。不走支線出口、不繞過原版任務、樓層封鎖或鎖住的出口。路徑阻斷或尚有未探索地格時，不強制離開。
+- 自動通關與自動農耕同時開啟時，主線以通關為優先，不主動反覆種植；仍採集已有草與植物。支線保留原有操作，需要手動進出。
+
+程式：[BlastAutoClear](../core/src/main/java/com/spd/blast/BlastAutoClear.java)、[BlastAutoPlay](../core/src/main/java/com/spd/blast/BlastAutoPlay.java)。
+
+## 11. 維護與驗證
 
 - 改動自動操作行為時，同步維護本文件相關段落；不以過時文件覆蓋已確認正確的程式行為。
 - 使用 [tests](../tests) 中對應的 Java 行為檢查與 Python 原始碼回歸檢查。特別保護深淵 Quick Slot 豁免、詛咒神器篩選、背包容量、毒氣撤退與回收、滿級神器及充能門檻。
