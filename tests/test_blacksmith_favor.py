@@ -49,16 +49,16 @@ class BlacksmithFavorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_window(patched)
 
-    def test_setting_visible_independently_of_debug(self):
+    def test_setting_is_a_hidden_test_option(self):
         settings = (ROOT / "core/src/main/java/com/spd/blast/BlastSettings.java").read_text(encoding="utf-8")
         tab = (ROOT / "core/src/main/java/com/spd/blast/BlastSettingsTab.java").read_text(encoding="utf-8")
         self.assertIn("getBoolean(INFINITE_BLACKSMITH_FAVOR, false)", settings)
         self.assertIn("GameSettings.put(INFINITE_BLACKSMITH_FAVOR, value)", settings)
         self.assertIn("BlastSettings.setInfiniteBlacksmithFavor(checked())", tab)
-        self.assertIn("infiniteBlacksmithFavor.setRect(0, debugLog.bottom() + GAP", tab)
-        self.assertIn("float bottom = infiniteBlacksmithFavor.bottom();", tab)
+        self.assertIn("float bottom = debugLog.bottom();", tab)
         options = tab.split("testOptions = new CheckBox[]{", 1)[1].split("};", 1)[0]
-        self.assertNotIn("infiniteBlacksmithFavor", options)
+        self.assertIn("infiniteBlacksmithFavor, autoFarming", options)
+        self.assertIn("BlastSettings.setInfiniteBlacksmithFavor(false);", tab)
 
 
 if __name__ == "__main__":
