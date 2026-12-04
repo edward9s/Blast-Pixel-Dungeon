@@ -1337,7 +1337,7 @@ public final class BlastAutoPlay {
 
         // Only planting new grass depends on the separate farming setting.
         debugDecision = "farm";
-        if (BlastSettings.autoFarming()) {
+        if (BlastSettings.autoFarming() && !(BlastSettings.autoClear() && Dungeon.branch == 0)) {
             idleSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.FARM);
             idleDistances = navigationDistances(hero.pos, safe, distances, idleSafe);
             BlastAutoFarming.Action farmingAction =
@@ -1900,8 +1900,11 @@ public final class BlastAutoPlay {
             return roaming.miningStep(hero.pos, level.width(), safe, distances,
                     level.visited, level.mapped, hero.fieldOfView, level.passable, level.solid);
         }
+        // Auto-clear must actually investigate magically mapped areas, too.
+        boolean[] mapped = BlastSettings.autoClear() && Dungeon.branch == 0
+                && !BlastAutoClear.returning(hero) ? level.visited : level.mapped;
         int goal = roaming.chooseDestination(hero.pos, level.width(), safe, distances,
-                level.visited, level.mapped, hero.fieldOfView, level.solid);
+                level.visited, mapped, hero.fieldOfView, level.solid);
         return goal < 0 ? -1 : firstStep(goal, safe, distances);
     }
 }
