@@ -66,6 +66,7 @@ final class BlastAutoClear {
 
     private static Action approachWell(Hero hero, Level level, WeakFloorRoom room,
                                        boolean[] safe, int[] distances) {
+        int door = level.pointToCell(room.entrance());
         int stand = -1;
         int pit = -1;
         int shortest = Integer.MAX_VALUE;
@@ -78,7 +79,8 @@ final class BlastAutoClear {
                 for (int offset : PathFinder.NEIGHBOURS8) {
                     int next = cell + offset;
                     if (!level.insideMap(next) || !level.passable[next] || level.pit[next]
-                            || !safe[next] || distances[next] >= shortest) continue;
+                            || !safe[next] || distances[next] >= shortest
+                            || (next != door && ((RegularLevel) level).room(next) != room)) continue;
                     stand = next;
                     pit = cell;
                     shortest = distances[next];
