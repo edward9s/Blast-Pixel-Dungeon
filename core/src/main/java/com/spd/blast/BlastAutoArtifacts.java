@@ -5,6 +5,15 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Healing;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Slow;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vertigo;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
@@ -12,6 +21,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolki
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband;
@@ -29,6 +39,13 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.traps.TenguDartTrap;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.ConeAOE;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Rotberry;
+import com.shatteredpixel.shatteredpixeldungeon.plants.Blindweed;
+import com.shatteredpixel.shatteredpixeldungeon.plants.Mageroyal;
+import com.shatteredpixel.shatteredpixeldungeon.plants.Sorrowmoss;
+import com.shatteredpixel.shatteredpixeldungeon.plants.Starflower;
+import com.shatteredpixel.shatteredpixeldungeon.plants.Stormvine;
+import com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass;
+import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Point;
 
@@ -54,11 +71,17 @@ final class BlastAutoArtifacts {
         MasterThievesArmband armband = usable(hero, MasterThievesArmband.class);
         HolyTome tome = usable(hero, HolyTome.class);
         TimekeepersHourglass hourglass = usable(hero, TimekeepersHourglass.class);
-        if (armband == null && tome == null && hourglass == null) return false;
+        SandalsOfNature sandals = usable(hero, SandalsOfNature.class);
+        DriedRose rose = usable(hero, DriedRose.class);
+        if (armband == null && tome == null && hourglass == null && sandals == null && rose == null) return false;
         List<Mob> targets = BlastAutoCombat.enemies(hero);
         targets.removeIf(target -> !hero.fieldOfView[target.pos]);
         if (!targets.isEmpty() && hero.invisible == 0 && safe[hero.pos]
                 && hourglass != null && hourglass.blastFreeze(hero)) return true;
+        if (!targets.isEmpty() && hero.invisible == 0 && safe[hero.pos]) {
+            if (rose != null && rose.blastSummon(hero, safe)) return true;
+            if (sandals != null && activateSandals(hero, sandals, targets)) return true;
+        }
         for (Mob target : targets) {
             if (armband != null && armband.blastSteal(hero, target)) return true;
         }
@@ -74,11 +97,58 @@ final class BlastAutoArtifacts {
         // Scrying and spells dispel existing stealth before it can train the cloak.
         if (hero.invisible > 0) return false;
 
+        DriedRose rose = usable(hero, DriedRose.class);
+        if (rose != null && !Dungeon.level.locked && rose.blastSummon(hero, safe)) return true;
+        SandalsOfNature sandals = usable(hero, SandalsOfNature.class);
+        if (sandals != null && activateSandals(hero, sandals, Collections.emptyList())) return true;
+
         TalismanOfForesight talisman = usable(hero, TalismanOfForesight.class);
         if (talisman != null && talisman.blastCanScry(hero) && scry(hero, talisman)) return true;
 
         HolyTome tome = usable(hero, HolyTome.class);
         return tome != null && BlastAutoCleric.cast(tome, hero, Collections.emptyList(), safe);
+    }
+
+    /** Only use plant effects whose target and consequences are predictable. */
+    private static boolean activateSandals(Hero hero, SandalsOfNature sandals, List<Mob> targets) {
+        Class<?> seed = sandals.curSeedEffect;
+        int cell = hero.pos;
+        if (seed == Mageroyal.Seed.class) {
+            if (hero.buff(Poison.class) == null && hero.buff(Bleeding.class) == null
+                    && hero.buff(Blindness.class) == null && hero.buff(Cripple.class) == null
+                    && hero.buff(Slow.class) == null && hero.buff(Vertigo.class) == null) return false;
+        } else if (seed == Sungrass.Seed.class) {
+            // Ordinary sungrass requires standing still; the warden can heal while moving.
+            if (hero.subClass != HeroSubClass.WARDEN || hero.HP * 2 > hero.HT
+                    || hero.buff(Healing.class) != null) return false;
+        } else if (seed == Starflower.Seed.class) {
+            if (targets.isEmpty() || hero.buff(Bless.class) != null) return false;
+        } else if (seed == Swiftthistle.Seed.class) {
+            if (targets.isEmpty() || hero.buff(Swiftthistle.TimeBubble.class) != null
+                    || hero.buff(TimekeepersHourglass.timeFreeze.class) != null) return false;
+        } else if (seed == Sorrowmoss.Seed.class || seed == Blindweed.Seed.class
+                || seed == Stormvine.Seed.class) {
+            cell = -1;
+            for (Mob target : targets) {
+                if (Dungeon.level.distance(hero.pos, target.pos) > 3
+                        || Actor.findChar(target.pos) != target) continue;
+                if (seed == Sorrowmoss.Seed.class
+                        && (target.buff(Poison.class) != null || target.isImmune(Poison.class))) continue;
+                if (seed == Blindweed.Seed.class
+                        && (target.buff(Blindness.class) != null || target.isImmune(Blindness.class))) continue;
+                if (seed == Stormvine.Seed.class
+                        && (target.buff(Vertigo.class) != null || target.isImmune(Vertigo.class))) continue;
+                cell = target.pos;
+                break;
+            }
+            if (cell < 0) return false;
+        } else {
+            return false;
+        }
+        if (!sandals.blastActivate(hero, cell)) return false;
+        BlastLog.debug("auto-artifact item=SandalsOfNature action=activate seed="
+                + seed.getSimpleName() + " target=" + cell);
+        return true;
     }
 
     static boolean feed(Hero hero) {
