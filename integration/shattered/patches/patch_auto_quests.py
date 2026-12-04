@@ -131,7 +131,7 @@ def patch_blacksmith(s):
         return !Quest.given;
     }
 
-    public boolean blastQuest(Hero hero) {
+    public boolean blastQuest(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero hero) {
         if (!blastQuestReady() || !canInteract(hero)) return false;
         if (!acceptQuest()) hero.spendAndNext(1f);
         return true;
