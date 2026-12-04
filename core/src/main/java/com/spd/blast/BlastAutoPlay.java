@@ -1185,6 +1185,18 @@ public final class BlastAutoPlay {
             return hero.curAction == null;
         }
 
+        // A full backpack should use a reachable shop before throwing saleable gear.
+        if (safeToUseItem && BlastSettings.autoClear() && Dungeon.branch == 0
+                && !BlastAutoClear.returning(hero)
+                && hero.belongings.backpack.items.size() >= hero.belongings.backpack.capacity()
+                && BlastAutoEquipment.hasSellableSpares(hero)
+                && BlastAutoShop.finishShopping(hero, idleSafe, idleDistances)) {
+            debugDecision = "auto-clear-shop";
+            progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
+            roaming.clearDestination();
+            return hero.curAction == null;
+        }
+
         // Clear spares before ordinary loot can lead the hero away from the chasm.
         if (safeToUseItem) {
             BlastAutoChasmDisposal.Action disposal =
@@ -1379,6 +1391,10 @@ public final class BlastAutoPlay {
                 roaming.clearDestination();
                 debugDecision = clearAction == BlastAutoClear.Action.FALL ? "auto-clear-fall" : "auto-clear";
                 progress.intent(BlastAutoProgressGuard.Intent.TRAVEL);
+                if (clearAction == BlastAutoClear.Action.SHOP) {
+                    debugDecision = "auto-clear-shop";
+                    return hero.curAction == null;
+                }
                 return clearAction == BlastAutoClear.Action.FALL;
             }
         }

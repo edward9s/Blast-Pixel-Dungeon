@@ -15,7 +15,7 @@ import com.watabou.utils.PathFinder;
 
 /** Main-dungeon progression; native stairs retain their own quest and ending logic. */
 final class BlastAutoClear {
-    enum Action { NONE, MOVE, FALL }
+    enum Action { NONE, MOVE, FALL, SHOP }
 
     private BlastAutoClear() {}
 
@@ -95,6 +95,10 @@ final class BlastAutoClear {
         // unexplored tiles on old floors or repeated farming to finish again.
         if (!returning && !explored(level, hero.fieldOfView,
                 BlastAutoToxicRoom.explorationExemptions(hero, level))) return Action.NONE;
+
+        // Reevaluate live stock, payment and capacity only after all floor tasks.
+        // The ordinary shop policy is shared; never wait here for resources to regenerate.
+        if (!returning && BlastAutoShop.finishShopping(hero, safe, distances)) return Action.SHOP;
 
         // Native Chasm.heroFall uses the room type, not the visual WellID blob.
         // Once the floor has been explored, never fall back to stairs on this room.
