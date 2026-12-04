@@ -17,7 +17,7 @@ def insert(source: str, anchor: str, method: str) -> str:
 
 def patch_talisman(source: str) -> str:
     start = "\t\t\t\t//enforces at least 2 tiles of distance\n"
-    end = "\t\t\t\tfloat discoveredTiles = 0;"
+    end = "\t\t\t\tint earnedExp = 0;"
     if source.count(start) != 1 or source.count(end) != 1:
         raise ValueError("expected the native scry targeting and discovery code")
     first = source.index(start)
@@ -43,6 +43,14 @@ def patch_talisman(source: str) -> str:
     source = insert(source, "\tpublic CellSelector.Listener scry", r"""
         public boolean blastCanScry(Hero hero) {
             return charge >= 5 && actions(hero).contains(AC_SCRY);
+        }
+
+        public boolean blastScryFullCharge() {
+            return charge >= chargeCap;
+        }
+
+        public float blastScryRange() {
+            return maxDist();
         }
 
         public ConeAOE blastScryPreview(Hero hero, int target) {
