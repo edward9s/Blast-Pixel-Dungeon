@@ -3,7 +3,7 @@
 from pathlib import Path
 import unittest
 
-from integration.shattered.patches.patch_auto_artifacts import patch_hourglass
+from integration.shattered.patches.patch_auto_artifacts import patch_hourglass, patch_rose
 
 ROOT = Path(__file__).resolve().parents[1]
 AUTO = ROOT / "core/src/main/java/com/spd/blast/BlastAutoArtifacts.java"
@@ -84,6 +84,44 @@ class AutoArtifactUseTests(unittest.TestCase):
         self.assertIn("BlastAutoMobility.freezeEscape(hero, PathFinder.distance[exit])", play)
         self.assertIn("BlastAutoMobility.escapeThreat(hero, lastAttacker.pos, step, safe)", play)
         self.assertIn("BlastAutoMobility.shortcut(hero, roaming.destination(), idleSafe, idleDistances)", play)
+
+    def test_rose_shares_manual_summon_and_filters_spawn_cells(self):
+        fixture = (
+            "class DriedRose {\n"
+            "\t\t\t\tif (spawnPoints.size() > 0) {\n"
+            "\t\t\t\t\tghost = new GhostHero( this );\n"
+            "\t\t\t\t\tcharge = 0;\n"
+            "\t\t\t\t} else\n"
+            '\t\t\t\t\tGLog.i( Messages.get(this, "no_space") );\n'
+            "\tprivate void findGhost(){\n"
+        )
+        result = patch_rose(fixture)
+        self.assertEqual(result.count("ghost = new GhostHero( this );"), 1)
+        self.assertEqual(result.count("summon(hero, spawnPoints);"), 2)
+        self.assertIn("actions(hero).contains(AC_SUMMON)", result)
+        self.assertIn("safe[cell]", result)
+        self.assertIn("!Dungeon.level.pit[cell]", result)
+        self.assertIn("Dungeon.level.traps.get(cell) == null", result)
+        self.assertIn("Dungeon.level.plants.get(cell) == null", result)
+        self.assertIn("if (spawnPoints.isEmpty()) return false;", result)
+        with self.assertRaises(ValueError):
+            patch_rose(fixture.replace("new GhostHero( this )", "new GhostHero()"))
+
+    def test_sandals_only_use_contextual_effects(self):
+        source = AUTO.read_text(encoding="utf-8")
+        patch = (ROOT / "integration/shattered/patches/patch_auto_artifacts.py").read_text(encoding="utf-8")
+        self.assertIn("rose.blastSummon(hero, safe)", source)
+        self.assertIn("usable(hero, DriedRose.class)", source)
+        self.assertIn("usable(hero, SandalsOfNature.class)", source)
+        self.assertIn("hero.subClass != HeroSubClass.WARDEN", source)
+        self.assertIn("hero.buff(Healing.class) != null", source)
+        self.assertIn("target.isImmune(Poison.class)", source)
+        self.assertIn("target.isImmune(Blindness.class)", source)
+        self.assertIn("target.isImmune(Vertigo.class)", source)
+        self.assertIn("sandals.blastActivate(hero, cell)", source)
+        self.assertIn("actions(hero).contains(AC_ROOT)", patch)
+        self.assertIn("Dungeon.level.distance(hero.pos, cell) > 3", patch)
+        self.assertIn("cellSelector.onSelect(cell)", patch)
 
     def test_native_anchor_changes_fail_fast(self):
         with self.assertRaises(ValueError):
