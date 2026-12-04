@@ -537,11 +537,12 @@ final class BlastAutoEquipment {
         return sellSpares(hero, shop, null);
     }
 
-    /** Preserve the selected chasm spare from the post-strength clearance sale. */
-    static boolean sellSpares(Hero hero, Shopkeeper shop, Item chasmSpare) {
-        if (hero.belongings.lostInventory()) return false;
-        Alchemize spell = shop == null ? availableAlchemize(hero) : null;
-        if (shop == null && spell == null) return false;
+    /** Preview exactly the same sale candidates without consuming the cleanup flag. */
+    static boolean hasSellableSpares(Hero hero) {
+        return !hero.belongings.lostInventory() && !saleBatchForCleanup(hero, null).isEmpty();
+    }
+
+    private static ArrayList<Item> saleBatchForCleanup(Hero hero, Item chasmSpare) {
         ArrayList<Item> batch = saleBatch(hero, null);
         if (pendingStrengthCleanup) {
             int strength = hero.STR();
@@ -550,8 +551,17 @@ final class BlastAutoEquipment {
                         && isUnwearableForSale(item, strength)
                         && Shopkeeper.canSell(item) && !batch.contains(item)) batch.add(item);
             }
-            pendingStrengthCleanup = false;
         }
+        return batch;
+    }
+
+    /** Preserve the selected chasm spare from the post-strength clearance sale. */
+    static boolean sellSpares(Hero hero, Shopkeeper shop, Item chasmSpare) {
+        if (hero.belongings.lostInventory()) return false;
+        Alchemize spell = shop == null ? availableAlchemize(hero) : null;
+        if (shop == null && spell == null) return false;
+        ArrayList<Item> batch = saleBatchForCleanup(hero, chasmSpare);
+        pendingStrengthCleanup = false;
         if (batch.isEmpty()) return false;
         if (shop != null) {
             int gold = Dungeon.gold;
