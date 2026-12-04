@@ -2,7 +2,7 @@
 
 本文件記錄 Blast Pixel Dungeon 的自動操作規則，供維護、修改與回歸測試使用。版本及建置流程見 [DEVELOPMENT.md](DEVELOPMENT.md)；玩家操作說明見 [README.md](../README.md)。
 
-基準：SPD v4.0.2，BPD main `e1972c9`（PR #235）。以下區分現有實作與尚未合併的變更；本文件不改變任何遊戲行為。各模組仍須遵循原版物品動作、回合消耗及事件回呼。
+基準：SPD v4.0.2，BPD main `ec6cfa3`（已合併 PR #236、#237）。本文件不改變任何遊戲行為。各模組仍須遵循原版物品動作、回合消耗及事件回呼。
 
 ## 1. 基本原則
 
@@ -62,11 +62,11 @@
 - 不撿取用來保持門開啟的物品，直到拆陷阱流程解除保留；不撿回已放置的儀式蠟燭或水晶房暫存物。
 - 原版撿拾失敗會給該物品 20 回合重試冷卻。
 
-### 神器撿拾（PR #236，尚未合併於本文件基準）
+### 神器撿拾
 
-預定規則：所有 Artifact 子類，只要實際 `cursed == false`，即可列為一般自動撿拾候選，不要求已鑑定，也不限制等級。仍須符合背包容量及安全路徑等通用條件。
+所有 Artifact 子類，只要實際 `cursed == false`，即可列為一般自動撿拾候選，不要求已鑑定，也不限制等級。仍須符合背包容量及安全路徑等通用條件。
 
-基準版本目前尚未包含這項一般撿拾規則；解除毒氣陷阱格的神器／水袋回收例外已實作。PR #236 保留該例外，並且**不變更深淵投擲豁免或自動裝備**。合併該 PR 後以上預定規則即生效。
+解除毒氣陷阱格的神器／水袋回收例外仍然適用。一般神器撿拾規則**不變更深淵投擲豁免或自動裝備**。
 
 程式：[BlastAutoPickup](../core/src/main/java/com/spd/blast/BlastAutoPickup.java)、[BlastAutoPickupPolicy](../core/src/main/java/com/spd/blast/BlastAutoPickupPolicy.java)。
 
@@ -124,7 +124,7 @@
 - 暗影斗篷（CloakOfShadows）及聖典（HolyTome）因原版 unique 屬性而豁免。
 - 蓄血聖杯、豐饒之角、時光沙漏、先見護符、乾枯玫瑰、虛無鎖鏈、神偷臂章、自然之履、不穩定魔典、煉金工具箱、骷髏鑰匙：未裝備且未放快捷欄時，符合通用候選條件便可能被丟入深淵。
 - 非 unique 神器沒有額外的等級、種類、詛咒或實用性保護，+10 也可能投擲。要保留某件神器，可放入快捷欄或裝備。
-- PR #236 加入未詛咒神器的一般自動撿拾後，可在下一層依撿拾條件重新取得；不保證有容量、路徑安全或必定立即撿回。
+- 未受詛咒的神器可在下一層依撿拾條件重新取得；不保證有容量、路徑安全或必定立即撿回。
 
 程式：[BlastAutoChasmDisposal](../core/src/main/java/com/spd/blast/BlastAutoChasmDisposal.java)、BlastAutoEquipment.spareForChasm。
 
