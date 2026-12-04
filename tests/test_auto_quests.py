@@ -1,0 +1,66 @@
+from pathlib import Path
+import unittest
+
+from integration.shattered.patches.patch_auto_quests import patch_reward, patch_mining, patch_caves
+
+ROOT = Path(__file__).resolve().parents[1]
+JAVA = ROOT / "core/src/main/java/com/spd/blast"
+QUESTS = (JAVA / "BlastAutoQuests.java").read_text(encoding="utf-8")
+PLAY = (JAVA / "BlastAutoPlay.java").read_text(encoding="utf-8")
+CLEAR = (JAVA / "BlastAutoClear.java").read_text(encoding="utf-8")
+PICKUP = (JAVA / "BlastAutoPickup.java").read_text(encoding="utf-8")
+PATCH = (ROOT / "integration/shattered/patches/patch_auto_quests.py").read_text(encoding="utf-8")
+
+
+class AutoQuestTests(unittest.TestCase):
+    def test_scope_and_priority(self):
+        self.assertIn("BlastSettings.testAutoPlay() && BlastSettings.autoClear()", QUESTS)
+        self.assertIn("!BlastAutoPlay.manualActionActive(hero)", QUESTS)
+        self.assertIn("!returning && BlastAutoQuests.pending(hero)", CLEAR)
+        self.assertLess(PLAY.index("BlastAutoQuests.chooseTravel(hero, travelSafe, travelDistances)"),
+                        PLAY.index("BlastAutoClear.chooseAction(hero"))
+        self.assertIn("if (safeToUseItem && BlastSettings.autoClear())", PLAY)
+
+    def test_quest_reward_order(self):
+        self.assertIn("Quest.weapon.trueLevel() > Quest.armor.trueLevel() ? Quest.weapon : Quest.armor", PATCH)
+        self.assertIn("WandOfLightning", QUESTS)
+        self.assertIn("WandOfDisintegration", QUESTS)
+        self.assertIn("WandOfFireblast", QUESTS)
+        self.assertIn("first.trueLevel() >= second.trueLevel()", QUESTS)
+        self.assertIn("grantReward(", PATCH)
+        self.assertIn("reward.doPickUp( Dungeon.hero )", PATCH)
+
+    def test_mining_uses_native_completion(self):
+        self.assertIn("Blacksmith.Quest.bossBeaten() && BlastAutoBlacksmith.goldCollected()", QUESTS)
+        self.assertIn("gold.quantity() >= 40", QUESTS)
+        self.assertIn("hero.belongings.getItem(Pickaxe.class) != null", QUESTS)
+        result = patch_mining("\t\t\tString warnText;")
+        self.assertIn("BlastAutoQuests.miningFinished(hero)", result)
+        self.assertIn("Blacksmith.Quest.complete();", result)
+        result = patch_caves("\t\t\t\tfinal Pickaxe pick = hero.belongings.getItem(Pickaxe.class);")
+        self.assertIn("Blacksmith.Quest.start();", result)
+        self.assertIn("return super.activateTransition(hero, transition);", result)
+
+    def test_vault_requires_native_full_score(self):
+        self.assertIn("hero.belongings.getItem(ImpStatue.class) == null", QUESTS)
+        self.assertIn("!room.elementalWasSummoned()", QUESTS)
+        self.assertIn("mob instanceof VaultTokenDoor || mob instanceof VaultBossElemental", QUESTS)
+        self.assertIn("score != 4000", PATCH)
+        self.assertIn("canPreserve(reward, score)", PATCH)
+        self.assertIn("leaveVault(reward, score);", PATCH)
+        self.assertIn("AlchemistsToolkit || item instanceof HornOfPlenty) return 5", QUESTS)
+        self.assertIn("item instanceof Artifact) return 4", QUESTS)
+        self.assertIn("RingOfWealth || item instanceof RingOfSharpshooting) return 3", QUESTS)
+        self.assertIn("BlastAutoQuests.reserveVaultSpace(hero, item)", PICKUP)
+        self.assertIn("item instanceof ImpStatue) return 8", PICKUP)
+        self.assertIn("item instanceof DwarfToken) return 7", PICKUP)
+
+    def test_missing_native_anchor_fails(self):
+        with self.assertRaises(ValueError):
+            patch_reward("class WndSadGhost {}", "ghost")
+        with self.assertRaises(ValueError):
+            patch_mining("class MiningLevel {}")
+
+
+if __name__ == "__main__":
+    unittest.main()
