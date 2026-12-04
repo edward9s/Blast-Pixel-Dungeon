@@ -24,9 +24,10 @@ Setting Blast to an older version than the latest published official Blast relea
 
 ## Unlimited blacksmith favor
 
-The Blast tab exposes **Infinite blacksmith favor** directly below Debug log.
-The setting is global, persistent, off by default, and independent of Debug log,
-hidden test options and auto-play. Once the native blacksmith quest is
+The Blast tab exposes **Infinite blacksmith favor** among the hidden test options,
+paired with Auto farming immediately before the final Auto play / Auto clear row.
+The setting is global, persistent, off by default, and independent of auto-play.
+Hiding the test options disables it. Once the native blacksmith quest is
 completed, all favor-priced services remain available without charging the
 saved favor balance. Native service eligibility, reward selection and escalating
 prices remain unchanged. Cash-out is limited to real earned favor, and turning
