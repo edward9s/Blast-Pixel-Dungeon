@@ -22,7 +22,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Pylon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RotHeart;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RotLasher;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalMimic;
@@ -51,6 +53,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfRegrowth;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
+import com.shatteredpixel.shatteredpixeldungeon.levels.CavesBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfPrismaticLight;
@@ -84,6 +87,21 @@ final class BlastAutoCombat {
             if (approach != Action.NONE) return approach;
         }
         return Action.NONE;
+    }
+
+    static Mob cavesBossTarget(Hero hero) {
+        if (!(Dungeon.level instanceof CavesBossLevel) || !Dungeon.level.locked) return null;
+
+        for (Mob mob : Dungeon.level.mobs) {
+            if (!(mob instanceof DM300) || !mob.isAlive()) continue;
+            if (!((DM300) mob).isSupercharged()) return canTarget(hero, mob) ? mob : null;
+
+            for (Mob pylon : Dungeon.level.mobs) {
+                if (pylon instanceof Pylon && canTarget(hero, pylon)) return pylon;
+            }
+            break;
+        }
+        return null;
     }
 
     static Action interceptCrystalMimic(Hero hero, boolean[] safe, int[] distances) {

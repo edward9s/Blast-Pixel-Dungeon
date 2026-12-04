@@ -5,9 +5,13 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Pylon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Skeleton;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DemonSpawner;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief;
@@ -27,13 +31,16 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfTransfusion;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.CavesBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.watabou.noosa.Game;
 import com.watabou.utils.SparseArray;
 
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 
 /** Regression checks for sleeping-enemy protection and bounded LOS memory. */
@@ -191,6 +198,104 @@ public final class BlastAutoCombatTest {
                 "unseen loot in the cone must still block fire");
     }
 
+    private static void cavesBossPhases() {
+        Actor.clear();
+        Notes.reset();
+        Dungeon.depth = 15;
+        Dungeon.branch = 0;
+        Level floor = Dungeon.level = new CavesBossLevel();
+        floor.setSize(33, 42);
+        floor.mobs = new HashSet<>();
+        floor.heaps = new SparseArray<>();
+        floor.plants = new SparseArray<>();
+        floor.traps = new SparseArray<>();
+        floor.blobs = new HashMap<>();
+        floor.locked = true;
+
+        int width = floor.width();
+        int start = 3 + 20 * width;
+        int wire = start + 1;
+        int water = start + 1 - width;
+        int detour = start + width;
+        Hero hero = Dungeon.hero = new Hero();
+        hero.pos = start;
+        hero.fieldOfView = floor.heroFOV;
+        Actor.add(hero);
+
+        DM300 boss = new DM300() {
+            @Override public boolean isInvulnerable(Class effect) {
+                // The headless test skips the native one-time warning.
+                return isSupercharged() || super.isInvulnerable(effect);
+            }
+        };
+        boss.pos = start - 1;
+        boss.state = boss.HUNTING;
+        Pylon first = new Pylon();
+        first.pos = start + 8;
+        Pylon second = new Pylon();
+        second.pos = start - width;
+        for (Mob mob : Arrays.asList(boss, first, second)) {
+            floor.mobs.add(mob);
+            Actor.add(mob);
+        }
+        floor.passable[boss.pos] = floor.passable[second.pos] = true;
+        Arrays.fill(floor.passable, start, first.pos + 1, true);
+        for (int cell : new int[] {water, detour, detour + width + 1,
+                detour + width + 2, detour + 3}) {
+            floor.passable[cell] = true;
+        }
+        for (int cell = 0; cell < floor.length(); cell++) {
+            if (floor.passable[cell]) floor.map[cell] = Terrain.EMPTY;
+        }
+        floor.map[wire] = Terrain.INACTIVE_TRAP;
+        floor.map[water] = Terrain.WATER;
+        hero.fieldOfView[boss.pos] = hero.fieldOfView[second.pos] = true;
+        check(true, !BlastAutoPlay.chooseAction(hero)
+                        && hero.curAction instanceof HeroAction.Attack
+                        && ((HeroAction.Attack) hero.curAction).target == boss,
+                "DM-300 is the target before supercharging");
+
+        boss.supercharged = true;
+        first.alignment = Char.Alignment.ENEMY;
+        first.state = first.HUNTING;
+        CavesBossLevel.PylonEnergy energy = new CavesBossLevel.PylonEnergy();
+        energy.cur = new int[floor.length()];
+        energy.cur[wire] = energy.volume = 1;
+        floor.water[water] = true;
+        floor.blobs.put(CavesBossLevel.PylonEnergy.class, energy);
+        check(true, !BlastAutoPlay.chooseAction(hero)
+                        && hero.curAction instanceof HeroAction.Move
+                        && hero.curAction.dst == detour,
+                "an unseen active pylon takes priority over retreat via a dry route");
+        for (int turns = 0; !floor.adjacent(hero.pos, first.pos) && turns < 12; turns++) {
+            check(true, hero.curAction instanceof HeroAction.Move
+                            && hero.curAction.dst != wire && hero.curAction.dst != water,
+                    "pylon pursuit stays off live wires and water");
+            hero.pos = hero.curAction.dst;
+            BlastAutoPlay.chooseAction(hero);
+        }
+        check(true, floor.adjacent(hero.pos, first.pos), "the dry detour reaches attack range");
+        hero.fieldOfView[first.pos] = true;
+        check(true, !BlastAutoPlay.chooseAction(hero)
+                        && hero.curAction instanceof HeroAction.Attack
+                        && ((HeroAction.Attack) hero.curAction).target == first,
+                "attack the active pylon from dry ground");
+
+        Actor.remove(first);
+        floor.mobs.remove(first);
+        boss.supercharged = false;
+        Arrays.fill(hero.fieldOfView, false);
+        check(true, BlastAutoCombat.cavesBossTarget(hero) == boss
+                        && !BlastAutoPlay.chooseAction(hero)
+                        && hero.curAction instanceof HeroAction.Move,
+                "resume pursuit of DM-300 when the first pylon falls");
+        boss.supercharged = true;
+        second.alignment = Char.Alignment.ENEMY;
+        second.state = second.HUNTING;
+        check(true, BlastAutoCombat.cavesBossTarget(hero) == second,
+                "read the newly active pylon on the next charge");
+    }
+
     public static void main(String[] args) {
         Game.version = "test";
         Level floor = new SewerLevel();
@@ -307,6 +412,7 @@ public final class BlastAutoCombatTest {
 
         closeCombatWands();
         outsideVisionAttacks();
+        cavesBossPhases();
         System.out.println("BlastAutoCombatTest passed");
     }
 }
