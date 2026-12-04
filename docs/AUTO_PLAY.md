@@ -214,10 +214,15 @@
 - 王冠後換裝：既有自動換裝會將符合換裝判定的較強普通護甲屬性轉移到目前的 ClassArmor，保留英雄能力、充能及既有重要刻印保護，使用與原版手動轉移共用的 transferStatsFrom。此行為不需要額外開啟自動通關。
 - 永久毒氣房例外：入口已發現、仍有永久毒氣來源且依既有撿拾規則無待處理物品時，僅略過房間內部目前有毒氣的未探索格。無毒氣地格、入口、其他房間與隱藏門仍適用原探索要求，不修改 visited／mapped，也不放寬移動安全限制。
 - 返回：取得護符並選擇留在地牢後，依持有護符或 AscensionChallenge 判斷方向，直接改往上一層，不要求舊樓層重新探索。保留原版 25F 返回挑戰確認；自動提出確認時暫停，接受後繼續自動操作，取消則保持暫停。到達 1F 地面出口時使用原版返回地面／勝利流程。
-- 透過安全路徑逐步靠近，站上合格樓梯格後使用原版 HeroAction.LvlTransition；不直接更改 Dungeon.depth。不走支線出口、不繞過原版任務、樓層封鎖或鎖住的出口。路徑阻斷或尚有未探索地格時，不強制離開。
-- 自動通關與自動農耕同時開啟時，主線以通關為優先，不主動反覆種植；仍採集已有草與植物。支線保留原有操作，需要手動進出。
+- 透過安全路徑逐步靠近，站上合格樓梯格後使用原版 HeroAction.LvlTransition；不直接更改 Dungeon.depth。普通主線下降不走支線出口；任務模組另行處理已接取的支線。不得繞過原版任務、樓層封鎖或鎖住的出口。路徑阻斷或尚有未探索地格時，不強制離開。
+- 自動通關與自動農耕同時開啟時，主線及任務支線以通關為優先，不主動反覆種植；仍採集已有草與植物。
+- 悲傷幽靈：安全時接任務，沿用原版任務敵人生成；完成原版擊殺條件後回去領獎，按真實升級等級比較武器與護甲，同級優先護甲。原版附魔、刻印、鑑定、背包滿掉落及任務結算保留。
+- 老杖匠：接任務並取得對應屍塵、元素餘燼或腐莓後回去領取法杖。雷霆、解離、焰浪、冰霜、腐蝕等高攻擊型優先，同類優先真實等級高者；沿用原版領獎消耗及完成紀錄。
+- 巨魔鐵匠：接任務取得十字鎬後前往原版礦區支線入口；沿用自動操作的採礦及首領處理；打倒首領、取完暗金塊（至少 40）且仍持有十字鎬才自動原路上樓，以原版 Quest.complete 結算人情。人情兌換維持手動。
+- 小惡魔：接新式寶庫任務後進入原版支線，保留暫存英雄物品、戰鬥、代幣門、鏡子、機關和撿拾機制。留出雕像及獎勵背包空間；取得雕像並查看最終獎勵後，依原版 4,000 分結算並使用 EscapeCrystal 帶出一件合法物品。優先煉金工具箱／豐饒之角，再其他神器、財富／神射之戒、其他裝備或消耗品；同順位比較真實等級。未達 4,000 分不自動逃離，避免低於原版 1,000 分開店門檻。不更改原版評分或帶出限制。
+- 未完成的主線 NPC 任務阻止普通下降；任務啟動、領獎及支線出入只屬自動通關。僅開啟自動操作時保留既有手動任務流程。
 
-程式：[BlastAutoProgression](../core/src/main/java/com/spd/blast/BlastAutoProgression.java)、[BlastAutoClear](../core/src/main/java/com/spd/blast/BlastAutoClear.java)、[BlastAutoPlay](../core/src/main/java/com/spd/blast/BlastAutoPlay.java)。
+程式：[BlastAutoQuests](../core/src/main/java/com/spd/blast/BlastAutoQuests.java)、[BlastAutoProgression](../core/src/main/java/com/spd/blast/BlastAutoProgression.java)、[BlastAutoClear](../core/src/main/java/com/spd/blast/BlastAutoClear.java)、[BlastAutoPlay](../core/src/main/java/com/spd/blast/BlastAutoPlay.java)。
 
 ## 11. 維護與驗證
 
