@@ -1327,11 +1327,12 @@ public final class BlastAutoPlay {
         if (BlastSettings.autoClear() && safeToUseItem) {
             boolean[] travelSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.TRAVEL);
             int[] travelDistances = navigationDistances(hero.pos, safe, distances, travelSafe);
-            if (BlastAutoClear.chooseAction(hero, travelSafe, travelDistances)) {
+            BlastAutoClear.Action clearAction = BlastAutoClear.chooseAction(hero, travelSafe, travelDistances);
+            if (clearAction != BlastAutoClear.Action.NONE) {
                 roaming.clearDestination();
-                debugDecision = "auto-clear";
+                debugDecision = clearAction == BlastAutoClear.Action.FALL ? "auto-clear-fall" : "auto-clear";
                 progress.intent(BlastAutoProgressGuard.Intent.TRAVEL);
-                return false;
+                return clearAction == BlastAutoClear.Action.FALL;
             }
         }
 
