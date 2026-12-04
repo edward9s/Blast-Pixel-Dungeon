@@ -7,7 +7,12 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
 import com.shatteredpixel.shatteredpixeldungeon.items.Dewdrop;
 import com.shatteredpixel.shatteredpixeldungeon.items.EnergyCrystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.CrystalKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
@@ -200,7 +205,23 @@ public final class BlastAutoPickupTest {
         Dungeon.hero = null;
     }
 
+    private static void testArtifactPickup() {
+        for (Artifact artifact : new Artifact[]{new DriedRose(), new ChaliceOfBlood(),
+                new CloakOfShadows(), new HornOfPlenty(), new TimekeepersHourglass()}) {
+            check(true, artifact);
+            if (BlastAutoPickup.bypassesBackpack(artifact, BLAST_INSTANT)) {
+                throw new AssertionError("Artifacts must require inventory space");
+            }
+            artifact.cursed = true;
+            check(false, artifact);
+            if (BlastAutoPickup.isPickupType(artifact, item -> true)) {
+                throw new AssertionError("Cursed artifact bypassed ordinary pickup selection");
+            }
+        }
+    }
+
     public static void main(String[] args) {
+        testArtifactPickup();
         testProgressionPickup();
         check(true, new Dewdrop());
         check(true, new Gold());
@@ -251,7 +272,9 @@ public final class BlastAutoPickupTest {
             throw new AssertionError("Magical Catalyst must require space in the backpack");
         }
         Heap catalystHeap = new Heap();
-        catalystHeap.items.add(new DriedRose());
+        DriedRose cursedRose = new DriedRose();
+        cursedRose.cursed = true;
+        catalystHeap.items.add(cursedRose);
         catalystHeap.items.add(catalyst);
         if (BlastAutoPickup.firstEligibleItem(catalystHeap,
                 item -> BlastAutoPickup.isPickupType(item, BLAST_INSTANT)) != catalyst) {
@@ -275,7 +298,7 @@ public final class BlastAutoPickupTest {
 
         // A non-pickable item on top must not hide collectible loot below it.
         Heap heap = new Heap();
-        Item covered = new DriedRose();
+        Item covered = cursedRose;
         Item gold = new Gold();
         heap.items.add(covered);
         heap.items.add(gold);

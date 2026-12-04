@@ -16,6 +16,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown;
 import com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack;
 import com.shatteredpixel.shatteredpixeldungeon.items.TengusMask;
 import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
@@ -307,6 +308,7 @@ public final class BlastAutoPickup {
                 || item instanceof SpiritBow || item instanceof CorpseDust || item instanceof Embers) return true;
         if (item instanceof Bomb || item instanceof BlastDeathBomb) return !uncollectibleBomb(item);
         if (item instanceof Wand) return !item.cursed && BlastAutoCombat.supportsWand((Wand) item);
+        if (item instanceof Artifact) return !item.cursed;
         if (item instanceof Ring) {
             return item instanceof RingOfWealth
                     || item instanceof RingOfSharpshooting
