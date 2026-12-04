@@ -27,6 +27,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.quest.CeremonialCandle;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.CorpseDust;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.Embers;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.EscapeCrystal;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.ImpStatue;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.DwarfToken;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEnergy;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
@@ -161,6 +164,11 @@ public final class BlastAutoPickup {
     }
 
     private static int pickupPriority(Item item) {
+        if (BlastAutoQuests.vaultActive()) {
+            if (item instanceof ImpStatue) return 8;
+            if (item instanceof DwarfToken) return 7;
+            if (BlastAutoQuests.rewardPriority(item) >= 3) return 6;
+        }
         if (item instanceof LostBackpack) return 6;
         if (isProgressionItem(item)) return 5;
         if (item instanceof SpiritBow) return 4;
@@ -304,7 +312,8 @@ public final class BlastAutoPickup {
     }
 
     static boolean isPickupType(Item item, Predicate<Item> instantPickup) {
-        if (isProgressionItem(item) || item instanceof LostBackpack
+        if (isProgressionItem(item) || (BlastSettings.autoClear() && item instanceof Pickaxe)
+                || item instanceof LostBackpack
                 || item instanceof SpiritBow || item instanceof CorpseDust || item instanceof Embers) return true;
         if (item instanceof Bomb || item instanceof BlastDeathBomb) return !uncollectibleBomb(item);
         if (item instanceof Wand) return !item.cursed && BlastAutoCombat.supportsWand((Wand) item);
@@ -365,6 +374,7 @@ public final class BlastAutoPickup {
             bomb.blastSetManiacCharge(((Bomb) item).blastManiacCharge());
             item = bomb;
         }
+        if (BlastAutoQuests.reserveVaultSpace(hero, item)) return false;
         Bag backpack = hero.belongings.backpack;
         if (backpack.canHold(item)) return true;
         for (Item held : backpack) {
