@@ -1108,6 +1108,10 @@ public final class BlastAutoPlay {
 
         boolean safeToUseItem = !hazardous && !specialBarriers[hero.pos]
                 && !collapsing && !attackWarningAt(hero.pos) && !hasVisibleEnemy(hero);
+        if (safeToUseItem && BlastSettings.autoClear()) {
+            debugDecision = "auto-progression";
+            if (BlastAutoProgression.chooseAction(hero)) return true;
+        }
         debugDecision = "artifact-feed";
         if (safeToUseItem && BlastAutoArtifacts.feed(hero)) return true;
 
