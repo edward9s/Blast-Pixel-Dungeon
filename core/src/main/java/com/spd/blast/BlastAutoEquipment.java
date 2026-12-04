@@ -85,6 +85,8 @@ final class BlastAutoEquipment {
 
     /** Save the last backpack slot unless the gear can be equipped, sold, or is valuable. */
     static boolean useLastSlot(Hero hero, Item item) {
+        if (BlastSettings.autoClear() && item instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe)
+            return true;
         if (!(item instanceof MeleeWeapon || item instanceof Armor)) return true;
         if (pickup(hero, item) == Pickup.SELL || isProtectedEquipment(item)) return true;
         return isUpgrade(hero, item) || roseSpare(hero, item);
