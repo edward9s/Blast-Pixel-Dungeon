@@ -128,7 +128,14 @@ def patch_hourglass(source: str) -> str:
     anchor = "\t@Override\n\tpublic void activate(Char ch)"
     source = insert(source, anchor, r"""
         public boolean blastFreeze(Hero hero) {
-            if (charge < chargeCap || activeBuff != null
+            if (charge < chargeCap) return false;
+            return blastFreezeForEscape(hero, 1);
+        }
+
+        public boolean blastFreezeForEscape(Hero hero, int steps) {
+            // Each charge gives two turns of movement at normal speed.
+            if (steps <= 0 || charge <= 0 || steps / hero.speed() > 2f * charge
+                    || activeBuff != null
                     || !actions(hero).contains(AC_ACTIVATE)) return false;
             super.execute(hero, AC_ACTIVATE);
             freezeTime();
@@ -188,6 +195,38 @@ def patch(root: Path) -> None:
                 if (charge < chargeCap || activeBuff != null
                         || !actions(hero).contains(AC_STEALTH)) return false;
                 execute(hero, AC_STEALTH);
+                return true;
+            }
+        """),
+        (artifacts / "EtherealChains.java", "\tpublic CellSelector.Listener caster", r"""
+            public int blastPullRange(Hero hero) {
+                return isEquipped(hero) && !cursed && !hero.rooted
+                        && hero.buff(MagicImmune.class) == null ? Math.max(0, charge) : 0;
+            }
+
+            public boolean blastCanPull(Hero hero, int cell) {
+                com.shatteredpixel.shatteredpixeldungeon.levels.Level level = Dungeon.level;
+                if (cell == hero.pos || !level.insideMap(cell)
+                        || !(level.visited[cell] || level.mapped[cell])
+                        || level.solid[cell] || !level.passable[cell] || level.pit[cell]
+                        || Actor.findChar(cell) != null
+                        || level.distance(hero.pos, cell) > blastPullRange(hero)) return false;
+                for (int offset : PathFinder.NEIGHBOURS8) {
+                    if (level.solid[cell + offset]) return true;
+                }
+                return false;
+            }
+
+            public boolean blastPull(Hero hero, int cell) {
+                if (!blastCanPull(hero, cell)) return false;
+                // Same topology and trajectory as the native targeting listener.
+                PathFinder.buildDistanceMap(cell, BArray.or(Dungeon.level.passable, Dungeon.level.avoid, null));
+                if (!(Dungeon.level instanceof MiningLevel)
+                        && PathFinder.distance[hero.pos] == Integer.MAX_VALUE) return false;
+                Ballistica chain = new Ballistica(hero.pos, cell, Ballistica.STOP_TARGET);
+                if (chain.collisionPos != cell) return false;
+                super.execute(hero, AC_CAST);
+                chainLocation(chain, hero);
                 return true;
             }
         """),
