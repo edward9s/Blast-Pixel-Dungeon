@@ -172,7 +172,8 @@ public final class BlastAutoQuests {
     }
 
     static boolean vaultActive() {
-        return BlastSettings.autoClear() && Dungeon.level instanceof VaultLevel;
+        return Dungeon.hero != null && automaticTransition(Dungeon.hero)
+                && Dungeon.level instanceof VaultLevel;
     }
 
     static int rewardPriority(Item item) {
@@ -202,7 +203,7 @@ public final class BlastAutoQuests {
         if (hero.belongings.getItem(ImpStatue.class) == null) {
             return free <= (rewardPriority(item) >= 3 ? 1 : 2);
         }
-        return free <= 1 && rewardPriority(item) < 3;
+        return false;
     }
 
     private static Action finishVault(Hero hero, boolean[] safe, int[] distances) {
@@ -240,6 +241,8 @@ public final class BlastAutoQuests {
             int cell = targetHeap.pos;
             if (!safe[cell] || distances[cell] == Integer.MAX_VALUE) return Action.NONE;
             if (!BlastAutoPickup.canCollectFromHeap(hero, target, BlastAutoPickupPolicy::isInstantPickup)) {
+                if (hero.belongings.backpack.items.size() < hero.belongings.backpack.capacity())
+                    return Action.NONE;
                 // Free a low-priority spare using the native drop, not a deletion.
                 for (Item spare : hero.belongings.backpack.items.toArray(new Item[0])) {
                     if (spare == best || spare.unique || spare.isEquipped(hero)
