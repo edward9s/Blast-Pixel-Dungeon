@@ -8,6 +8,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Imp;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Wandmaker;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultTokenDoor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.quest.vault.VaultBossElemental;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
@@ -210,6 +212,12 @@ public final class BlastAutoQuests {
         Level level = Dungeon.level;
         // Statue is the native full-score (4000) condition and guarantees the shop.
         if (level.locked || hero.belongings.getItem(ImpStatue.class) == null) return Action.NONE;
+        VaultFinalRoom room = (VaultFinalRoom) ((VaultLevel) level).room(VaultFinalRoom.class);
+        if (room == null || !room.elementalWasSummoned()) return Action.NONE;
+        for (Mob mob : level.mobs) {
+            if (mob.isAlive() && (mob instanceof VaultTokenDoor || mob instanceof VaultBossElemental))
+                return Action.NONE;
+        }
         EscapeCrystal crystal = hero.belongings.getItem(EscapeCrystal.class);
         if (crystal == null) return Action.NONE;
         Item best = null;
@@ -217,7 +225,6 @@ public final class BlastAutoQuests {
             if (crystal.blastCanPreserve(item) && rewardPriority(item) > 0
                     && betterReward(item, best)) best = item;
         }
-        VaultFinalRoom room = (VaultFinalRoom) ((VaultLevel) level).room(VaultFinalRoom.class);
         Heap targetHeap = null;
         Item target = best;
         if (room != null) {
