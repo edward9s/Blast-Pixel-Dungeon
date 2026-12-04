@@ -22,6 +22,16 @@ Official Release builds use the latest published SPD and SMM versions. Manual te
 
 Setting Blast to an older version than the latest published official Blast release fails immediately. Rebuilding the same Blast version does not trigger a new in-game version notification.
 
+## Unlimited blacksmith favor
+
+The Blast tab exposes **Infinite blacksmith favor** directly below Debug log.
+The setting is global, persistent, off by default, and independent of Debug log,
+hidden test options and auto-play. Once the native blacksmith quest is
+completed, all favor-priced services remain available without charging the
+saved favor balance. Native service eligibility, reward selection and escalating
+prices remain unchanged. Cash-out is limited to real earned favor, and turning
+the setting off restores normal service costs using the retained balance.
+
 ## Experimental test options
 
 These options are hidden by default and are intended for development and testing. They are not part of normal player-facing instructions.
