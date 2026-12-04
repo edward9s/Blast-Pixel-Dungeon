@@ -21,7 +21,17 @@ import com.shatteredpixel.shatteredpixeldungeon.items.quest.ImpStatue;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfSharpshooting;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth;
-import com.shatteredpixel.shatteredpixeldungeon.items.wands.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLightning;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfDisintegration;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFireblast;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfCorrosion;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfPrismaticLight;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
@@ -210,9 +220,13 @@ public final class BlastAutoQuests {
         Heap targetHeap = null;
         Item target = best;
         if (room != null) {
+            // Inspect the whole reward chamber before committing to an irreversible exit.
             for (Heap heap : level.heaps.valueList()) {
-                if (heap.type != Heap.Type.HEAP || !room.inside(level.cellToPoint(heap.pos))
-                        || !(heap.seen || hero.fieldOfView[heap.pos])) continue;
+                if (heap.type == Heap.Type.HEAP && room.inside(level.cellToPoint(heap.pos))
+                        && !(heap.seen || hero.fieldOfView[heap.pos])) return Action.NONE;
+            }
+            for (Heap heap : level.heaps.valueList()) {
+                if (heap.type != Heap.Type.HEAP || !room.inside(level.cellToPoint(heap.pos))) continue;
                 for (Item item : heap.items) {
                     if (crystal.blastCanPreserve(item) && rewardPriority(item) > 0
                             && betterReward(item, target)) {
