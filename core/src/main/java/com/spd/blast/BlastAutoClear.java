@@ -23,7 +23,7 @@ final class BlastAutoClear {
             if (!level.insideMap(cell) || !level.discoverable[cell] || level.pit[cell]) continue;
             if (level.map[cell] == Terrain.SECRET_DOOR) return false;
             if ((level.passable[cell] || level.avoid[cell])
-                    && !level.visited[cell] && !level.mapped[cell] && !visible[cell]) return false;
+                    && !level.visited[cell] && !visible[cell]) return false;
         }
         return true;
     }
