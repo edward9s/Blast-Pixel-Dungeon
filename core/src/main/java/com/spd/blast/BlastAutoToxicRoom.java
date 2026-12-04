@@ -122,6 +122,24 @@ final class BlastAutoToxicRoom {
         return false;
     }
 
+    /** Ignore only currently gassed interior cells of an already looted room
+     * with an active permanent source. Never exempt the doorway or other rooms. */
+    static boolean[] explorationExemptions(Hero hero, Level level) {
+        ToxicGasRoom room = knownRoom(level);
+        if (room == null || !anySource(level, room) || hasRoomLoot(hero, level, room)) return null;
+        Blob gas = level.blobs.get(ToxicGas.class);
+        if (gas == null || gas.volume <= 0) return null;
+
+        boolean[] exempt = new boolean[level.length()];
+        for (int y = room.top + 1; y < room.bottom; y++) {
+            for (int x = room.left + 1; x < room.right; x++) {
+                int cell = x + y * level.width();
+                exempt[cell] = gas.cur[cell] > 0;
+            }
+        }
+        return exempt;
+    }
+
     /** Permit toxic gas in this one room; keep all other movement restrictions. */
     private static boolean[] lootRoute(Hero hero, Level level, ToxicGasRoom room,
                                         boolean[] safe, Blob[] hazards, boolean[] barriers) {
