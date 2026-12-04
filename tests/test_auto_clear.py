@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 JAVA = ROOT / "core/src/main/java/com/spd/blast"
 AUTO = (JAVA / "BlastAutoPlay.java").read_text(encoding="utf-8")
 CLEAR = (JAVA / "BlastAutoClear.java").read_text(encoding="utf-8")
+TOXIC = (JAVA / "BlastAutoToxicRoom.java").read_text(encoding="utf-8")
 TAB = (JAVA / "BlastSettingsTab.java").read_text(encoding="utf-8")
 SETTINGS = (JAVA / "BlastSettings.java").read_text(encoding="utf-8")
 ASCENT = """\t\tif (transition.type == LevelTransition.Type.REGULAR_ENTRANCE
@@ -38,13 +39,29 @@ class AutoClearTests(unittest.TestCase):
         self.assertIn("level.passable[cell] || level.avoid[cell]", CLEAR)
         self.assertIn("!level.visited[cell] && !visible[cell]", CLEAR)
         self.assertNotIn("level.mapped[cell]", CLEAR)
-        self.assertIn("!returning && !explored(level, hero.fieldOfView)", CLEAR)
+        self.assertIn("!returning && !explored(level, hero.fieldOfView,", CLEAR)
+        self.assertIn("BlastAutoToxicRoom.explorationExemptions(hero, level)", CLEAR)
         self.assertIn("!BlastAutoClear.returning(hero) ? level.visited : level.mapped", AUTO)
         self.assertLess(AUTO.index("BlastAutoBarricade.chooseAction(hero"),
                         AUTO.index("BlastAutoClear.chooseAction(hero"))
         self.assertLess(AUTO.index("BlastAutoClear.chooseAction(hero"),
                         AUTO.index("BlastAutoFarming.chooseAction(hero"))
         self.assertIn("!(BlastSettings.autoClear() && Dungeon.branch == 0)", AUTO)
+
+    def test_looted_permanent_gas_exemption_is_scoped(self):
+        helper = TOXIC.split("static boolean[] explorationExemptions(", 1)[1].split(
+            "private static boolean[] lootRoute(", 1
+        )[0]
+        self.assertIn("room = knownRoom(level)", helper)
+        self.assertIn("room == null || !anySource(level, room) || hasRoomLoot(hero, level, room)", helper)
+        self.assertIn("gas == null || gas.volume <= 0", helper)
+        self.assertIn("y = room.top + 1; y < room.bottom", helper)
+        self.assertIn("x = room.left + 1; x < room.right", helper)
+        self.assertIn("exempt[cell] = gas.cur[cell] > 0;", helper)
+        self.assertIn("(exempt == null || !exempt[cell])", CLEAR)
+        self.assertLess(CLEAR.index("if (level.map[cell] == Terrain.SECRET_DOOR) return false;"),
+                        CLEAR.index("(exempt == null || !exempt[cell])"))
+        self.assertNotIn("level.visited[cell] =", helper)
 
     def test_direction_and_native_safe_transition(self):
         self.assertIn("hero.belongings.getItem(Amulet.class) != null", CLEAR)
