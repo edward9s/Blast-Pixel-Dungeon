@@ -1322,6 +1322,19 @@ public final class BlastAutoPlay {
             return barricadeAction == BlastAutoBarricade.Action.DETONATE;
         }
 
+        // Complete finite exploration tasks before progressing, but do not
+        // allow renewable farming to keep a completed floor occupied forever.
+        if (BlastSettings.autoClear() && safeToUseItem) {
+            boolean[] travelSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.TRAVEL);
+            int[] travelDistances = navigationDistances(hero.pos, safe, distances, travelSafe);
+            if (BlastAutoClear.chooseAction(hero, travelSafe, travelDistances)) {
+                roaming.clearDestination();
+                debugDecision = "auto-clear";
+                progress.intent(BlastAutoProgressGuard.Intent.TRAVEL);
+                return false;
+            }
+        }
+
         // Only planting new grass depends on the separate farming setting.
         debugDecision = "farm";
         if (BlastSettings.autoFarming()) {
