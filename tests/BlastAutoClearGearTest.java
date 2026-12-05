@@ -3,6 +3,7 @@ package com.spd.blast;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Brimstone;
@@ -27,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
 import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.watabou.noosa.Game;
+import com.watabou.utils.Bundle;
 
 import java.util.LinkedHashMap;
 
@@ -178,24 +180,21 @@ public final class BlastAutoClearGearTest {
                                 && !hourglass.cursed && !hourglass.isIdentified(),
                         "Cleanse the hourglass before spare artifacts and leave identification to native equip");
             }
-            check(BlastAutoClearGear.equipAccessories(hero) && hourglass.isEquipped(hero)
-                            && hourglass.isIdentified(),
-                    "Equip and identify the hourglass even when its normal priority is lower");
-            check(BlastAutoClearGear.equipAccessories(hero) && chains.isEquipped(hero)
-                            && !hourglass.isEquipped(hero) && hourglass.isIdentified(),
-                    "Restore normal accessory priority once the hourglass is identified");
+            check(BlastAutoClearGear.equipAccessories(hero) && hourglass.isIdentified()
+                            && !hourglass.isEquipped(hero) && hero.belongings.backpack.items.contains(hourglass)
+                            && hero.belongings.artifact == toolkit && hero.belongings.misc == chains,
+                    "Identify the hourglass and restore both originally equipped artifacts in one action");
             check(!BlastAutoClearGear.equipAccessories(hero), "Do not repeatedly equip the identified hourglass");
         }
     }
 
-    private static void checkDriedRoseRequiresManualEquip() {
+    private static void checkOtherAccessoryChoices() {
         Hero hero = hero();
-        DriedRose rose = new DriedRose() {
-            @Override public void execute(Hero owner, String action) { doEquip(owner); }
-        };
+        DriedRose rose = new DriedRose();
+        rose.identify();
         hero.belongings.backpack.items.add(rose);
         check(!BlastAutoClearGear.equipAccessories(hero) && hero.belongings.backpack.items.contains(rose),
-                "Leave the rose in the backpack when an accessory slot is open");
+                "Leave the identified rose in the backpack when an accessory slot is open");
 
         hero.belongings.artifact = new TimekeepersHourglass();
         hero.belongings.misc = new RingOfAccuracy();
@@ -210,12 +209,76 @@ public final class BlastAutoClearGearTest {
                 "Other artifacts can still replace an accessory");
 
         hero = hero();
-        hero.belongings.artifact = rose;
-        hero.belongings.misc = new CloakOfShadows();
+        CloakOfShadows cloak = new CloakOfShadows();
+        HolyTome tome = new HolyTome();
+        hero.belongings.artifact = cloak;
+        hero.belongings.misc = tome;
         hero.belongings.ring = new RingOfHaste();
-        hero.belongings.backpack.items.add(new TimekeepersHourglass());
-        check(!BlastAutoClearGear.equipAccessories(hero) && rose.isEquipped(hero),
-                "Keep a manually equipped rose in place when identifying the hourglass");
+        TimekeepersHourglass hourglass = new TimekeepersHourglass();
+        hero.belongings.backpack.items.add(hourglass);
+        check(BlastAutoClearGear.equipAccessories(hero) && hourglass.isIdentified()
+                        && hero.belongings.artifact == cloak && hero.belongings.misc == tome,
+                "Identify the hourglass through a temporary swap even if both original artifacts resist normal replacement");
+    }
+
+    private static void checkRoseIdentification() {
+        Ghost.Quest.reset();
+        Hero hero = hero();
+        DriedRose rose = new DriedRose();
+        hero.belongings.backpack.items.add(rose);
+        check(!BlastAutoClearGear.equipAccessories(hero) && !rose.isIdentified(),
+                "Wait for the Sad Ghost quest before identifying the rose");
+
+        Bundle quests = new Bundle();
+        Bundle ghost = new Bundle();
+        ghost.put("spawned", true);
+        ghost.put("given", true);
+        ghost.put("processed", true);
+        quests.put("sadGhost", ghost);
+        Ghost.Quest.restoreFromBundle(quests);
+        try {
+            check(BlastAutoClearGear.equipAccessories(hero) && rose.isIdentified()
+                            && !rose.isEquipped(hero) && hero.belongings.backpack.items.contains(rose),
+                    "Identify the rose with an open slot and return it to the backpack");
+
+            hero = hero();
+            rose = new DriedRose();
+            rose.cursed = true;
+            CloakOfShadows cloak = new CloakOfShadows();
+            cloak.cursed = true;
+            RingOfHaste haste = new RingOfHaste();
+            RingOfAccuracy accuracy = new RingOfAccuracy();
+            accuracy.cursed = true;
+            hero.belongings.artifact = cloak;
+            hero.belongings.misc = accuracy;
+            hero.belongings.ring = haste;
+            hero.belongings.backpack.items.add(rose);
+            Dungeon.quickslot.setSlot(0, haste);
+            Dungeon.quickslot.setSlot(1, rose);
+            check(!BlastAutoClearGear.equipAccessories(hero), "Do not equip a cursed rose");
+            TestScroll scroll = new TestScroll();
+            hero.belongings.backpack.items.add(scroll);
+            check(BlastAutoClearGear.cleanse(hero) && scroll.target == cloak,
+                    "Cleanse equipped gear ahead of the rose");
+            accuracy.cursed = false;
+            hero.belongings.backpack.items.add(new TestScroll());
+            check(BlastAutoClearGear.cleanse(hero) && !rose.cursed && !rose.isIdentified(),
+                    "Use Remove Curse on the prepared rose before identifying it");
+            cloak.cursed = true;
+            accuracy.cursed = true;
+            while (hero.belongings.backpack.items.size() < hero.belongings.backpack.capacity()) {
+                hero.belongings.backpack.items.add(new Item());
+            }
+            check(BlastAutoClearGear.equipAccessories(hero) && rose.isIdentified()
+                            && !rose.isEquipped(hero) && hero.belongings.backpack.items.contains(rose)
+                            && hero.belongings.artifact == cloak && hero.belongings.misc == accuracy
+                            && hero.belongings.ring == haste && Dungeon.quickslot.getItem(0) == haste
+                            && Dungeon.quickslot.getItem(1) == rose,
+                    "Identify the rose with a full pack through the ring slot and restore the loadout and quickslots");
+            check(!BlastAutoClearGear.equipAccessories(hero), "Only equip the rose automatically for identification");
+        } finally {
+            Ghost.Quest.reset();
+        }
     }
 
     private static void checkFullBackpackSwap() {
@@ -283,7 +346,8 @@ public final class BlastAutoClearGearTest {
             checkScrollTargetsOneItem();
             checkArtifactPriority();
             checkHourglassIdentification();
-            checkDriedRoseRequiresManualEquip();
+            checkOtherAccessoryChoices();
+            checkRoseIdentification();
             checkFullBackpackSwap();
             checkRingFallbacks();
         } finally {

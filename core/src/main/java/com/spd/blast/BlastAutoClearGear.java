@@ -3,8 +3,10 @@ package com.spd.blast;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Belongings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost;
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindofMisc;
@@ -36,7 +38,7 @@ final class BlastAutoClearGear {
 
     static boolean equipAccessories(Hero hero) {
         if (hero.belongings.lostInventory()) return false;
-        return equipArtifact(hero) || stowToolkit(hero) || equipRing(hero);
+        return identifyArtifact(hero) || equipArtifact(hero) || stowToolkit(hero) || equipRing(hero);
     }
 
     static int ringPriority(Item item) {
@@ -55,7 +57,7 @@ final class BlastAutoClearGear {
         if (!item.cursed || (item instanceof Ring && ringPriority(item) == 0)) return 0;
         if (item instanceof Artifact || item instanceof Ring || item instanceof Wand) {
             if (item.isEquipped(hero)) return 5;
-            if (item instanceof TimekeepersHourglass) return 4;
+            if (needsIdentification(item)) return 4;
             if (item instanceof Artifact || item instanceof Ring) return 3;
             return valuableCursedGear(hero, item) ? 2 : 1;
         }
@@ -170,6 +172,91 @@ final class BlastAutoClearGear {
                 && toolkit.doUnequip(hero, true);
     }
 
+    private static boolean needsIdentification(Item item) {
+        return (item instanceof TimekeepersHourglass || (item instanceof DriedRose && Ghost.Quest.completed()))
+                && !item.isIdentified();
+    }
+
+    private static boolean identifyArtifact(Hero hero) {
+        Belongings gear = hero.belongings;
+        if (Dungeon.level instanceof VaultLevel || gear.backpack.items.size() > gear.backpack.capacity()) {
+            return false;
+        }
+
+        for (Item item : gear.backpack.items) {
+            if (item.cursed || !needsIdentification(item)
+                    || sameType(item, gear.artifact()) || sameType(item, gear.misc())) continue;
+            boolean open = openArtifactSlot(hero);
+            KindofMisc replace = open ? null : identificationReplacement(hero);
+            if (!open && replace == null) return false;
+            identifyByEquipping(hero, (Artifact) item, replace);
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean sameType(Item item, Item equipped) {
+        return equipped != null && item.getClass() == equipped.getClass();
+    }
+
+    private static KindofMisc identificationReplacement(Hero hero) {
+        KindofMisc replace = artifactReplacement(hero);
+        if (canTemporarilyUnequip(hero, replace)) return replace;
+
+        KindofMisc misc = hero.belongings.misc();
+        if (canTemporarilyUnequip(hero, misc)) return misc;
+        Artifact artifact = hero.belongings.artifact();
+        if (canTemporarilyUnequip(hero, artifact)) return artifact;
+
+        // The native dialog can also replace the dedicated ring if the misc slot holds a ring.
+        Ring ring = hero.belongings.ring();
+        return misc instanceof Ring && canTemporarilyUnequip(hero, ring) ? ring : null;
+    }
+
+    private static boolean canTemporarilyUnequip(Hero hero, KindofMisc item) {
+        if (item == null || item.cursed) return false;
+        if (item instanceof Ring) return canReplaceRing(hero, (Ring) item);
+        if (item instanceof CloakOfShadows) return hero.buff(CloakOfShadows.cloakStealth.class) == null;
+        if (item instanceof TimekeepersHourglass) {
+            return hero.buff(TimekeepersHourglass.timeFreeze.class) == null
+                    && hero.buff(TimekeepersHourglass.timeStasis.class) == null;
+        }
+        return true;
+    }
+
+    private static void identifyByEquipping(Hero hero, Artifact item, KindofMisc replace) {
+        Belongings gear = hero.belongings;
+        Artifact artifact = gear.artifact();
+        KindofMisc misc = gear.misc();
+        Ring ring = gear.ring();
+        int itemSlot = Dungeon.quickslot.getSlot(item);
+        int replaceSlot = replace == null ? -1 : Dungeon.quickslot.getSlot(replace);
+
+        // Complete both native actions together so the restored loadout is used on the next turn.
+        if (replace == null) {
+            if (!item.doEquip(hero) || !item.doUnequip(hero, true)) {
+                throw new IllegalStateException("Could not finish temporary artifact equip");
+            }
+        } else {
+            equip(hero, item, replace);
+            equip(hero, replace, item);
+        }
+
+        if (!item.isIdentified() || item.isEquipped(hero) || !gear.backpack.items.contains(item)) {
+            throw new IllegalStateException("Temporary artifact equip did not finish in the backpack");
+        }
+
+        // The native swaps can move a ring between the dedicated slot and the shared slot.
+        gear.artifact = artifact;
+        gear.misc = misc;
+        gear.ring = ring;
+        Dungeon.quickslot.clearItem(item);
+        if (itemSlot >= 0) Dungeon.quickslot.setSlot(itemSlot, item);
+        if (replaceSlot >= 0) Dungeon.quickslot.setSlot(replaceSlot, replace);
+        Item.updateQuickslot();
+        BlastLog.debug("auto-gear action=identify item=" + item.getClass().getSimpleName());
+    }
+
     private static boolean equipArtifact(Hero hero) {
         Artifact equipped = hero.belongings.artifact();
         KindofMisc misc = hero.belongings.misc();
@@ -183,16 +270,10 @@ final class BlastAutoClearGear {
 
         Artifact best = null;
         for (Item item : hero.belongings.backpack.items) {
-            if (!(item instanceof Artifact) || item instanceof DriedRose || item.cursed
+            if (!(item instanceof Artifact) || item instanceof DriedRose || item.cursed || needsIdentification(item)
                     || (Dungeon.level instanceof VaultLevel && !item.unique)
-                    || (equipped != null && item.getClass() == equipped.getClass())
-                    || (misc != null && item.getClass() == misc.getClass())) continue;
+                    || sameType(item, equipped) || sameType(item, misc)) continue;
             Artifact candidate = (Artifact) item;
-            // Future shops check identification when they generate sandbags.
-            if (candidate instanceof TimekeepersHourglass && !candidate.isIdentified()
-                    && !(replace instanceof DriedRose)) {
-                return equip(hero, candidate, replace);
-            }
             int priority = artifactPriority(hero, candidate);
             if (priority > threshold) {
                 best = candidate;
