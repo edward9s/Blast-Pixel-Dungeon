@@ -9,6 +9,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband.Thievery;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
@@ -26,6 +27,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.ShopRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.ImpShopRoom;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTradeItem;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Point;
@@ -36,7 +38,7 @@ import java.util.Locale;
 final class BlastAutoShop {
     private static final int MAX_ARMBAND_LEVEL = 10;
 
-    private enum Priority { BAG, ALCHEMIZE, BOMB, TORCH, SUPPLY, STYLUS }
+    private enum Priority { BAG, ARTIFACT, ALCHEMIZE, BOMB, TORCH, SUPPLY, STYLUS }
     private enum Payment {
         GOLD, STEAL, ARMBAND_INACTIVE, ARMBAND_CURSED, STEAL_UNCERTAIN,
         ARMBAND_NEEDS_CHARGE, INSUFFICIENT_GOLD;
@@ -114,6 +116,7 @@ final class BlastAutoShop {
             trace.put("offers", offers);
         }
         boolean hasHolster = hero.belongings.getItem(MagicalHolster.class) != null;
+        boolean impShop = room instanceof ImpShopRoom;
         Heap unaffordableBag = null;
         Heap target = null;
         Payment payment = null;
@@ -133,7 +136,7 @@ final class BlastAutoShop {
             }
 
             Item item = heap.peek();
-            Priority priority = priorityFor(hero, item, hasHolster);
+            Priority priority = priorityFor(hero, item, hasHolster, impShop);
             if (priority == null) {
                 logOffer(offers, heap, "not-requested");
                 continue;
@@ -148,6 +151,9 @@ final class BlastAutoShop {
                 continue;
             }
             Payment offered = paymentFor(item, armband, thievery);
+            // Finite Imp stock is worth paying for when a safe theft is unavailable.
+            if (priority == Priority.ARTIFACT && !offered.available()
+                    && Shopkeeper.sellPrice(item) <= Dungeon.gold) offered = Payment.GOLD;
             if (offers != null) {
                 logOffer(offers, heap, offered.name().toLowerCase(Locale.ROOT).replace('_', '-'));
             }
@@ -269,15 +275,17 @@ final class BlastAutoShop {
         BlastLog.debug("auto-shop", data);
     }
 
-    private static Priority priorityFor(Hero hero, Item item, boolean hasHolster) {
+    private static Priority priorityFor(Hero hero, Item item, boolean hasHolster, boolean impShop) {
         if (item instanceof Bag) {
             return hero.belongings.getItem(item.getClass()) == null ? Priority.BAG : null;
         }
+        if (impShop && item instanceof HornOfPlenty && !item.cursed
+                && hero.belongings.getItem(HornOfPlenty.class) == null) return Priority.ARTIFACT;
         if (item instanceof Alchemize) return Priority.ALCHEMIZE;
         if (item instanceof Bomb) return Priority.BOMB;
         if (item instanceof Torch) return Priority.TORCH;
         if (item instanceof TimekeepersHourglass.sandBag && BlastAutoArtifacts.canUseSand(hero)) {
-            return Priority.SUPPLY;
+            return impShop ? Priority.ARTIFACT : Priority.SUPPLY;
         }
         if (item instanceof Stylus) return Priority.STYLUS;
         return isSupply(item, hasHolster) ? Priority.SUPPLY : null;
