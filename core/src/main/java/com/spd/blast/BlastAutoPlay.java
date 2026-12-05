@@ -1308,9 +1308,14 @@ public final class BlastAutoPlay {
         // opening reachable containers must not be starved by its roaming.
         if (sacrifice == BlastAutoSacrifice.Action.PATROL) {
             debugDecision = "sacrifice-patrol";
-            BlastAutoSacrifice.Action patrol = BlastAutoSacrifice.patrol(hero, safe, distances);
+            boolean[] patrolSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.ROAM);
+            int[] patrolDistances = navigationDistances(hero.pos, safe, distances, patrolSafe);
+            BlastAutoSacrifice.Action patrol = BlastAutoSacrifice.patrol(hero, patrolSafe, patrolDistances);
             if (patrol == BlastAutoSacrifice.Action.WAIT) return true;
-            if (patrol == BlastAutoSacrifice.Action.QUEUED) return false;
+            if (patrol == BlastAutoSacrifice.Action.QUEUED) {
+                progress.intent(BlastAutoProgressGuard.Intent.ROAM);
+                return false;
+            }
         }
 
         debugDecision = "attacker";

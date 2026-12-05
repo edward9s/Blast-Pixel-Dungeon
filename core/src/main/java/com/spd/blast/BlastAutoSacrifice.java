@@ -30,6 +30,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SacrificeRoom;
 import com.watabou.utils.Point;
+import com.watabou.utils.PathFinder;
 
 /** Keep the sacrifice objective active while recruiting and luring melee enemies. */
 public final class BlastAutoSacrifice {
@@ -236,6 +237,12 @@ public final class BlastAutoSacrifice {
     private static Action searchOutside(Hero hero, SacrificeRoom room,
                                         boolean[] safe, int[] distances) {
         Level level = Dungeon.level;
+        boolean[] patrolRoute = BlastAutoToxicRoom.patrolRoute(hero, level, safe);
+        if (patrolRoute != safe) {
+            safe = patrolRoute;
+            PathFinder.buildDistanceMap(hero.pos, safe);
+            distances = PathFinder.distance.clone();
+        }
         Point entrance = room.entrance();
         int exitCell = outsideEntrance(entrance.x, entrance.y,
                 room.left, room.top, room.right, room.bottom,

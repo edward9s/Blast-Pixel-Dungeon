@@ -60,6 +60,24 @@ public final class BlastAutoToxicRoomTest {
         check(!BlastAutoToxicRoom.pendingContainer(Heap.Type.LOCKED_CHEST, true),
                 "Locked treasure is outside this ordinary chest policy");
 
+        // A closed door can be safe before entry, then release gas on opening.
+        // Patrol must exclude the finished room even in that temporary safe state.
+        boolean[] safe = new boolean[100];
+        java.util.Arrays.fill(safe, true);
+        int door = 42, outside = 41, interior = 43;
+        boolean[] route = BlastAutoToxicRoom.excludePatrolRoom(
+                safe, outside, door, 10, 2, 2, 6, 6);
+        check(!route[door] && !route[interior] && route[outside],
+                "completed toxic room cannot be a patrol goal or route");
+        check(route[46] && safe[door] && safe[interior],
+                "unrelated cells and shared navigation are unchanged");
+        check(BlastAutoToxicRoom.excludePatrolRoom(
+                safe, interior, door, 10, 2, 2, 6, 6) == safe,
+                "a hero inside the room retains an exit route");
+        check(BlastAutoToxicRoom.excludePatrolRoom(
+                safe, door, door, 10, 2, 2, 6, 6) == safe,
+                "a hero at the door retains an exit route");
+
         System.out.println("BlastAutoToxicRoomTest passed");
     }
 }
