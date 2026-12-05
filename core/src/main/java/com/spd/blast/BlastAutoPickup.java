@@ -321,6 +321,18 @@ public final class BlastAutoPickup {
         return item instanceof TrinketCatalyst || item.stackable || instantPickup.test(item);
     }
 
+    private static boolean canCarryProgression(Hero hero, Item item) {
+        return BlastSettings.autoClear() && isProgressionItem(item) && !hero.belongings.lostInventory();
+    }
+
+    /** Allow overflow only while the native pickup is collecting the selected progression item. */
+    public static boolean canOverflow(Bag bag, Item item) {
+        return attemptedAction != null && currentHero != null
+                && bag == currentHero.belongings.backpack
+                && isAttempt(currentHero, item, attemptedAction.dst)
+                && canCarryProgression(currentHero, item);
+    }
+
     /** These items are consumed on pickup without entering the backpack. */
     static boolean bypassesBackpack(Item item, Predicate<Item> instantPickup) {
         return item instanceof LostBackpack || item instanceof Key || item instanceof Gold
@@ -378,6 +390,6 @@ public final class BlastAutoPickup {
         for (Item held : backpack) {
             if (held instanceof Bag && ((Bag) held).canHold(item)) return true;
         }
-        return fromHeap && BlastAutoEquipment.canMakeRoom(hero, item);
+        return fromHeap && (canCarryProgression(hero, item) || BlastAutoEquipment.canMakeRoom(hero, item));
     }
 }

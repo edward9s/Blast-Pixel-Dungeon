@@ -169,6 +169,19 @@ def patch_item(path: Path) -> None:
     path.write_text(source, encoding="utf-8")
 
 
+def patch_bag(path: Path) -> None:
+    source = path.read_text(encoding="utf-8")
+    anchor = "\t\tif (items.contains(item) || item instanceof Bag || items.size() < capacity()){"
+    source = replace_once(
+        source,
+        anchor,
+        "\t\tif (com.spd.blast.BlastAutoPickup.canOverflow(this, item)) return true;\n"
+        + anchor,
+        "progression pickup capacity",
+    )
+    path.write_text(source, encoding="utf-8")
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         raise SystemExit("usage: patch_auto_play_controls.py <core Java root>")
@@ -178,3 +191,4 @@ if __name__ == "__main__":
     patch_resume_indicator(root / "ui/ResumeIndicator.java")
     patch_quickslot(root / "ui/QuickSlotButton.java")
     patch_item(root / "items/Item.java")
+    patch_bag(root / "items/bags/Bag.java")

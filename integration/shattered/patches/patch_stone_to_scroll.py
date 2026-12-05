@@ -114,6 +114,18 @@ def patch(scroll_path: Path, recipe_path: Path) -> None:
     if not scroll.endswith("\t}\n}\n"):
         raise SystemExit("Scroll.java: unexpected class ending")
 
+    forward = "\tpublic static class ScrollToStone extends Recipe {\n"
+    scroll = replace_once(
+        scroll,
+        forward,
+        forward
+        + "\n\t\t/** Concrete output used to check capacity before auto-alchemy. */\n"
+        + "\t\tpublic Runestone outputFor(Scroll scroll) {\n"
+        + "\t\t\tClass<? extends Runestone> type = stones.get(scroll.getClass());\n"
+        + "\t\t\treturn type == null ? null : Reflection.newInstance(type);\n"
+        + "\t\t}\n",
+        "Scroll.java: forward runestone preview",
+    )
     scroll = scroll[:-2] + "\n" + STONE_TO_SCROLL + EXOTIC_TO_SCROLL + "}\n"
     recipe = replace_once(
         recipe,

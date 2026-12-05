@@ -586,6 +586,18 @@ final class BlastAutoEquipment {
         return true;
     }
 
+    static Potion potionForSpace(Hero hero) {
+        Bag backpack = hero.belongings.backpack;
+        if (backpack.items.size() < backpack.capacity()) return null;
+        Potion best = null;
+        for (Item item : backpack.items) {
+            if (!(item instanceof Potion) || item instanceof PotionOfStrength
+                    || item.quantity() <= 0 || Dungeon.quickslot.contains(item)) continue;
+            if (best == null || item.quantity() < best.quantity()) best = (Potion) item;
+        }
+        return best;
+    }
+
     static boolean sellSpares(Hero hero, Shopkeeper shop) {
         return sellSpares(hero, shop, null);
     }
@@ -615,6 +627,10 @@ final class BlastAutoEquipment {
                         && isUnwearableForSale(item, strength)
                         && Shopkeeper.canSell(item) && !batch.contains(item)) batch.add(item);
             }
+        }
+        if (BlastSettings.autoClear() && batch.stream().noneMatch(hero.belongings.backpack.items::contains)) {
+            Potion potion = potionForSpace(hero);
+            if (potion != null && Shopkeeper.canSell(potion)) batch.add(potion);
         }
         return batch;
     }
