@@ -189,7 +189,7 @@ class AutoTrapClearanceTest(unittest.TestCase):
         self.assertIn("character.invisible > 0", CLEAR)
         self.assertIn("new Ballistica(trapCell, character.pos, Ballistica.PROJECTILE)", CLEAR)
         self.assertIn("character.alignment == Char.Alignment.ENEMY", CLEAR)
-        self.assertIn("BlastAutoPlay.isAwake(mob)", CLEAR)
+        self.assertNotIn("isAwake", CLEAR)
         self.assertIn("BlastAutoPlay.isAutoAttackExcluded(mob)", CLEAR)
         self.assertIn("hero.isCharmedBy(mob)", CLEAR)
         self.assertIn("hero.fieldOfView[mob.pos]", CLEAR)

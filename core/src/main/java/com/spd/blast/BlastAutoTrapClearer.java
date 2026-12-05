@@ -237,7 +237,6 @@ final class BlastAutoTrapClearer {
             if (hostile) {
                 Mob mob = (Mob) character;
                 hostile = hero.fieldOfView[mob.pos] && mob.invisible == 0
-                        && BlastAutoPlay.isAwake(mob)
                         && !BlastAutoPlay.isAutoAttackExcluded(mob)
                         && !BlastAutoPlay.ignored(mob)
                         && !hero.isCharmedBy(mob)
@@ -310,8 +309,8 @@ final class BlastAutoTrapClearer {
             if (character == hero || !character.isAlive() || !level.insideMap(character.pos)
                     || !blast[character.pos]) continue;
             if (character.alignment != Char.Alignment.ENEMY
-                    || (character instanceof Mob && (!BlastAutoPlay.isAwake((Mob) character)
-                            || BlastAutoPlay.isAutoAttackExcluded((Mob) character)))) return false;
+                    || (character instanceof Mob
+                        && BlastAutoPlay.isAutoAttackExcluded((Mob) character))) return false;
         }
         return true;
     }

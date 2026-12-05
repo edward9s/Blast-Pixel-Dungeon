@@ -39,7 +39,7 @@ final class BlastAutoBlacksmith {
                 && !Blacksmith.Quest.bossBeaten();
     }
 
-    static boolean shouldClearGuardian(Mob mob) {
+    static boolean isQuestGuardian(Mob mob) {
         return mob instanceof CrystalGuardian && guardianDemolition();
     }
 
@@ -124,8 +124,7 @@ final class BlastAutoBlacksmith {
                 return null;
             }
             if (geomancer.heroShouldInteract()) {
-                return (BlastAutoPlay.isAwake(geomancer) || hero.fieldOfView[geomancer.pos])
-                        && hero.belongings.getItem(Pickaxe.class) != null
+                return hero.belongings.getItem(Pickaxe.class) != null
                         && !geomancer.isInvulnerable(Pickaxe.class) ? geomancer : null;
             }
             return BlastAutoCombat.canFight(hero, geomancer) ? geomancer : null;

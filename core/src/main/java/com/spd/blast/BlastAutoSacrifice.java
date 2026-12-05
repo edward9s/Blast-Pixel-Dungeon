@@ -101,7 +101,7 @@ public final class BlastAutoSacrifice {
             if (!mob.isAlive() || mob.alignment != Char.Alignment.ENEMY
                     || BlastAutoPlay.isAutoAttackExcluded(mob)
                     || mob.invisible > 0 || !hero.fieldOfView[mob.pos]
-                    || hero.isCharmedBy(mob) || !BlastAutoPlay.isAwake(mob)) continue;
+                    || hero.isCharmedBy(mob)) continue;
             if (isRangedEnemy(mob.getClass())) {
                 trackedEnemy = null;
                 waitingSince = Float.NaN;
@@ -346,8 +346,7 @@ public final class BlastAutoSacrifice {
         return mob.isAlive() && mob.alignment == Char.Alignment.ENEMY
                 && !BlastAutoPlay.isAutoAttackExcluded(mob)
                 && mob.invisible <= 0 && hero.fieldOfView[mob.pos]
-                && !hero.isCharmedBy(mob) && !mob.isInvulnerable(Hero.class)
-                && BlastAutoPlay.isAwake(mob);
+                && !hero.isCharmedBy(mob) && !mob.isInvulnerable(Hero.class);
     }
 
     /** Native SPD enemy types with ranged spells, projectiles, or area attacks. */

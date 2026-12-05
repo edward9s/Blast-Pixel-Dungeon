@@ -180,14 +180,10 @@ public final class BlastAutoBossTargetsTest {
         }
         floor.map[gate] = Terrain.MINE_CRYSTAL;
         floor.buildFlagMaps();
-        hero.fieldOfView[hero.pos - 1] = true;
-        Rat rat = add(floor, new Rat(), hero.pos - 1);
-        rat.state = rat.SLEEPING;
         CrystalGuardian guardian = add(floor, new CrystalGuardian(), hero.pos + 3);
         guardian.state = guardian.SLEEPING;
         CrystalSpire spire = add(floor, new CrystalSpire(), hero.pos + 4);
 
-        check(!BlastAutoCombat.canFight(hero, rat), "Ordinary sleeping enemies are skipped");
         check(!BlastAutoPlay.chooseAction(hero) && hero.curAction instanceof HeroAction.Move
                         && hero.curAction.dst == gate,
                 "Approach the hidden sleeping guardian through a known mining crystal");
