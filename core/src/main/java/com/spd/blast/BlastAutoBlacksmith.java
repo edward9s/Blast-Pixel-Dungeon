@@ -6,6 +6,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalGuardian;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
@@ -104,32 +105,42 @@ final class BlastAutoBlacksmith {
         return false;
     }
 
-    /** Special pickaxe strike for the geomancer's rock-armor phase. */
-    static boolean attackArmoredGeomancer(Hero hero, boolean[] safe, int[] distances) {
+    static Mob geomancerTarget(Hero hero) {
         if (!active() || Blacksmith.Quest.Type() != Blacksmith.Quest.GNOLL
-                || hero.belongings.getItem(Pickaxe.class) == null
-                || !enoughGoldForGeomancer(hero)) return false;
+                || !enoughGoldForGeomancer(hero)) return null;
         for (Mob mob : Dungeon.level.mobs) {
-            if (!(mob instanceof GnollGeomancer) || !mob.isAlive()
-                    || !hero.fieldOfView[mob.pos]
-                    || !mob.heroShouldInteract()) continue;
-            int stand = -1;
-            int steps = Integer.MAX_VALUE;
-            for (int offset : PathFinder.NEIGHBOURS8) {
-                int cell = mob.pos + offset;
-                if (Dungeon.level.insideMap(cell) && safe[cell]
-                        && distances[cell] < steps) {
-                    stand = cell;
-                    steps = distances[cell];
+            if (!(mob instanceof GnollGeomancer) || !mob.isAlive() || mob.invisible > 0
+                    || hero.isCharmedBy(mob)) continue;
+            GnollGeomancer geomancer = (GnollGeomancer) mob;
+            if (geomancer.hasSapper()) {
+                for (Mob sapper : Dungeon.level.mobs) {
+                    if (sapper instanceof GnollSapper && ((GnollSapper) sapper).getPartner() == geomancer
+                            && BlastAutoCombat.canFight(hero, sapper)) return sapper;
                 }
+                return null;
             }
-            if (stand < 0 || (hero.rooted && hero.pos != stand)) return false;
-            hero.curAction = hero.pos == stand
-                    ? new HeroAction.Interact(mob)
-                    : new HeroAction.Move(BlastAutoPlay.firstStep(stand, safe, distances));
+            if (geomancer.heroShouldInteract()) {
+                return (BlastAutoPlay.isAwake(geomancer) || hero.fieldOfView[geomancer.pos])
+                        && hero.belongings.getItem(Pickaxe.class) != null
+                        && !geomancer.isInvulnerable(Pickaxe.class) ? geomancer : null;
+            }
+            return BlastAutoCombat.canFight(hero, geomancer) ? geomancer : null;
+        }
+        return null;
+    }
+
+    /** Special pickaxe strike for the geomancer's rock armor. */
+    static boolean attackArmoredGeomancer(Hero hero, GnollGeomancer geomancer,
+                                          boolean[] safe, int[] distances) {
+        if (Dungeon.level.adjacent(hero.pos, geomancer.pos) && hero.fieldOfView[geomancer.pos]) {
+            hero.curAction = new HeroAction.Interact(geomancer);
             return true;
         }
-        return false;
+        if (hero.rooted) return false;
+        int stand = BlastAutoPlay.nearCell(hero.pos, geomancer.pos, safe, distances);
+        if (stand < 0) return false;
+        hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(stand, safe, distances));
+        return true;
     }
 
     static boolean enoughGoldForGeomancer(Hero hero) {

@@ -14,6 +14,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalGuardian;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DemonSpawner;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Necromancer;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Pylon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief;
@@ -901,6 +902,12 @@ public final class BlastAutoPlay {
         debugDecision = "summoning-wait";
         if (BlastAutoSummoningRoom.awaitWave(hero)) return true;
 
+        debugDecision = "boss-focus";
+        BlastAutoCombat.Action bossAction = focusBoss(hero, safe, distances, hazards, specialBarriers);
+        if (bossAction != BlastAutoCombat.Action.NONE) {
+            return bossAction == BlastAutoCombat.Action.STARTED;
+        }
+
         // Bombard ranged enemies before sacrificial-fire luring or melee pursuit.
         // The trajectory and blast radius determine whether unseen targets can be hit.
         debugDecision = "ranged-bomb";
@@ -911,11 +918,6 @@ public final class BlastAutoPlay {
         BlastAutoSacrifice.Action sacrifice = BlastAutoSacrifice.chooseAction(hero, safe, distances);
         if (sacrifice == BlastAutoSacrifice.Action.WAIT) return true;
         if (sacrifice == BlastAutoSacrifice.Action.QUEUED) return false;
-
-        if (BlastAutoBlacksmith.attackArmoredGeomancer(hero, safe, distances)) {
-            debugDecision = "blacksmith-geomancer";
-            return false;
-        }
 
         // The crystal mimic can disappear shortly after it takes the first hit.
         debugDecision = "crystal-mimic";
@@ -1790,7 +1792,7 @@ public final class BlastAutoPlay {
                     && BlastAutoSpecialRooms.flightTile(level, flightRoom, cell);
             airborne |= chasmRoom != null && BlastAutoChasmRoom.flightTile(level, chasmRoom, cell);
             boolean traversable = safe[cell]
-                    || (phaseEnabled && known && BlastMovement.canPhase(cell))
+                    || (phaseEnabled && (known || planned) && BlastMovement.canPhase(cell))
                     || (crystalRoute && BlastAutoCrystalRooms.mayPhaseDoor(cell))
                     || airborne;
             safe[cell] = (known || airborne || planned) && level.insideMap(cell) && traversable
@@ -1833,6 +1835,39 @@ public final class BlastAutoPlay {
         }
         safe[hero.pos] = true;
         return safe;
+    }
+
+    private static BlastAutoCombat.Action focusBoss(Hero hero, boolean[] safe, int[] distances,
+                                                    Blob[] hazards, boolean[] specialBarriers) {
+        Mob target = BlastAutoCombat.hallsBossTarget(hero);
+        if (target == null) target = BlastAutoBlacksmith.geomancerTarget(hero);
+        if (target == null) return BlastAutoCombat.Action.NONE;
+
+        GnollGeomancer armored = target instanceof GnollGeomancer && target.heroShouldInteract()
+                ? (GnollGeomancer) target : null;
+        if (armored == null) {
+            if (BlastAutoArtifacts.trainInCombat(hero, safe, target)) return BlastAutoCombat.Action.STARTED;
+            BlastAutoCombat.Action attack = BlastAutoCombat.attackBossTarget(hero, target);
+            if (attack != BlastAutoCombat.Action.NONE || hero.rooted) return attack;
+        }
+        BlastAutoCombat.Action approach = approachBoss(hero, target, armored, safe, distances);
+        if (approach != BlastAutoCombat.Action.NONE || hero.rooted || !isAwake(target)) return approach;
+
+        // Boss phases can move their objective beyond the lit or explored tiles.
+        Level level = Dungeon.level;
+        boolean mining = target instanceof GnollGeomancer || target instanceof GnollSapper;
+        boolean[] route = safeCells(hero, hazards, specialBarriers, false, false, false,
+                cell -> (level.passable[cell] && !level.invalidHeroPos(cell))
+                        || (mining && level.map[cell] == Terrain.MINE_BOULDER));
+        PathFinder.buildDistanceMap(hero.pos, route);
+        return approachBoss(hero, target, armored, route, PathFinder.distance.clone());
+    }
+
+    private static BlastAutoCombat.Action approachBoss(Hero hero, Mob target, GnollGeomancer armored,
+                                                       boolean[] safe, int[] distances) {
+        if (armored == null) return BlastAutoCombat.approachTarget(hero, target, safe, distances);
+        return BlastAutoBlacksmith.attackArmoredGeomancer(hero, armored, safe, distances)
+                ? BlastAutoCombat.Action.QUEUED : BlastAutoCombat.Action.NONE;
     }
 
     private static boolean pursueCavesBoss(Hero hero, Blob[] hazards, boolean[] specialBarriers) {

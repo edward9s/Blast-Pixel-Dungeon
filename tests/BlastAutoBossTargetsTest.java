@@ -1,0 +1,175 @@
+package com.spd.blast;
+
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogFist;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.DarkGold;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
+import com.shatteredpixel.shatteredpixeldungeon.levels.HallsBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.watabou.noosa.Game;
+import com.watabou.utils.Bundle;
+import com.watabou.utils.SparseArray;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+
+public final class BlastAutoBossTargetsTest {
+    private static final int WIDTH = 15;
+
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+
+    private static Hero heroOn(Level floor, int depth, int branch, int start) {
+        Actor.clear();
+        Notes.reset();
+        Dungeon.depth = depth;
+        Dungeon.branch = branch;
+        Dungeon.level = floor;
+        floor.setSize(WIDTH, 11);
+        floor.mobs = new HashSet<>();
+        floor.heaps = new SparseArray<>();
+        floor.plants = new SparseArray<>();
+        floor.traps = new SparseArray<>();
+        floor.blobs = new HashMap<>();
+        Arrays.fill(floor.map, Terrain.WALL);
+        floor.locked = true;
+
+        Hero hero = Dungeon.hero = new Hero();
+        hero.pos = start;
+        hero.fieldOfView = floor.heroFOV;
+        Actor.add(hero);
+        return hero;
+    }
+
+    private static <T extends Mob> T add(Level floor, T mob, int pos) {
+        mob.pos = pos;
+        mob.state = mob.HUNTING;
+        floor.mobs.add(mob);
+        Actor.add(mob);
+        return mob;
+    }
+
+    private static boolean attacks(Hero hero, Mob mob) {
+        return hero.curAction instanceof HeroAction.Attack && ((HeroAction.Attack) hero.curAction).target == mob;
+    }
+
+    private static void yogResumesAfterFist() {
+        int yogCell = 10 + 5 * WIDTH;
+        HallsBossLevel floor = new HallsBossLevel() {
+            @Override public int exit() { return yogCell - 3 * WIDTH; }
+        };
+        Hero hero = heroOn(floor, 25, 0, 4 + 5 * WIDTH);
+        for (int cell = hero.pos - 1; cell <= yogCell; cell++) floor.map[cell] = Terrain.EMPTY;
+        floor.map[hero.pos - WIDTH] = Terrain.EMPTY;
+        floor.buildFlagMaps();
+        Arrays.fill(hero.fieldOfView, true);
+
+        YogDzewa yog = new YogDzewa();
+        Bundle state = new Bundle();
+        yog.storeInBundle(state);
+        state.put("phase", 2);
+        yog.restoreFromBundle(state);
+        add(floor, yog, yogCell);
+        Rat minion = add(floor, new Rat(), hero.pos - WIDTH);
+        YogFist fist = add(floor, new YogFist.BurningFist(), hero.pos - 1);
+        check(yog.isInvulnerable(Hero.class) && !fist.isInvulnerable(Hero.class),
+                "A living fist protects Yog");
+        check(!BlastAutoPlay.chooseAction(hero) && attacks(hero, fist),
+                "Attack a vulnerable fist while Yog is protected");
+
+        floor.mobs.remove(fist);
+        Actor.remove(fist);
+        check(!yog.isInvulnerable(Hero.class) && !BlastAutoPlay.chooseAction(hero)
+                        && hero.curAction instanceof HeroAction.Move && hero.curAction.dst == hero.pos + 1,
+                "Advance toward the vulnerable Yog instead of fighting the adjacent minion");
+
+        minion.pos = hero.pos + 1;
+        check(!BlastAutoPlay.chooseAction(hero) && attacks(hero, minion),
+                "Clear a minion when it physically blocks the only route to Yog");
+
+        hero.pos = yog.pos - 1;
+        minion.pos = hero.pos - 1;
+        check(!BlastAutoPlay.chooseAction(hero) && attacks(hero, yog),
+                "Attack Yog even when the minion is still adjacent");
+    }
+
+    private static void geomancerRetreat() {
+        MiningLevel floor = new MiningLevel() {
+            { rooms = new ArrayList<>(); }
+        };
+        Hero hero = heroOn(floor, 13, 1, 4 + 5 * WIDTH);
+        Bundle quest = new Bundle();
+        Bundle saved = new Bundle();
+        quest.put("spawned", true);
+        quest.put("given", true);
+        quest.put("started", true);
+        quest.put("type", Blacksmith.Quest.GNOLL);
+        saved.put("blacksmith", quest);
+        Blacksmith.Quest.restoreFromBundle(saved);
+        hero.belongings.backpack.items.add(new Pickaxe());
+        hero.belongings.backpack.items.add(new DarkGold().quantity(40));
+        for (int cell = hero.pos - 1; cell <= hero.pos + 5; cell++) floor.map[cell] = Terrain.EMPTY;
+        int boulder = hero.pos + 1;
+        floor.map[boulder] = Terrain.MINE_BOULDER;
+        floor.buildFlagMaps();
+        hero.fieldOfView[hero.pos] = hero.fieldOfView[hero.pos - 1] = true;
+
+        add(floor, new Rat(), hero.pos - 1);
+        GnollGeomancer geomancer = add(floor, new GnollGeomancer(), hero.pos + 5);
+        GnollGeomancer.RockArmor armor = new GnollGeomancer.RockArmor();
+        check(armor.attachTo(geomancer), "Attach the native rock armor");
+        armor.setShield(25);
+        GnollSapper sapper = add(floor, new GnollSapper(), geomancer.pos - 1);
+        sapper.linkPartner(geomancer);
+        check(!BlastAutoPlay.chooseAction(hero) && hero.curAction instanceof HeroAction.Move
+                        && hero.curAction.dst == boulder,
+                "Pursue the retreating boss's sapper through the known mining rules outside vision");
+        hero.pos = sapper.pos - 1;
+        hero.fieldOfView[sapper.pos] = hero.fieldOfView[geomancer.pos] = true;
+        check(!BlastAutoPlay.chooseAction(hero) && attacks(hero, sapper),
+                "Defeat the sapper before trying to break the armor");
+
+        sapper.losePartner();
+        floor.mobs.remove(sapper);
+        Actor.remove(sapper);
+        check(!BlastAutoPlay.chooseAction(hero) && hero.curAction instanceof HeroAction.Move
+                        && hero.curAction.dst == geomancer.pos - 1,
+                "Close the distance once the sapper no longer protects the geomancer");
+        hero.pos = geomancer.pos - 1;
+        check(!BlastAutoPlay.chooseAction(hero) && hero.curAction instanceof HeroAction.Interact
+                        && ((HeroAction.Interact) hero.curAction).ch == geomancer,
+                "Use the native pickaxe interaction at melee range");
+        armor.detach();
+        check(!BlastAutoPlay.chooseAction(hero) && attacks(hero, geomancer),
+                "Use ordinary attacks once rock armor is gone");
+    }
+
+    public static void main(String[] args) {
+        new Game(GameScene.class, null);
+        BlastSettings.setTestAutoPlay(true);
+        try {
+            yogResumesAfterFist();
+            geomancerRetreat();
+        } finally {
+            BlastSettings.setTestAutoPlay(false);
+            Blacksmith.Quest.reset();
+        }
+        System.out.println("BlastAutoBossTargetsTest passed");
+    }
+}
