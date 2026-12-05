@@ -63,6 +63,20 @@ class AutoClearTests(unittest.TestCase):
                         CLEAR.index("(exempt == null || !exempt[cell])"))
         self.assertNotIn("level.visited[cell] =", helper)
 
+    def test_trapped_gold_room_exemption_is_scoped(self):
+        helper = CLEAR.split("private static boolean[] explorationExemptions(", 1)[1].split(
+            "static boolean matches(", 1
+        )[0]
+        self.assertIn("room(SecretHoardRoom.class)", helper)
+        self.assertIn("knownEntrance(level, hero, room)", helper)
+        self.assertIn("room.inside(level.cellToPoint(hero.pos))", helper)
+        self.assertIn("distances[door] == Integer.MAX_VALUE", helper)
+        self.assertIn("BlastAutoTrapClearer.canDouse", helper)
+        self.assertIn("distances[cell] != Integer.MAX_VALUE", helper)
+        self.assertIn("if (approachable) continue;", helper)
+        self.assertIn("exempt[cell] = true", helper)
+        self.assertNotIn("level.visited[cell] =", helper)
+
     def test_well_room_has_priority_over_stairs(self):
         self.assertIn("((RegularLevel) level).room(WeakFloorRoom.class)", CLEAR)
         self.assertNotIn("WeakFloorRoom.WellID.class", CLEAR)

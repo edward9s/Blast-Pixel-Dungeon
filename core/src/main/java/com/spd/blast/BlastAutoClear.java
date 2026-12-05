@@ -11,6 +11,8 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.WeakFloorRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretHoardRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.watabou.utils.PathFinder;
 
 /** Main-dungeon progression; native stairs retain their own quest and ending logic. */
@@ -33,6 +35,48 @@ final class BlastAutoClear {
                     && (exempt == null || !exempt[cell])) return false;
         }
         return true;
+    }
+
+    /** Only an inaccessible part of a discovered, trapped gold-only side room is optional.
+     * Other rooms, secret entrances, quests and reachable exploration retain their requirements. */
+    private static boolean[] explorationExemptions(Hero hero, Level level, int[] distances) {
+        boolean[] exempt = BlastAutoToxicRoom.explorationExemptions(hero, level);
+        if (!(level instanceof RegularLevel)) return exempt;
+        SecretHoardRoom room = (SecretHoardRoom) ((RegularLevel) level).room(SecretHoardRoom.class);
+        if (!BlastAutoSpecialRooms.knownEntrance(level, hero, room)
+                || room.inside(level.cellToPoint(hero.pos))) return exempt;
+        int door = level.pointToCell(room.entrance());
+        if (distances[door] == Integer.MAX_VALUE) return exempt;
+        boolean trapped = false;
+        for (Trap trap : level.traps.valueList()) {
+            if (room.inside(level.cellToPoint(trap.pos))
+                    && BlastAutoSpecialRooms.knownCell(level, hero, trap.pos)
+                    && BlastAutoTrapClearer.canDouse(trap, level.map[trap.pos])) {
+                trapped = true;
+                break;
+            }
+        }
+        if (!trapped) return exempt;
+        for (int y = room.top + 1; y < room.bottom; y++) {
+            for (int x = room.left + 1; x < room.right; x++) {
+                int cell = x + y * level.width();
+                if (level.visited[cell] || hero.fieldOfView[cell]
+                        || distances[cell] != Integer.MAX_VALUE) continue;
+                boolean approachable = false;
+                for (int offset : PathFinder.NEIGHBOURS8) {
+                    int next = cell + offset;
+                    if (room.inside(level.cellToPoint(next))
+                            && distances[next] != Integer.MAX_VALUE) {
+                        approachable = true;
+                        break;
+                    }
+                }
+                if (approachable) continue;
+                if (exempt == null) exempt = new boolean[level.length()];
+                exempt[cell] = true;
+            }
+        }
+        return exempt;
     }
 
     static boolean matches(LevelTransition transition, int depth, boolean returning) {
@@ -94,7 +138,7 @@ final class BlastAutoClear {
         // Return travel follows the already explored dungeon; do not require
         // unexplored tiles on old floors or repeated farming to finish again.
         if (!returning && !explored(level, hero.fieldOfView,
-                BlastAutoToxicRoom.explorationExemptions(hero, level))) return Action.NONE;
+                explorationExemptions(hero, level, distances))) return Action.NONE;
 
         if (!returning) {
             BlastAutoShop.Result shopping = BlastAutoShop.finishShopping(hero, safe, distances);
