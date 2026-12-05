@@ -57,7 +57,6 @@ public final class BlastAutoBombAI {
             if (!mob.isAlive() || mob.alignment != Char.Alignment.ENEMY
                     || !hero.fieldOfView[mob.pos] || mob.invisible > 0
                     || hero.isCharmedBy(mob) || mob.isInvulnerable(Hero.class)
-                    || !BlastAutoPlay.isAwake(mob)
                     || BlastAutoPlay.isAutoAttackExcluded(mob)
                     || !BlastAutoSacrifice.readyToSacrifice(
                             BlastAutoSacrifice.nearFlame(
@@ -202,7 +201,6 @@ public final class BlastAutoBombAI {
             if (!mob.isAlive() || mob.alignment != Char.Alignment.ENEMY
                     || mob.invisible > 0
                     || hero.isCharmedBy(mob) || mob.isInvulnerable(Hero.class)
-                    || !BlastAutoPlay.isAwake(mob)
                     || BlastAutoPlay.isAutoAttackExcluded(mob)) continue;
             boolean visible = hero.fieldOfView[mob.pos];
             boolean chosenVisible = chosen != null && hero.fieldOfView[chosen.pos];
@@ -241,7 +239,7 @@ public final class BlastAutoBombAI {
         if (!autoBombAvailable(hero) || BlastSettings.testRemoteThrow()
                 || !target.isAlive() || target.alignment != Char.Alignment.ENEMY
                 || target.invisible > 0 || !hero.fieldOfView[target.pos]
-                || hero.isCharmedBy(target) || !BlastAutoPlay.isAwake(target)
+                || hero.isCharmedBy(target)
                 || target.isInvulnerable(Hero.class)
                 || BlastAutoPlay.isAutoAttackExcluded(target)) return -1;
 

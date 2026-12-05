@@ -64,7 +64,7 @@ are eligible only when their native projectile line and true-distance targeting
 unambiguously select permitted hostile mobs. The predictor also respects the
 native minimum six-tile view range, invisibility distance treatment and current
 character occupancy. A tie involving the hero or any protected character
-vetoes firing. Sleeping or invisible mobs, allies, neutrals, quest/service NPCs,
+vetoes firing. Invisible mobs, allies, neutrals, quest/service NPCs,
 demon spawners and invulnerable/avoided/charmed targets are never deliberately
 attacked. Target eligibility is checked again from the actual throwing position
 before casting because characters may move during approach. The early
@@ -207,7 +207,7 @@ python scripts/test_update_patches.py
 `BlastAutoBombAITest.java` checks local Regrowth targeting and blast
 footprint decisions. With auto-play, bomb immunity and remote mode active, the
 selected bomb is eligible even if its explosion destroys floor items. Existing
-restrictions for available charges, eligible awake enemies, and protected NPCs
+restrictions for available charges, eligible enemies, and protected NPCs
 still apply. Rare enemies are eligible targets and do not block collateral
 blast coverage when bomb immunity is active. For remote throws, the real bomb landing position
 determines whether the blast can hit an enemy; a direct hit is not required.
@@ -315,8 +315,8 @@ python scripts/test_wnd_bag_refresh_patch.py
 ```
 
 
-`BlastAutoCombatTest.java` checks that sleeping mobs are not combat targets,
-while wandering and hunting mobs can be targeted. It also tests bounded
+`BlastAutoCombatTest.java` checks that sleeping, wandering, and hunting enemies
+can be targeted. It also tests bounded
 last-seen-position pursuit: the AI tries a reachable location for at most
 eight unseen turns, then temporarily ignores an unmoving target to avoid
 oscillating between enemies and floor loot. The ignore ends if the enemy
@@ -366,7 +366,7 @@ travelling. The implementation temporarily selects a RegrowthBomb type,
 detonates it, and restores the original selected type via `finally`.
 Optional auto-farming alone controls placing new Regrowth bombs, which
 also requires remote bomb mode and an available bomb. Both features reuse
-the safe navigation map, skip visible awake enemies, and require a grounded
+the safe navigation map, skip visible enemies, and require a grounded
 hero.
 
 ```sh

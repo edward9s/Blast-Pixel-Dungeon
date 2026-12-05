@@ -319,7 +319,7 @@ final class BlastAutoToxicRoom {
 
     /**
      * A normal Bomb destroys flammable DOOR and OPEN_DOOR terrain permanently.
-     * Share the barricade explosion's allied / neutral / sleeping mob policy.
+     * Share the barricade explosion's collateral checks.
      */
     private static BlastAutoSpecialRooms.Action demolishDoor(Hero hero, Level level,
             ToxicGasRoom room, int door, boolean[] safe, int[] distances) {

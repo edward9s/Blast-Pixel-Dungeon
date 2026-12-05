@@ -85,7 +85,7 @@ final class BlastAutoCombat {
 
         if (hero.rooted) return Action.NONE;
         for (Mob target : targets) {
-            if (!hero.fieldOfView[target.pos]) continue;
+            if (!hero.fieldOfView[target.pos] && !BlastAutoBlacksmith.isQuestGuardian(target)) continue;
             Action approach = approachTarget(hero, target, safe, distances);
             if (approach != Action.NONE) return approach;
         }
@@ -293,7 +293,6 @@ final class BlastAutoCombat {
         return mob.isAlive() && (mob.alignment == Char.Alignment.ENEMY
                     || (mob instanceof Mimic && hero.fieldOfView[mob.pos]))
                 && mob.invisible <= 0
-                && (mob instanceof Mimic || BlastAutoPlay.isAwake(mob))
                 && !BlastAutoPlay.isAutoAttackExcluded(mob)
                 && !hero.isCharmedBy(mob) && !mob.isInvulnerable(Hero.class);
     }

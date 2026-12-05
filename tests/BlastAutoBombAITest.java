@@ -6,6 +6,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DemonSpawner;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Warlock;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Imp;
@@ -48,14 +49,14 @@ public final class BlastAutoBombAITest {
         Actor.add(hero);
 
         Rat target = new Rat();
-        target.state = target.WANDERING;
+        target.state = target.SLEEPING;
         target.pos = hero.pos + 6;
         floor.mobs.add(target);
         Actor.add(target);
         Bomb bomb = new Bomb();
         if (BlastAutoBombAI.findTarget(hero, bomb, true, false, false) != target
                 || BlastAutoBombAI.findTarget(hero, bomb, false, false, false) != null) {
-            throw new AssertionError("An unseen enemy may be reached by a throw but out of placement range");
+            throw new AssertionError("An unseen sleeping enemy may be reached by a throw but out of placement range");
         }
         int wall = hero.pos + 2;
         floor.passable[wall] = false;
@@ -68,7 +69,17 @@ public final class BlastAutoBombAITest {
 
         target.pos = hero.pos + 1;
         if (BlastAutoBombAI.findTarget(hero, bomb, false, false, false) != target) {
-            throw new AssertionError("A bomb may be placed when its blast can reach an unseen enemy");
+            throw new AssertionError("A bomb may be placed beside an unseen sleeping enemy");
+        }
+        Warlock warlock = new Warlock();
+        warlock.pos = hero.pos + floor.width();
+        warlock.state = warlock.SLEEPING;
+        floor.mobs.add(warlock);
+        Actor.add(warlock);
+        if (BlastAutoBombAI.findTarget(hero, bomb, false, false, true) != warlock
+                || !BlastAutoBarricade.canDetonate(bomb.blastWarningCells(hero.pos),
+                    target.pos, hero.pos, true)) {
+            throw new AssertionError("Ranged targeting and terrain blasts must allow sleeping enemies");
         }
 
         Shopkeeper shopkeeper = new Shopkeeper();

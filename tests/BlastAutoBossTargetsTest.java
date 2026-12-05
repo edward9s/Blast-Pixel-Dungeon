@@ -4,6 +4,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalGuardian;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
@@ -114,14 +116,7 @@ public final class BlastAutoBossTargetsTest {
             { rooms = new ArrayList<>(); }
         };
         Hero hero = heroOn(floor, 13, 1, 4 + 5 * WIDTH);
-        Bundle quest = new Bundle();
-        Bundle saved = new Bundle();
-        quest.put("spawned", true);
-        quest.put("given", true);
-        quest.put("started", true);
-        quest.put("type", Blacksmith.Quest.GNOLL);
-        saved.put("blacksmith", quest);
-        Blacksmith.Quest.restoreFromBundle(saved);
+        startMiningQuest(Blacksmith.Quest.GNOLL);
         hero.belongings.backpack.items.add(new Pickaxe());
         hero.belongings.backpack.items.add(new DarkGold().quantity(40));
         for (int cell = hero.pos - 1; cell <= hero.pos + 5; cell++) floor.map[cell] = Terrain.EMPTY;
@@ -160,12 +155,63 @@ public final class BlastAutoBossTargetsTest {
                 "Use ordinary attacks once rock armor is gone");
     }
 
+    private static void startMiningQuest(int type) {
+        Bundle quest = new Bundle();
+        Bundle saved = new Bundle();
+        quest.put("spawned", true);
+        quest.put("given", true);
+        quest.put("started", true);
+        quest.put("type", type);
+        saved.put("blacksmith", quest);
+        Blacksmith.Quest.restoreFromBundle(saved);
+    }
+
+    private static void clearSleepingGuardian() {
+        MiningLevel floor = new MiningLevel() {
+            { rooms = new ArrayList<>(); }
+        };
+        Hero hero = heroOn(floor, 14, 1, 4 + 5 * WIDTH);
+        startMiningQuest(Blacksmith.Quest.CRYSTAL);
+        hero.belongings.backpack.items.add(new Pickaxe());
+        int gate = hero.pos + 1;
+        for (int cell = hero.pos - 1; cell <= hero.pos + 4; cell++) {
+            floor.map[cell] = Terrain.EMPTY;
+            floor.visited[cell] = true;
+        }
+        floor.map[gate] = Terrain.MINE_CRYSTAL;
+        floor.buildFlagMaps();
+        CrystalGuardian guardian = add(floor, new CrystalGuardian(), hero.pos + 3);
+        guardian.state = guardian.SLEEPING;
+        CrystalSpire spire = add(floor, new CrystalSpire(), hero.pos + 4);
+
+        check(!BlastAutoPlay.chooseAction(hero) && hero.curAction instanceof HeroAction.Move
+                        && hero.curAction.dst == gate,
+                "Approach the hidden sleeping guardian through a known mining crystal");
+
+        hero.pos = guardian.pos - 1;
+        hero.fieldOfView[guardian.pos] = true;
+        check(!BlastAutoPlay.chooseAction(hero) && attacks(hero, guardian),
+                "Attack the guardian while it is still asleep");
+        guardian.state = guardian.HUNTING;
+        check(!BlastAutoPlay.chooseAction(hero) && attacks(hero, guardian),
+                "Keep attacking the guardian after it wakes");
+
+        floor.mobs.remove(guardian);
+        Actor.remove(guardian);
+        hero.pos = spire.pos - 1;
+        hero.fieldOfView[spire.pos] = true;
+        check(!BlastAutoPlay.chooseAction(hero) && hero.curAction instanceof HeroAction.Interact
+                        && ((HeroAction.Interact) hero.curAction).ch == spire,
+                "Use the pickaxe interaction on the spire after the last guardian is cleared");
+    }
+
     public static void main(String[] args) {
         new Game(GameScene.class, null);
         BlastSettings.setTestAutoPlay(true);
         try {
             yogResumesAfterFist();
             geomancerRetreat();
+            clearSleepingGuardian();
         } finally {
             BlastSettings.setTestAutoPlay(false);
             Blacksmith.Quest.reset();

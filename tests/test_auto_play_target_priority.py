@@ -40,7 +40,7 @@ class AutoTargetPriorityTests(unittest.TestCase):
         )
 
         self.assertIn("return mob instanceof NPC || mob instanceof DemonSpawner;", combat)
-        self.assertIn("&& isAwake(mob) && !isAutoAttackExcluded(mob)) return true;", combat)
+        self.assertIn("&& !isAutoAttackExcluded(mob)) return true;", combat)
         self.assertIn("|| isAutoAttackExcluded(mob)", combat)
         self.assertIn("|| isAutoAttackExcluded(combatTarget)", combat)
         self.assertIn("|| attacker instanceof NPC", combat)

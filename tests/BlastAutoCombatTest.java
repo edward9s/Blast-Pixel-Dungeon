@@ -43,7 +43,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 
-/** Regression checks for sleeping-enemy protection and bounded LOS memory. */
+/** Regression checks for combat eligibility and bounded LOS memory. */
 public final class BlastAutoCombatTest {
 
     private static void check(boolean expected, boolean actual, String label) {
@@ -316,11 +316,13 @@ public final class BlastAutoCombatTest {
         check(true, BlastAutoWands.fireSensitive(new Bomb()), "fire can chain a loose bomb");
 
         Rat rat = new Rat();
-        check(false, BlastAutoPlay.isAwake(rat), "sleeping enemies are ignored");
+        Hero hero = new Hero();
+        check(true, BlastAutoCombat.canFight(hero, rat), "sleeping enemies can be targeted");
+        check(true, BlastAutoPlay.canSummonAttack(rat), "summoned allies can target sleeping enemies");
         rat.state = rat.WANDERING;
-        check(true, BlastAutoPlay.isAwake(rat), "wandering enemies can be targeted");
+        check(true, BlastAutoCombat.canFight(hero, rat), "wandering enemies can be targeted");
         rat.state = rat.HUNTING;
-        check(true, BlastAutoPlay.isAwake(rat), "hunting enemies can be targeted");
+        check(true, BlastAutoCombat.canFight(hero, rat), "hunting enemies can be targeted");
 
         check(true, BlastAutoPlay.canPursue(1, 3, true), "brief LOS loss");
         check(true, BlastAutoPlay.canPursue(8, 2, true), "last memory turn");

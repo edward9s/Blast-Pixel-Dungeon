@@ -965,12 +965,13 @@ public final class BlastAutoPlay {
             if (!mob.isAlive() || mob.alignment == Char.Alignment.ALLY
                     || isAutoAttackExcluded(mob)
                     || (mob instanceof Pylon && mob.alignment == Char.Alignment.NEUTRAL)
-                    || mob.invisible > 0 || !isAwake(mob) || ignored(mob)
+                    || (mob.alignment == Char.Alignment.NEUTRAL && !isAwake(mob))
+                    || mob.invisible > 0 || ignored(mob)
                     || hero.isCharmedBy(mob)) continue;
 
             boolean visible = hero.fieldOfView[mob.pos];
             if (mob.isInvulnerable(Hero.class)) {
-                if (visible && (invulnerable == null
+                if (visible && isAwake(mob) && (invulnerable == null
                         || Dungeon.level.distance(hero.pos, mob.pos)
                                 < Dungeon.level.distance(hero.pos, invulnerable.pos))) {
                     invulnerable = mob;
@@ -1307,7 +1308,8 @@ public final class BlastAutoPlay {
                     && lastAttacker.alignment != Char.Alignment.ALLY
                     && !(lastAttacker instanceof NPC)
                     && (!(lastAttacker instanceof Mob)
-                        || (isAwake((Mob) lastAttacker)
+                        || ((lastAttacker.alignment != Char.Alignment.NEUTRAL
+                                || isAwake((Mob) lastAttacker))
                             && !avoidEvasiveNeutral(hero, (Mob) lastAttacker)))) {
                 int goal = nearCell(hero.pos, attackerCell, safe, distances);
                 if (goal >= 0) {
@@ -1589,7 +1591,7 @@ public final class BlastAutoPlay {
     /** Automatically summoned allies keep the same targeting constraints as the hero. */
     public static boolean canSummonAttack(Char enemy) {
         return enemy instanceof Mob && enemy.alignment == Char.Alignment.ENEMY
-                && isAwake((Mob) enemy) && !isAutoAttackExcluded((Mob) enemy);
+                && !isAutoAttackExcluded((Mob) enemy);
     }
 
     /** Exclude service NPCs and demon spawners from all automatic attacks. */
@@ -1603,8 +1605,7 @@ public final class BlastAutoPlay {
                                 || mob.heroShouldInteract()))));
     }
 
-    /** Sleeping enemies are deliberately left alone by automatic combat. */
-    static boolean isAwake(Mob mob) {
+    private static boolean isAwake(Mob mob) {
         return mob.state != mob.SLEEPING;
     }
 
@@ -1674,8 +1675,9 @@ public final class BlastAutoPlay {
         }
         if (combatTarget == null) return false;
         if (!combatTarget.isAlive() || combatTarget.alignment == Char.Alignment.ALLY
+                || (combatTarget.alignment == Char.Alignment.NEUTRAL && !isAwake(combatTarget))
                 || isAutoAttackExcluded(combatTarget)
-                || combatTarget.invisible > 0 || !isAwake(combatTarget)
+                || combatTarget.invisible > 0
                 || hero.isCharmedBy(combatTarget)
                 || combatTarget.isInvulnerable(Hero.class)
                 || avoidEvasiveNeutral(hero, combatTarget)) {
@@ -1847,7 +1849,7 @@ public final class BlastAutoPlay {
             if (attack != BlastAutoCombat.Action.NONE || hero.rooted) return attack;
         }
         BlastAutoCombat.Action approach = approachBoss(hero, target, armored, safe, distances);
-        if (approach != BlastAutoCombat.Action.NONE || hero.rooted || !isAwake(target)) return approach;
+        if (approach != BlastAutoCombat.Action.NONE || hero.rooted) return approach;
 
         // Boss phases can move their objective beyond the lit or explored tiles.
         Level level = Dungeon.level;
@@ -1986,7 +1988,7 @@ public final class BlastAutoPlay {
         for (Mob mob : Dungeon.level.mobs) {
             if (mob.isAlive() && mob.alignment == Char.Alignment.ENEMY
                     && mob.invisible <= 0 && hero.fieldOfView[mob.pos]
-                    && isAwake(mob) && !isAutoAttackExcluded(mob)) return true;
+                    && !isAutoAttackExcluded(mob)) return true;
         }
         return false;
     }

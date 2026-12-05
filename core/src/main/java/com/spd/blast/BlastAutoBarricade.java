@@ -63,9 +63,7 @@ final class BlastAutoBarricade {
     private static boolean safeMobCollateral(boolean[] blast) {
         for (Mob mob : Dungeon.level.mobs) {
             if (!mob.isAlive() || !blast[mob.pos]) continue;
-            // Keep automatic combat's sleeping-enemy and protected-NPC rules.
             if (mob.alignment == Char.Alignment.ALLY
-                    || (mob.alignment == Char.Alignment.ENEMY && !BlastAutoPlay.isAwake(mob))
                     || (BlastAutoPlay.isAutoAttackExcluded(mob)
                         && !BlastAutoBombAI.ignoresBombCollateral(mob))) {
                 return false;
