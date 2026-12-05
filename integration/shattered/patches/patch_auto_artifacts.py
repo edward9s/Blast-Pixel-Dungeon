@@ -127,19 +127,20 @@ def patch_rose(source: str) -> str:
         + indent(effect, "\t\t") + "\n\t}\n\n"
     )
     source = insert(source, anchor, r"""
-        /** Native outfit restrictions, with automatic assignments limited to empty slots. */
+        /** Automatic assignments use empty slots and check for curses before transfer. */
         public boolean blastCanOutfit(Hero hero, Item item) {
             if (!isEquipped(hero) || !actions(hero).contains(AC_OUTFIT)
-                    || item.unique || item.cursed || !item.cursedKnown
+                    || item.unique || item.cursed
                     || item.quantity() != 1 || item.isEquipped(hero)) return false;
             if (item instanceof MeleeWeapon && weapon == null) {
                 MeleeWeapon next = (MeleeWeapon) item;
-                return (next.levelKnown || next.STRReq(0) <= ghostStrength())
+                return !next.hasCurseEnchant()
+                        && (next.levelKnown || next.STRReq(0) <= ghostStrength())
                         && next.STRReq() <= ghostStrength();
             }
             if (item instanceof Armor && armor == null) {
                 Armor next = (Armor) item;
-                return next.checkSeal() == null
+                return item.cursedKnown && next.checkSeal() == null
                         && (next.levelKnown || next.STRReq(0) <= ghostStrength())
                         && next.STRReq() <= ghostStrength();
             }

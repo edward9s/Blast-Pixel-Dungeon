@@ -107,11 +107,13 @@ class AutoArtifactUseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_rose(fixture.replace("new GhostHero( this )", "new GhostHero()"))
 
-    def test_ghost_outfit_uses_only_redundant_eligible_gear(self):
+    def test_ghost_outfit_preserves_hero_equipment_and_checks_curses(self):
         patch = (ROOT / "integration/shattered/patches/patch_auto_artifacts.py").read_text(encoding="utf-8")
         gear = AUTO.with_name("BlastAutoEquipment.java").read_text(encoding="utf-8")
         self.assertIn("actions(hero).contains(AC_OUTFIT)", patch)
-        self.assertIn("item.cursed || !item.cursedKnown", patch)
+        self.assertIn("|| item.unique || item.cursed", patch)
+        self.assertIn("!next.hasCurseEnchant()", patch)
+        self.assertIn("item.cursedKnown && next.checkSeal() == null", patch)
         self.assertIn("item instanceof MeleeWeapon && weapon == null", patch)
         self.assertIn("item instanceof Armor && armor == null", patch)
         self.assertIn("next.STRReq() <= ghostStrength()", patch)

@@ -89,7 +89,10 @@ final class BlastAutoArtifacts {
         if (!targets.isEmpty() && hero.invisible == 0 && safe[hero.pos]
                 && hourglass != null && hourglass.blastFreeze(hero)) return true;
         if (!targets.isEmpty() && hero.invisible == 0 && safe[hero.pos]) {
-            if (rose != null && rose.blastSummon(hero, safe)) return true;
+            if (rose != null) {
+                BlastAutoEquipment.outfitRoseWeapon(hero, rose);
+                if (rose.blastSummon(hero, safe)) return true;
+            }
             if (sandals != null && activateSandals(hero, sandals, targets)) return true;
         }
         for (Mob enemy : targets) {
