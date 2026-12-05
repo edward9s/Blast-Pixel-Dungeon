@@ -63,6 +63,7 @@ final class BlastAutoAlchemy {
     private static final Recipe CLOUDS = new ExoticPotion.PotionToExotic();
     private static final Recipe POTION = new Potion.SeedToPotion();
     private static final Scroll.StoneToScroll SCROLL = new Scroll.StoneToScroll();
+    private static final Scroll.ScrollToStone STONE = new Scroll.ScrollToStone();
 
     private enum Restock {
         ALCHEMIZE("Alchemize"), AQUA("AquaBrew");
@@ -164,7 +165,8 @@ final class BlastAutoAlchemy {
             return false;
         }
 
-        if (allowToolkitSwap && BlastAutoTrinkets.brew(hero, potKnown, toolkit)) return true;
+        if (allowToolkitSwap && (BlastAutoTrinkets.brew(hero, potKnown, toolkit)
+                || clearBackpack(hero, potKnown, toolkit))) return true;
 
         if ((potKnown || toolkitReady) && (energize(hero, hero.belongings.getItem(BlastPhasePotion.class))
                 || energize(hero, hero.belongings.getItem(BlastBombproofScroll.class)))) return true;
@@ -220,7 +222,7 @@ final class BlastAutoAlchemy {
             if (type == null || seed instanceof Rotberry.Seed
                     || !belowHighestStock(stock.getOrDefault(type, 0), highest)) continue;
 
-            if (seed.quantity() >= 3 && canStore(hero, Reflection.newInstance(type))
+            if (seed.quantity() >= 3 && canStoreRestock(hero, Reflection.newInstance(type))
                     && brew(hero, potKnown, toolkit, seeds, POTION, ingredients(seed, seed, seed), 0)) {
                 return true;
             }
@@ -229,7 +231,7 @@ final class BlastAutoAlchemy {
             }
         }
         return mixed.size() == 3
-                && (hasSlot(bandolier) || hasSlot(hero.belongings.backpack))
+                && (hasSlot(bandolier) || mainSpaceForRestock(hero))
                 && brew(hero, potKnown, toolkit, seeds, POTION, mixed, 0);
     }
 
@@ -255,7 +257,7 @@ final class BlastAutoAlchemy {
                 ArrayList<Item> inputs = ingredients(stone, stone);
                 Scroll output = SCROLL.outputFor(inputs);
                 if (output != null && restockScroll(output, stock.getOrDefault(output.getClass(), 0), highest)
-                        && canStore(hero, output)
+                        && canStoreRestock(hero, output)
                         && brew(hero, potKnown, toolkit, seeds, SCROLL, inputs, 0)) return true;
             }
         }
@@ -311,6 +313,54 @@ final class BlastAutoAlchemy {
         PotionOfStormClouds intermediate = new PotionOfStormClouds();
         return brew(hero, potKnown, toolkit, seeds, CLOUDS, ingredients(levitation),
                 AQUA.cost(ingredients(intermediate)));
+    }
+
+    private static boolean clearBackpack(Hero hero, boolean potKnown, AlchemistsToolkit toolkit) {
+        Bag backpack = hero.belongings.backpack;
+        if (backpack.items.size() < backpack.capacity() || hero.belongings.lostInventory()) return false;
+        Scroll scroll = null;
+        for (Item item : backpack.items) {
+            if (!(item instanceof Scroll) || item instanceof ScrollOfUpgrade
+                    || item instanceof ScrollOfTransmutation || item instanceof ScrollOfRemoveCurse
+                    || item.quantity() <= 0 || Dungeon.quickslot.contains(item)) continue;
+            Runestone output = STONE.outputFor((Scroll) item);
+            if (output != null && fitsWithoutMainSlot(backpack, output)
+                    && (scroll == null || item.quantity() < scroll.quantity())) scroll = (Scroll) item;
+        }
+        Potion potion = scroll == null ? BlastAutoEquipment.potionForSpace(hero) : null;
+        if (scroll == null && (potion == null || potion.energyVal() <= 0)) return false;
+        if (!potKnown && prepareToolkit(hero, toolkit)) return true;
+        if (scroll == null) return energize(hero, potion);
+
+        int quantity = scroll.quantity();
+        Item result = STONE.brew(ingredients(scroll));
+        if (result == null) throw new IllegalStateException("Selected scroll did not produce a runestone");
+        result.quantity(result.quantity() * quantity);
+        scroll.detachAll(backpack);
+        if (!result.collect()) throw new IllegalStateException("Reserved runestone space disappeared");
+        BlastLog.debug("auto-alchemy action=compress-scroll item=" + scroll.getClass().getSimpleName()
+                + " quantity=" + quantity);
+        finishBrew(hero, quantity);
+        return true;
+    }
+
+    private static boolean mainSpaceForRestock(Hero hero) {
+        Bag backpack = hero.belongings.backpack;
+        return backpack.capacity() - backpack.items.size() > (BlastSettings.autoClear() ? 1 : 0);
+    }
+
+    private static boolean fitsWithoutMainSlot(Bag backpack, Item output) {
+        for (Item held : backpack.items) {
+            if ((held instanceof Bag && ((Bag) held).canHold(output))
+                    || (output.stackable && output.isSimilar(held))) return true;
+        }
+        return false;
+    }
+
+    /** Stock-up recipes must leave the newly freed slot for pickups. */
+    private static boolean canStoreRestock(Hero hero, Item output) {
+        return (mainSpaceForRestock(hero) || fitsWithoutMainSlot(hero.belongings.backpack, output))
+                && canStore(hero, output);
     }
 
     private static boolean needsRestock(Item stock, int minimum) {
