@@ -46,6 +46,8 @@ python "$patches/patch_auto_play_controls.py" "$root"
 python "$patches/patch_auto_mystery_meat.py" "$root/items/food/MysteryMeat.java"
 python "$patches/patch_auto_alchemists_toolkit.py" "$root/items/artifacts/AlchemistsToolkit.java"
 python "$patches/patch_auto_artifacts.py" "$root"
+python "$patches/patch_auto_clear_gear.py" "$root/items/scrolls/InventoryScroll.java" \
+    "$root/items/scrolls/ScrollOfRemoveCurse.java" "$root/items/KindofMisc.java"
 python "$patches/patch_blacksmith_favor.py" "$root"
 python "$patches/patch_auto_clear.py" "$root/levels/HallsBossLevel.java"
 python "$patches/patch_auto_play_wand.py" "$root/items/wands/Wand.java" "$root/items/weapon/melee/MagesStaff.java"

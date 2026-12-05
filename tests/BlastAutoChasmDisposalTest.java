@@ -149,7 +149,8 @@ public final class BlastAutoChasmDisposalTest {
         floor.hero.belongings.weapon = better;
         Dagger spare = new Dagger();
         DriedRose rose = new DriedRose();
-        floor.fill(rose, spare);
+        RingOfHaste ring = new RingOfHaste();
+        floor.fill(rose, ring, spare);
         check(floor.act() == BlastAutoChasmDisposal.Action.NONE, "Ignore undiscovered chasms");
         floor.visited[CHASM] = true;
         floor.hero.rooted = true;
@@ -177,8 +178,9 @@ public final class BlastAutoChasmDisposalTest {
         check(BlastAutoPlay.chooseAction(floor.hero) && floor.landing != null,
                 "A full backpack starts cleanup that continues after the first slot is freed");
         floor.landing.call();
-        check(Dungeon.droppedItems.get(4).size() == 2 && Dungeon.droppedItems.get(4).get(1) == rose,
-                "The next spare also reaches the lower floor");
+        check(Dungeon.droppedItems.get(4).size() == 2 && Dungeon.droppedItems.get(4).get(1) == ring
+                        && floor.hero.belongings.backpack.items.contains(rose),
+                "The spare ring reaches the lower floor and the artifact stays");
         floor.landing = null;
         check(!BlastAutoPlay.chooseAction(floor.hero) && floor.landing == null,
                 "Stop when only non-spares remain");
@@ -300,11 +302,8 @@ public final class BlastAutoChasmDisposalTest {
         hero.belongings.backpack.items.add(potion);
         check(BlastAutoEquipment.spareForChasm(hero) == ring, "An unused ring is eligible");
         Dungeon.quickslot.setSlot(0, ring);
-        check(BlastAutoEquipment.spareForChasm(hero) == rose,
-                "An unused artifact is eligible and quickslotted gear stays");
-        Dungeon.quickslot.setSlot(1, rose);
         check(BlastAutoEquipment.spareForChasm(hero) == null,
-                "Keep wearable upgrades and armor while strength can still increase");
+                "Keep spare artifacts, quickslotted rings, and armor with a strength source");
         hero.belongings.backpack.items.remove(potion);
         check(BlastAutoEquipment.spareForChasm(hero) == futureUpgrade,
                 "Defer upgraded armor when no strength source remains");
@@ -391,7 +390,6 @@ public final class BlastAutoChasmDisposalTest {
         checkArmorAtChasm();
         checkStrengthBlockedWeapon();
         checkThrowWithAlchemize(new RingOfHaste(), null);
-        checkThrowWithAlchemize(new DriedRose(), null);
         checkThrowWithAlchemize(new Shortsword(), new HandAxe());
         checkNextFloor();
         checkSpares();

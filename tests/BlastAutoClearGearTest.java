@@ -1,0 +1,182 @@
+package com.spd.blast;
+
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Brimstone;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfAccuracy;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Friendly;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
+import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.watabou.noosa.Game;
+
+import java.util.LinkedHashMap;
+
+public final class BlastAutoClearGearTest {
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+
+    private static Hero hero() {
+        Dungeon.hero = new Hero();
+        Dungeon.hero.STR = 14;
+        Dungeon.level = new SewerLevel();
+        Dungeon.quickslot.reset();
+        return Dungeon.hero;
+    }
+
+    private static void checkPickupAndCleansing() {
+        Hero hero = hero();
+        hero.belongings.weapon = new Dagger();
+        hero.belongings.armor = new LeatherArmor();
+        Dagger upgrade = new Dagger();
+        upgrade.level(2);
+        upgrade.enchant(new Chilling());
+        upgrade.cursed = true;
+        LeatherArmor armor = new LeatherArmor();
+        armor.level(2);
+        armor.inscribe(new Brimstone());
+        armor.cursed = true;
+        Dagger badEnchant = new Dagger();
+        badEnchant.level(3);
+        badEnchant.enchant(new Friendly());
+        badEnchant.cursed = true;
+        RingOfAccuracy ring = new RingOfAccuracy();
+        WandOfMagicMissile wand = new WandOfMagicMissile();
+        HornOfPlenty horn = new HornOfPlenty();
+        ring.cursed = wand.cursed = horn.cursed = true;
+
+        BlastSettings.setAutoClear(false);
+        for (Item item : new Item[]{ring, wand, horn}) {
+            check(!BlastAutoPickup.isPickupType(item, i -> false), "Keep ordinary auto-play pickup rules");
+        }
+        check(!BlastAutoEquipment.canPickup(hero, upgrade), "Ordinary auto-play requires Alchemize");
+
+        BlastSettings.setAutoClear(true);
+        for (Item item : new Item[]{ring, wand, horn}) {
+            check(BlastAutoPickup.isPickupType(item, i -> false)
+                            && BlastAutoPickup.canCollectFromHeap(hero, item, i -> false)
+                            && BlastAutoClearGear.cleansePriority(hero, item) > 0,
+                    "Auto-clear collects cursed accessories and wands for cleansing");
+        }
+        check(BlastAutoEquipment.canPickup(hero, upgrade) && BlastAutoEquipment.useLastSlot(hero, upgrade)
+                        && BlastAutoClearGear.cleansePriority(hero, upgrade) > 0
+                        && BlastAutoClearGear.cleansePriority(hero, armor) > 0,
+                "Retain cursed upgrades that can keep their positive effects");
+        check(BlastAutoClearGear.cleansePriority(hero, badEnchant) == 0,
+                "Do not cleanse an upgrade if Remove Curse would strip its enchantment");
+        upgrade.level(0);
+        check(BlastAutoClearGear.cleansePriority(hero, upgrade) == 0,
+                "Do not cleanse gear that does not improve the existing loadout");
+    }
+
+    // Exercise native target selection and consumption while skipping the headless UI.
+    private static final class TestScroll extends ScrollOfRemoveCurse {
+        int reads;
+        Item target;
+
+        @Override public boolean isKnown() { return true; }
+
+        @Override public void execute(Hero hero, String action) {
+            curUser = hero;
+            curItem = this;
+            doRead();
+        }
+
+        @Override protected void onItemSelected(Item item) {
+            target = item;
+        }
+
+        @Override public void readAnimation() {
+            reads++;
+        }
+    }
+
+    private static void checkScrollTargetsOneItem() {
+        Hero hero = hero();
+        TestScroll scroll = new TestScroll();
+        WandOfMagicMissile wand = new WandOfMagicMissile();
+        RingOfWealth ring = new RingOfWealth();
+        wand.cursed = ring.cursed = true;
+        hero.belongings.backpack.items.add(scroll);
+        hero.belongings.backpack.items.add(wand);
+        hero.belongings.backpack.items.add(ring);
+        check(BlastAutoClearGear.manage(hero) && scroll.target == ring
+                        && scroll.reads == 1 && !hero.belongings.contains(scroll),
+                "One scroll cleanses one preferred ring ahead of a spare wand");
+    }
+
+    private static void checkArtifactPriority() {
+        Hero hero = hero();
+        AlchemistsToolkit toolkit = new AlchemistsToolkit();
+        EtherealChains chains = new EtherealChains();
+        HornOfPlenty horn = new HornOfPlenty();
+        check(BlastAutoClearGear.artifactPriority(hero, toolkit) > BlastAutoClearGear.artifactPriority(hero, chains)
+                        && BlastAutoClearGear.artifactPriority(hero, chains) > BlastAutoClearGear.artifactPriority(hero, horn),
+                "Prefer toolkit, chains, then horn when all can gain levels");
+        toolkit.transferUpgrade(10);
+        check(BlastAutoClearGear.artifactPriority(hero, horn) > BlastAutoClearGear.artifactPriority(hero, toolkit)
+                        && BlastAutoClearGear.artifactPriority(hero, horn)
+                            > BlastAutoClearGear.artifactPriority(hero, new TimekeepersHourglass()),
+                "Train eligible artifacts before max-level gear and the hourglass");
+        CloakOfShadows cloak = new CloakOfShadows();
+        HolyTome tome = new HolyTome();
+        check(!BlastAutoClearGear.canReplaceArtifact(hero, cloak)
+                        && !BlastAutoClearGear.canReplaceArtifact(hero, tome),
+                "Keep starting artifacts until they can charge in the backpack");
+        LinkedHashMap<Talent, Integer> talents = new LinkedHashMap<>();
+        hero.talents.add(talents);
+        talents.put(Talent.LIGHT_CLOAK, 1);
+        talents.put(Talent.LIGHT_READING, 1);
+        check(BlastAutoClearGear.canReplaceArtifact(hero, cloak)
+                        && BlastAutoClearGear.canReplaceArtifact(hero, tome),
+                "The relevant talents allow replacement");
+    }
+
+    private static void checkFullBackpackSwap() {
+        Hero hero = hero();
+        hero.belongings.artifact = new AlchemistsToolkit();
+        hero.belongings.misc = new EtherealChains();
+        RingOfHaste haste = new RingOfHaste();
+        hero.belongings.ring = haste;
+        RingOfWealth wealth = new RingOfWealth();
+        hero.belongings.backpack.items.add(wealth);
+        while (hero.belongings.backpack.items.size() < hero.belongings.backpack.capacity()) {
+            hero.belongings.backpack.items.add(new Item());
+        }
+        Dungeon.quickslot.setSlot(0, wealth);
+        check(BlastAutoClearGear.manage(hero)
+                        && hero.belongings.ring() == wealth
+                        && hero.belongings.backpack.items.contains(haste)
+                        && Dungeon.quickslot.getItem(0) == wealth,
+                "Replace a lower-priority ring with the backpack full and preserve quickslots");
+        check(!BlastAutoClearGear.manage(hero), "Keep the resulting accessory loadout stable");
+    }
+
+    public static void main(String[] args) {
+        new Game(GameScene.class, null);
+        try {
+            checkPickupAndCleansing();
+            checkScrollTargetsOneItem();
+            checkArtifactPriority();
+            checkFullBackpackSwap();
+        } finally {
+            BlastSettings.setAutoClear(false);
+        }
+        System.out.println("BlastAutoClearGearTest passed");
+    }
+}

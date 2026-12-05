@@ -1137,6 +1137,8 @@ public final class BlastAutoPlay {
         boolean safeToUseItem = !hazardous && !specialBarriers[hero.pos]
                 && !collapsing && !attackWarningAt(hero.pos) && !hasVisibleEnemy(hero);
         if (safeToUseItem && BlastSettings.autoClear()) {
+            debugDecision = "auto-clear-gear";
+            if (BlastAutoClearGear.manage(hero)) return true;
             debugDecision = "auto-progression";
             if (BlastAutoProgression.chooseAction(hero)) return true;
         }

@@ -135,7 +135,7 @@ final class BlastAutoCrystalRooms {
     }
 
     private static boolean eligiblePrize(Hero hero, Item item) {
-        return !staged.contains(item) && !(item instanceof Wand && item.cursed)
+        return !staged.contains(item) && BlastAutoPickup.allowsCursedWand(item)
                 && !BlastAutoEquipment.blocksCursedPickup(hero, item);
     }
 

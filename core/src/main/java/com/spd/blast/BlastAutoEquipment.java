@@ -15,7 +15,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
@@ -45,6 +44,7 @@ import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
 
 import java.util.ArrayList;
+import java.util.function.BooleanSupplier;
 
 /** Idle equipment maintenance. */
 final class BlastAutoEquipment {
@@ -88,7 +88,8 @@ final class BlastAutoEquipment {
         if (BlastSettings.autoClear() && item instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe)
             return true;
         if (!(item instanceof MeleeWeapon || item instanceof Armor)) return true;
-        if (pickup(hero, item) == Pickup.SELL || isProtectedEquipment(item)) return true;
+        if (pickup(hero, item) == Pickup.SELL || isProtectedEquipment(item)
+                || keepForCleansing(hero, item)) return true;
         return isUpgrade(hero, item) || roseSpare(hero, item);
     }
 
@@ -113,7 +114,8 @@ final class BlastAutoEquipment {
     private static Item spareForPickup(Hero hero, Item item, Pickup decision) {
         Bag backpack = hero.belongings.backpack;
         if (backpack.items.size() != backpack.capacity()) return null;
-        Item upgrade = decision == Pickup.KEEP && isUpgrade(hero, item) ? item : null;
+        Item upgrade = decision == Pickup.KEEP
+                && (isUpgrade(hero, item) || keepForCleansing(hero, item)) ? item : null;
         if (upgrade == null && decision != Pickup.SELL) return null;
 
         for (Item spare : backpack.items) {
@@ -160,7 +162,10 @@ final class BlastAutoEquipment {
         if (!(item instanceof MeleeWeapon || item instanceof Armor)) return Pickup.SKIP;
         boolean canSell = !hero.belongings.lostInventory() && availableAlchemize(hero) != null
                 && Shopkeeper.canSell(item);
-        if (isCursed(item)) return canSell ? Pickup.SELL : Pickup.SKIP;
+        if (isCursed(item)) {
+            if (keepForCleansing(hero, item)) return Pickup.KEEP;
+            return canSell ? Pickup.SELL : Pickup.SKIP;
+        }
         if (roseSpare(hero, item)) return Pickup.KEEP;
         if (canSell && isObsoleteStarter(hero, item)) return Pickup.SELL;
         if (worthPickingWithoutAlchemize(
@@ -170,11 +175,29 @@ final class BlastAutoEquipment {
 
     static boolean blocksCursedPickup(Hero hero, Item item) {
         return (item instanceof MeleeWeapon || item instanceof Armor) && isCursed(item)
-                && !canPickup(item, !hero.belongings.lostInventory()
-                        && availableAlchemize(hero) != null);
+                && pickup(hero, item) == Pickup.SKIP;
     }
 
-    /** A cursed item is collected only when it can be sold using Alchemize. */
+    private static boolean keepForCleansing(Hero hero, Item item) {
+        return BlastSettings.autoClear() && canCleanseUpgrade(hero, item);
+    }
+
+    static boolean canCleanseUpgrade(Hero hero, Item item) {
+        if (!item.cursed || item.isEquipped(hero)) return false;
+        if (item instanceof MeleeWeapon) {
+            MeleeWeapon weapon = (MeleeWeapon) item;
+            return weapon.enchantment != null && !weapon.hasCurseEnchant()
+                    && betterWeapon(hero, weapon, hero.belongings.weapon(), true);
+        }
+        if (item instanceof Armor) {
+            Armor armor = (Armor) item;
+            return armor.glyph != null && !armor.hasCurseGlyph()
+                    && betterArmor(hero, armor, hero.belongings.armor(), true);
+        }
+        return false;
+    }
+
+    /** Outside auto-clear, cursed gear is collected only for resale. */
     static boolean canPickup(Item item, boolean alchemizeAvailable) {
         if (!(item instanceof MeleeWeapon || item instanceof Armor)) return false;
         return !isCursed(item) || (alchemizeAvailable && Shopkeeper.canSell(item));
@@ -404,7 +427,7 @@ final class BlastAutoEquipment {
     }
 
     private static boolean canSellSpare(Hero hero, Item spare, Item upgrade) {
-        return isEquipment(spare) && !spare.isEquipped(hero)
+        return isEquipment(spare) && !spare.isEquipped(hero) && !keepForCleansing(hero, spare)
                 && (isSaleCandidate(hero, spare) || isRedundant(spare, upgrade, hero.STR()))
                 && Shopkeeper.canSell(spare);
     }
@@ -445,9 +468,11 @@ final class BlastAutoEquipment {
         Boolean strengthSource = null;
         int strength = hero.STR();
         for (Item item : hero.belongings.backpack.items) {
-            if (!(isEquipment(item) || item instanceof Ring || item instanceof Artifact)
+            if (!(isEquipment(item) || item instanceof Ring)
                     || item.quantity() != 1 || item.isEquipped(hero) || item.unique
-                    || Dungeon.quickslot.contains(item)) continue;
+                    || Dungeon.quickslot.contains(item) || keepForCleansing(hero, item)
+                    || (BlastSettings.autoClear() && item instanceof Ring && item.cursed
+                        && BlastAutoClearGear.ringPriority(item) > 0)) continue;
             if (isSaleCandidate(hero, item)) return item;
             if (isProtectedEquipment(item)) continue;
             if (isEquipment(item)) {
@@ -500,10 +525,17 @@ final class BlastAutoEquipment {
         }
     }
 
-    private static void useAutomatically(Hero hero, Item item, String action) {
+    static void useAutomatically(Hero hero, Item item, String action) {
+        useAutomatically(() -> {
+            item.execute(hero, action);
+            return true;
+        });
+    }
+
+    static boolean useAutomatically(BooleanSupplier action) {
         automaticItemUse.set(true);
         try {
-            item.execute(hero, action);
+            return action.getAsBoolean();
         } finally {
             automaticItemUse.remove();
         }
@@ -547,7 +579,7 @@ final class BlastAutoEquipment {
         if (pendingStrengthCleanup) {
             int strength = hero.STR();
             for (Item item : hero.belongings.backpack.items) {
-                if (item != chasmSpare && !item.isEquipped(hero)
+                if (item != chasmSpare && !item.isEquipped(hero) && !keepForCleansing(hero, item)
                         && isUnwearableForSale(item, strength)
                         && Shopkeeper.canSell(item) && !batch.contains(item)) batch.add(item);
             }
@@ -580,7 +612,13 @@ final class BlastAutoEquipment {
     }
 
     private static boolean betterWeapon(Hero hero, MeleeWeapon candidate, KindOfWeapon current) {
-        if (!canEquip(hero, candidate)) return false;
+        return betterWeapon(hero, candidate, current, false);
+    }
+
+    private static boolean betterWeapon(Hero hero, MeleeWeapon candidate, KindOfWeapon current,
+                                        boolean afterCleansing) {
+        if ((!afterCleansing && isCursed(candidate))
+                || candidate.STRReq(candidate.trueLevel()) > hero.STR()) return false;
         if (current == null) return true;
         if (!(current instanceof MeleeWeapon) || isCursed(current)) return false;
         MeleeWeapon worn = (MeleeWeapon) current;
@@ -645,9 +683,15 @@ final class BlastAutoEquipment {
     }
 
     private static boolean betterArmor(Hero hero, Armor candidate, Armor current) {
+        return betterArmor(hero, candidate, current, false);
+    }
+
+    private static boolean betterArmor(Hero hero, Armor candidate, Armor current,
+                                       boolean afterCleansing) {
         BrokenSeal seal = current == null ? null : current.checkSeal();
         return !(candidate instanceof ClassArmor)
-                && canWearArmor(candidate, hero.STR(), seal)
+                && (afterCleansing || !isCursed(candidate))
+                && candidate.STRReq(armorLevelWithSeal(candidate, seal)) <= hero.STR()
                 && (current == null || !isCursed(current))
                 && (seal == null || candidate.checkSeal() == null)
                 && (!(current instanceof ClassArmor)
