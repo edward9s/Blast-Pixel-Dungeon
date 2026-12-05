@@ -5,7 +5,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
-import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.CrackedSpyglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.FerretTuft;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.MimicTooth;
@@ -59,8 +58,7 @@ final class BlastAutoTrinkets {
             if (seed.quantity() > 0 && seed.energyVal() > 0) supplies.add(seed);
         }
         for (Potion potion : hero.belongings.getAllItems(Potion.class)) {
-            if (!(potion instanceof PotionOfStrength)
-                    && potion.quantity() > 0 && potion.energyVal() > 0) supplies.add(potion);
+            if (BlastAutoAlchemy.potionFuel(potion)) supplies.add(potion);
         }
 
         int portable = toolkit == null ? 0 : toolkit.availableEnergy();
@@ -85,10 +83,11 @@ final class BlastAutoTrinkets {
         if (catalyst == null && upgrades == 0) return false;
 
         int energy = Dungeon.energy;
-        ArrayList<Fuel> fuel = new ArrayList<>();
+        ArrayList<BlastAutoAlchemy.Fuel> fuel = new ArrayList<>();
         for (Item item : supplies) {
             if (energy + portable >= cost) break;
-            Fuel portion = new Fuel(item, cost - energy - portable);
+            BlastAutoAlchemy.Fuel portion = new BlastAutoAlchemy.Fuel(
+                    item, item.quantity(), cost - energy - portable);
             fuel.add(portion);
             energy += portion.energy;
         }
@@ -96,10 +95,10 @@ final class BlastAutoTrinkets {
         boolean useToolkit = toolkit != null && BlastAutoAlchemy.shouldUseToolkit(potKnown, energy, portable, cost);
         if (useToolkit && BlastAutoAlchemy.prepareToolkit(hero, toolkit)) return true;
 
-        for (Fuel portion : fuel) portion.energize(hero);
+        for (BlastAutoAlchemy.Fuel portion : fuel) portion.energize(hero);
         // Reveal consumed potions after spending the planned quantities so identification
         // cannot change the energy value of another portion midway through the batch.
-        for (Fuel portion : fuel) {
+        for (BlastAutoAlchemy.Fuel portion : fuel) {
             if (portion.item instanceof Potion && !portion.item.isIdentified()) portion.item.identify();
         }
         BlastAutoAlchemy.spendEnergy(cost, useToolkit ? toolkit : null);
@@ -122,35 +121,5 @@ final class BlastAutoTrinkets {
                 + " level=" + result.level() + " energy=" + cost);
         BlastAutoAlchemy.finishBrew(hero, upgrades + (catalyst == null ? 0 : 1));
         return true;
-    }
-
-    private static final class Fuel {
-        final Item item;
-        final int quantity;
-        final int energy;
-
-        Fuel(Item item, int missing) {
-            this.item = item;
-            int amount = item.quantity();
-            int value = item.energyVal();
-            if (amount > 1 && value > missing) {
-                // Some stacks, such as Aqua Brew, round energy at the stack level.
-                Item preview = item.duplicate();
-                amount = 1;
-                value = preview.quantity(amount).energyVal();
-                while (value < missing) value = preview.quantity(++amount).energyVal();
-            }
-            quantity = amount;
-            energy = value;
-        }
-
-        void energize(Hero hero) {
-            Item consumed = quantity == item.quantity()
-                    ? item.detachAll(hero.belongings.backpack) : item.split(quantity);
-            if (consumed == null || consumed.energyVal() != energy) {
-                throw new IllegalStateException("Trinket fuel differs from the planned stack");
-            }
-            Dungeon.energy += energy;
-        }
     }
 }

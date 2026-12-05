@@ -58,22 +58,14 @@ class AutoAlchemyTests(unittest.TestCase):
         self.assertIn("Item.updateQuickslot()", source)
         self.assertIn("hero.spendAndNext(Actor.TICK)", source)
 
-    def test_aqua_surplus_fuel_is_scoped_and_planned(self):
+    def test_potion_fuel_is_planned_and_preserves_levitation(self):
         source = ALCHEMY.read_text(encoding="utf-8")
-        self.assertIn("plannedEnergy + portable < cost && restock == Restock.AQUA", source)
-        self.assertIn("potKnown && BlastSettings.autoClear()", source)
-        self.assertIn("needsRestock(hero.belongings.getItem(AquaBrew.class), LOW_STOCK)", source)
-        self.assertIn("knownDouseableTrap(hero)", source)
-        self.assertIn("potion -> !Dungeon.quickslot.contains(potion)", source)
-        self.assertNotIn("potion -> potion.isIdentified()", source)
-        self.assertIn("potion instanceof PotionOfStrength || pharmacophobiaPotion(potion)", source)
+        self.assertIn("plannedEnergy + portable < cost && (potKnown || toolkit != null)", source)
+        self.assertIn("!(potion instanceof PotionOfLevitation)", source)
         self.assertIn("Collections.frequency(ingredients, potion)", source)
-        self.assertIn("Collections.frequency(fuel, potion)", source)
-        self.assertIn("potionFuelPriority(potion) < potionFuelPriority(best)", source)
-        self.assertIn("surplus > bestSurplus", source)
         self.assertLess(source.index("if (plannedEnergy + portable < cost) {"),
                         source.index("recipe.brew(ingredients)"))
-        self.assertLess(source.index("potion.detach(hero.belongings.backpack)"),
+        self.assertLess(source.index("portion.energize(hero)"),
                         source.index("spendEnergy(cost, useToolkit ? toolkit : null)"))
 
     def test_pharmacophobia_healing_stacks_are_energized(self):
