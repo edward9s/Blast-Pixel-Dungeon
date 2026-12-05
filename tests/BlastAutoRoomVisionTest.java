@@ -38,6 +38,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.EmptyRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.FrostTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.SummoningTrap;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose.GhostHero;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.watabou.noosa.Game;
 import com.watabou.utils.GameSettings;
@@ -503,6 +504,48 @@ public final class BlastAutoRoomVisionTest {
         check(!BlastAutoCrystalRooms.hasRoute(), "the route ends outside the room");
     }
 
+    private static void roseGhostSwap() throws ReflectiveOperationException {
+        Hall level = new Hall(new TrapsRoom());
+        Hero hero = hero(level, START);
+        level.heroFOV[DOOR] = true;
+        level.visited[DOOR + 1] = true;
+        GhostHero ghost = new GhostHero();
+        ghost.pos = DOOR;
+        ghost.sprite = new CharSprite() {
+            @Override public void turnTo(int from, int to) {}
+            @Override public void place(int cell) {}
+        };
+        hero.sprite = new CharSprite() {
+            @Override public void move(int from, int to) {}
+        };
+        Actor.add(hero);
+        Actor.add(ghost);
+        level.mobs.add(ghost);
+
+        Method map = BlastAutoPlay.class.getDeclaredMethod("safeCells", Hero.class, Blob[].class, boolean[].class);
+        map.setAccessible(true);
+        boolean[] barriers = new boolean[level.length()];
+        boolean[] passable = (boolean[]) map.invoke(null, hero, NO_HAZARDS, barriers);
+        PathFinder.buildDistanceMap(hero.pos, passable);
+        check(passable[DOOR] && BlastAutoPlay.firstStep(DOOR + 1, passable, PathFinder.distance) == DOOR,
+                "Plan a route through a friendly ghost in a one-tile corridor");
+        ghost.rooted = true;
+        passable = (boolean[]) map.invoke(null, hero, NO_HAZARDS, barriers);
+        check(!passable[DOOR] && !BlastAutoPlay.tryRoseGhostSwap(hero, DOOR),
+                "A rooted ghost cannot be swapped");
+        ghost.rooted = false;
+        barriers[DOOR] = true;
+        passable = (boolean[]) map.invoke(null, hero, NO_HAZARDS, barriers);
+        check(!passable[DOOR], "Keep a hazardous ghost tile out of the route");
+
+        Method move = Hero.class.getDeclaredMethod("actMove", HeroAction.Move.class);
+        move.setAccessible(true);
+        float time = hero.cooldown();
+        check((boolean) move.invoke(hero, new HeroAction.Move(DOOR))
+                        && hero.pos == DOOR && ghost.pos == START && hero.cooldown() > time,
+                "The native movement action swaps positions and spends a step");
+    }
+
     public static void main(String[] args) throws ReflectiveOperationException {
         Game.version = "test";
         HashMap<String, Object> preferences = new HashMap<>();
@@ -530,6 +573,7 @@ public final class BlastAutoRoomVisionTest {
         directVaultSentries();
         lightTorch();
         crystalRetreat();
+        roseGhostSwap();
         System.out.println("BlastAutoRoomVisionTest passed");
     }
 }

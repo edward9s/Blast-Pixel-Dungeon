@@ -15,6 +15,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfAccuracy;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfElements;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEvasion;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfArcana;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
@@ -62,7 +64,7 @@ public final class BlastAutoClearGearTest {
         badEnchant.level(3);
         badEnchant.enchant(new Friendly());
         badEnchant.cursed = true;
-        RingOfAccuracy ring = new RingOfAccuracy();
+        RingOfMight ring = new RingOfMight();
         WandOfMagicMissile wand = new WandOfMagicMissile();
         HornOfPlenty horn = new HornOfPlenty();
         ring.cursed = wand.cursed = horn.cursed = true;
@@ -129,7 +131,8 @@ public final class BlastAutoClearGearTest {
                         && scroll.reads == 1 && !hero.belongings.contains(scroll),
                 "One scroll cleanses one preferred ring ahead of a spare wand");
 
-        for (Ring spare : new Ring[]{new RingOfArcana(), new RingOfForce()}) {
+        for (Ring spare : new Ring[]{new RingOfArcana(), new RingOfForce(),
+                new RingOfAccuracy(), new RingOfEvasion(), new RingOfElements()}) {
             hero = hero();
             scroll = new TestScroll();
             RingOfMight might = new RingOfMight();
@@ -140,7 +143,7 @@ public final class BlastAutoClearGearTest {
             hero.belongings.backpack.items.add(spare);
             check(BlastAutoClearGear.cleanse(hero) && scroll.target == spare
                             && scroll.reads == 1 && !spare.cursed && might.cursed,
-                    "Cleanse Arcana or Force without spending a scroll on an ordinary cursed ring");
+                    "Cleanse an eligible ring without taking the scroll for an ordinary cursed ring");
         }
     }
 
@@ -205,22 +208,27 @@ public final class BlastAutoClearGearTest {
 
     private static void checkOtherAccessoryChoices() {
         Hero hero = hero();
-        DriedRose rose = new DriedRose();
+        DriedRose rose = new DriedRose() {
+            @Override public void execute(Hero owner, String action) { doEquip(owner); }
+        };
         rose.identify();
         hero.belongings.backpack.items.add(rose);
-        check(!BlastAutoClearGear.equipAccessories(hero) && hero.belongings.backpack.items.contains(rose),
-                "Leave the identified rose in the backpack when an accessory slot is open");
+        check(BlastAutoClearGear.equipAccessories(hero) && rose.isEquipped(hero),
+                "Equip the identified rose into an open accessory slot");
 
+        hero = hero();
+        rose = new DriedRose();
+        rose.identify();
+        hero.belongings.backpack.items.add(rose);
         hero.belongings.artifact = new TimekeepersHourglass();
         hero.belongings.misc = new RingOfAccuracy();
         hero.belongings.ring = new RingOfHaste();
-        check(!BlastAutoClearGear.equipAccessories(hero) && hero.belongings.backpack.items.contains(rose),
-                "Do not replace an accessory with the rose");
+        check(BlastAutoClearGear.equipAccessories(hero) && rose.isEquipped(hero),
+                "Use ordinary replacement priority to equip the rose");
 
         HornOfPlenty horn = new HornOfPlenty();
         hero.belongings.backpack.items.add(horn);
-        check(BlastAutoClearGear.equipAccessories(hero) && horn.isEquipped(hero)
-                        && hero.belongings.backpack.items.contains(rose),
+        check(BlastAutoClearGear.equipAccessories(hero) && horn.isEquipped(hero),
                 "Other artifacts can still replace an accessory");
 
         hero = hero();
@@ -262,10 +270,10 @@ public final class BlastAutoClearGearTest {
             CloakOfShadows cloak = new CloakOfShadows();
             cloak.cursed = true;
             RingOfHaste haste = new RingOfHaste();
-            RingOfAccuracy accuracy = new RingOfAccuracy();
-            accuracy.cursed = true;
+            RingOfMight might = new RingOfMight();
+            might.cursed = true;
             hero.belongings.artifact = cloak;
-            hero.belongings.misc = accuracy;
+            hero.belongings.misc = might;
             hero.belongings.ring = haste;
             hero.belongings.backpack.items.add(rose);
             Dungeon.quickslot.setSlot(0, haste);
@@ -275,22 +283,22 @@ public final class BlastAutoClearGearTest {
             hero.belongings.backpack.items.add(scroll);
             check(BlastAutoClearGear.cleanse(hero) && scroll.target == cloak,
                     "Cleanse equipped gear ahead of the rose");
-            accuracy.cursed = false;
+            might.cursed = false;
             hero.belongings.backpack.items.add(new TestScroll());
             check(BlastAutoClearGear.cleanse(hero) && !rose.cursed && !rose.isIdentified(),
                     "Use Remove Curse on the prepared rose before identifying it");
             cloak.cursed = true;
-            accuracy.cursed = true;
+            might.cursed = true;
             while (hero.belongings.backpack.items.size() < hero.belongings.backpack.capacity()) {
                 hero.belongings.backpack.items.add(new Item());
             }
             check(BlastAutoClearGear.equipAccessories(hero) && rose.isIdentified()
                             && !rose.isEquipped(hero) && hero.belongings.backpack.items.contains(rose)
-                            && hero.belongings.artifact == cloak && hero.belongings.misc == accuracy
+                            && hero.belongings.artifact == cloak && hero.belongings.misc == might
                             && hero.belongings.ring == haste && Dungeon.quickslot.getItem(0) == haste
                             && Dungeon.quickslot.getItem(1) == rose,
                     "Identify the rose with a full pack through the ring slot and restore the loadout and quickslots");
-            check(!BlastAutoClearGear.equipAccessories(hero), "Only equip the rose automatically for identification");
+            check(!BlastAutoClearGear.equipAccessories(hero), "Keep the two cursed accessory slots intact");
         } finally {
             Ghost.Quest.reset();
         }

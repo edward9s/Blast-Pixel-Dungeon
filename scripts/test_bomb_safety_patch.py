@@ -36,6 +36,9 @@ FIXTURES = {
         "\t\t\tfire.clear( cell );\n"
         "\t\t}\n"
     ),
+    "items/bombs/Bomb.java": "\t\t\t\t\tch.damage(dmg, this);\n",
+    "items/bombs/ArcaneBomb.java": "\t\t\tch.damage(damage, this);\n",
+    "items/bombs/ShrapnelBomb.java": "\t\t\tch.damage(damage, this);\n",
     "items/bombs/Firebomb.java": (
         "Blob.seed(i, 2, Fire.class)\n"
         "Blob.seed(i, 10, Fire.class)\n"
@@ -114,9 +117,9 @@ def write_fixtures(root: Path) -> None:
 
 def main() -> None:
     safety = SAFETY.read_text(encoding="utf-8")
-    assert "target == Dungeon.hero" in safety
-    assert "target.buff(BlastIndestructible.class) != null" in safety
-    assert "target.buff(BlastTestBuffs.Indestructible.class) != null" in safety
+    assert "target == hero || target.alignment == Char.Alignment.ALLY" in safety
+    assert "hero.buff(BlastIndestructible.class) != null" in safety
+    assert "hero.buff(BlastTestBuffs.Indestructible.class) != null" in safety
     assert "!BlastBombSafety.protects(target)" in BOMB_REGROWTH.read_text(encoding="utf-8")
     assert "!BlastBombSafety.protects(target)" in BOMB_FIRE.read_text(encoding="utf-8")
     assert "!BlastBombSafety.protects(target)" in BOMB_FREEZING.read_text(encoding="utf-8")
@@ -156,6 +159,9 @@ def main() -> None:
             root / "items/bombs/FlashBangBomb.java").read_text(encoding="utf-8")
         assert "&& !com.spd.blast.BlastBombSafety.protects(ch)" in (
             root / "items/bombs/HolyBomb.java").read_text(encoding="utf-8")
+        for name in ("Bomb", "ArcaneBomb", "ShrapnelBomb"):
+            assert "if (!com.spd.blast.BlastBombSafety.protects(ch)) {" in (
+                root / f"items/bombs/{name}.java").read_text(encoding="utf-8")
 
 
         # Environmental reactions must recognize the bomb-specific blobs.

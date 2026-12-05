@@ -298,11 +298,12 @@ public final class BlastAutoBombAI {
      * In SPD v4.0.2, neutral non-shop NPCs ignore damage and harmful buffs
      * (or are explicitly invulnerable). Shopkeepers instead react to harm,
      * so they must still be protected even though they cannot be killed.
-     * Allied NPCs are not exempt from collateral protection.
+     * Bombproof also protects allied bodies in the blast.
      */
     static boolean ignoresBombCollateral(Mob mob) {
-        return mob instanceof NPC && mob.alignment == Char.Alignment.NEUTRAL
-                && !(mob instanceof Shopkeeper);
+        return BlastBombSafety.protects(mob)
+                || (mob instanceof NPC && mob.alignment == Char.Alignment.NEUTRAL
+                    && !(mob instanceof Shopkeeper));
     }
 
     // Rare enemies are valid targets, but service NPCs and spawners remain protected.

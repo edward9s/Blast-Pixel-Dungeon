@@ -58,7 +58,7 @@ Pasty/ration/meat eating reserves and manual crafting remain unchanged.
 ### Bomb fire and frost interactions
 
 Blast creates dedicated `BombFire` and `BombFreezing` blobs so Bombproof
-can protect the hero without suppressing environmental effects. Native fire
+can protect the hero and allies without suppressing environmental effects. Native fire
 and frost interactions recognize both sources in magical fire walls, blizzards,
 infernos, storm clouds, frost wands, elemental blasts, potion splashes and
 foliage growth.

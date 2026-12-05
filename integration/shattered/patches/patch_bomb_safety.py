@@ -23,12 +23,24 @@ def patch(root: Path) -> None:
         "levels/rooms/special/MagicalFireRoom.java",
         "items/wands/WandOfFrost.java",
         "actors/hero/abilities/mage/ElementalBlast.java",
+        "items/bombs/Bomb.java",
+        "items/bombs/ArcaneBomb.java",
+        "items/bombs/ShrapnelBomb.java",
         "items/bombs/Firebomb.java",
         "items/bombs/FrostBomb.java",
         "items/bombs/FlashBangBomb.java",
         "items/bombs/HolyBomb.java",
     ]
     updated = {path: (root / path).read_text(encoding="utf-8") for path in files}
+
+    for bomb, damage in (("Bomb", "\t\t\t\t\tch.damage(dmg, this);"),
+                         ("ArcaneBomb", "\t\t\tch.damage(damage, this);"),
+                         ("ShrapnelBomb", "\t\t\tch.damage(damage, this);")):
+        path = f"items/bombs/{bomb}.java"
+        indentation = damage[:len(damage) - len(damage.lstrip())]
+        updated[path] = replace_once(updated[path], damage,
+            indentation + "if (!com.spd.blast.BlastBombSafety.protects(ch)) {\n"
+            + "\t" + damage + "\n" + indentation + "}", f"{bomb}: protect allies from blast damage")
 
     fire = updated["actors/blobs/Fire.java"]
     fire = replace_once(

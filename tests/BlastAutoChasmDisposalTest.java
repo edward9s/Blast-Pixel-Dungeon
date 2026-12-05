@@ -432,7 +432,7 @@ public final class BlastAutoChasmDisposalTest {
         floor.installThrowAnimation();
         DriedRose rose = new DriedRose();
         rose.cursed = true;
-        RingOfAccuracy junk = new RingOfAccuracy();
+        RingOfMight junk = new RingOfMight();
         junk.cursed = true;
         Alchemize spell = new Alchemize();
         spell.quantity(3);
