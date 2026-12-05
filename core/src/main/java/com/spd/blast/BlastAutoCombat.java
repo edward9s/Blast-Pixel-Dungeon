@@ -25,6 +25,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Pylon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogFist;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RotHeart;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RotLasher;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalMimic;
@@ -54,6 +56,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfRegrowth;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
 import com.shatteredpixel.shatteredpixeldungeon.levels.CavesBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.HallsBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfPrismaticLight;
@@ -102,6 +105,28 @@ final class BlastAutoCombat {
             break;
         }
         return null;
+    }
+
+    static Mob hallsBossTarget(Hero hero) {
+        if (!(Dungeon.level instanceof HallsBossLevel) || !Dungeon.level.locked) return null;
+
+        Mob nearestFist = null;
+        int distance = Integer.MAX_VALUE;
+        for (Mob mob : Dungeon.level.mobs) {
+            if (mob instanceof YogDzewa && canFight(hero, mob)) return mob;
+            if (!(mob instanceof YogFist) || !canFight(hero, mob)) continue;
+            int steps = Dungeon.level.distance(hero.pos, mob.pos);
+            if (steps < distance) {
+                nearestFist = mob;
+                distance = steps;
+            }
+        }
+        return nearestFist;
+    }
+
+    static Action attackBossTarget(Hero hero, Mob target) {
+        if (BlastAutoBombAI.attackBossTarget(hero, target)) return Action.STARTED;
+        return chooseAttack(hero, target, new CombatEquipment(hero));
     }
 
     static Action interceptCrystalMimic(Hero hero, boolean[] safe, int[] distances) {
@@ -216,7 +241,7 @@ final class BlastAutoCombat {
         return remote > 0f && remote >= melee;
     }
 
-    private static Action approachTarget(Hero hero, Mob target, boolean[] safe, int[] distances) {
+    static Action approachTarget(Hero hero, Mob target, boolean[] safe, int[] distances) {
         Action bomb = approachBombRange(hero, target, safe, distances);
         if (bomb != Action.NONE) return bomb;
         int destination = BlastAutoPlay.nearCell(hero.pos, target.pos, safe, distances);
@@ -261,11 +286,15 @@ final class BlastAutoCombat {
     }
 
     private static boolean canTarget(Hero hero, Mob mob) {
+        return canFight(hero, mob) && !BlastAutoPlay.ignored(mob);
+    }
+
+    static boolean canFight(Hero hero, Mob mob) {
         return mob.isAlive() && (mob.alignment == Char.Alignment.ENEMY
                     || (mob instanceof Mimic && hero.fieldOfView[mob.pos]))
                 && mob.invisible <= 0
                 && (mob instanceof Mimic || BlastAutoPlay.isAwake(mob))
-                && !BlastAutoPlay.isAutoAttackExcluded(mob) && !BlastAutoPlay.ignored(mob)
+                && !BlastAutoPlay.isAutoAttackExcluded(mob)
                 && !hero.isCharmedBy(mob) && !mob.isInvulnerable(Hero.class);
     }
 

@@ -68,22 +68,32 @@ final class BlastAutoArtifacts {
     }
 
     static boolean trainInCombat(Hero hero, boolean[] safe) {
+        return trainInCombat(hero, safe, null);
+    }
+
+    static boolean trainInCombat(Hero hero, boolean[] safe, Mob target) {
         MasterThievesArmband armband = usable(hero, MasterThievesArmband.class);
         HolyTome tome = usable(hero, HolyTome.class);
         TimekeepersHourglass hourglass = usable(hero, TimekeepersHourglass.class);
         SandalsOfNature sandals = usable(hero, SandalsOfNature.class);
         DriedRose rose = usable(hero, DriedRose.class);
         if (armband == null && tome == null && hourglass == null && sandals == null && rose == null) return false;
-        List<Mob> targets = BlastAutoCombat.enemies(hero);
-        targets.removeIf(target -> !hero.fieldOfView[target.pos]);
+        List<Mob> targets;
+        if (target == null) {
+            targets = BlastAutoCombat.enemies(hero);
+            targets.removeIf(mob -> !hero.fieldOfView[mob.pos]);
+        } else {
+            if (!hero.fieldOfView[target.pos]) return false;
+            targets = Collections.singletonList(target);
+        }
         if (!targets.isEmpty() && hero.invisible == 0 && safe[hero.pos]
                 && hourglass != null && hourglass.blastFreeze(hero)) return true;
         if (!targets.isEmpty() && hero.invisible == 0 && safe[hero.pos]) {
             if (rose != null && rose.blastSummon(hero, safe)) return true;
             if (sandals != null && activateSandals(hero, sandals, targets)) return true;
         }
-        for (Mob target : targets) {
-            if (armband != null && armband.blastSteal(hero, target)) return true;
+        for (Mob enemy : targets) {
+            if (armband != null && armband.blastSteal(hero, enemy)) return true;
         }
         return tome != null && !targets.isEmpty() && BlastAutoCleric.cast(tome, hero, targets, safe);
     }

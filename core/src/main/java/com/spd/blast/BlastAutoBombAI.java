@@ -119,6 +119,21 @@ public final class BlastAutoBombAI {
         return true;
     }
 
+    static boolean attackBossTarget(Hero hero, Mob target) {
+        if (!autoBombAvailable(hero)) return false;
+        BlastBombManiac maniac = BlastBombManiac.current();
+        if (maniac == null || maniac.remaining() == 0) return false;
+        Bomb bomb = maniac.selectedBomb();
+        if (bomb instanceof RegrowthBomb) return false;
+
+        boolean remoteThrow = BlastSettings.testRemoteThrow();
+        int center = remoteThrow ? BlastBombTrajectory.throwPos(hero.pos, target.pos) : hero.pos;
+        if (!Dungeon.level.insideMap(center) || Dungeon.level.pit[center]) return false;
+        boolean[] blast = bomb.blastWarningCells(center);
+        return blastReachesTarget(blast, target.pos) && !containsExcludedMob(blast)
+                && detonate(hero, maniac, remoteThrow, target);
+    }
+
     /** Returns true only when an automated bomb has started or spent a turn. */
     private static boolean act(Hero hero, boolean rangedTargets) {
         if (!autoBombAvailable(hero)) return false;

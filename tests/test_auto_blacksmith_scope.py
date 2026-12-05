@@ -11,9 +11,9 @@ class AutoBlacksmithScopeTest(unittest.TestCase):
         self.assertNotIn("Blacksmith", interactions)
         mining = (SRC / "BlastAutoBlacksmith.java").read_text()
         self.assertIn("Dungeon.branch == 1 && Dungeon.level instanceof MiningLevel", mining)
-        for action in ("mine", "attackBoss", "attackArmoredGeomancer"):
-            with self.subTest(action=action):
-                method = mining.split("static boolean " + action + "(", 1)[1]
+        for signature in ("static boolean mine(", "static boolean attackBoss(", "static Mob geomancerTarget("):
+            with self.subTest(signature=signature):
+                method = mining.split(signature, 1)[1]
                 self.assertIn("!active()", method.split("for (", 1)[0])
         self.assertNotIn("HeroAction.LvlTransition", mining)
 
@@ -45,7 +45,7 @@ class AutoBlacksmithScopeTest(unittest.TestCase):
     def test_geomancer_uses_the_gold_reward_cap_in_both_phases(self):
         mining = (SRC / "BlastAutoBlacksmith.java").read_text()
         play = (SRC / "BlastAutoPlay.java").read_text()
-        spire, geomancer = mining.split("static boolean attackArmoredGeomancer(", 1)
+        spire, geomancer = mining.split("static Mob geomancerTarget(", 1)
         self.assertIn("!goldCollected()", spire)
         self.assertIn("!enoughGoldForGeomancer(hero)", geomancer)
         self.assertIn("GOLD_FOR_FULL_REWARD = 40", mining)
