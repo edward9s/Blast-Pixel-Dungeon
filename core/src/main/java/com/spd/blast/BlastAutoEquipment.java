@@ -429,6 +429,7 @@ final class BlastAutoEquipment {
 
     private static boolean canSellSpare(Hero hero, Item spare, Item upgrade) {
         return isEquipment(spare) && !spare.isEquipped(hero) && !keepForCleansing(hero, spare)
+                && !roseWeapon(hero, spare)
                 && (isSaleCandidate(hero, spare) || isRedundant(spare, upgrade, hero.STR()))
                 && Shopkeeper.canSell(spare);
     }
@@ -490,6 +491,7 @@ final class BlastAutoEquipment {
                 continue;
             }
             if (!(isEquipment(item) || item instanceof Ring)) continue;
+            if (roseWeapon(hero, item)) continue;
             if (isSaleCandidate(hero, item)) return item;
             if (isProtectedEquipment(item)) continue;
             if (isEquipment(item)) {
@@ -624,6 +626,7 @@ final class BlastAutoEquipment {
             int strength = hero.STR();
             for (Item item : hero.belongings.backpack.items) {
                 if (item != chasmSpare && !item.isEquipped(hero) && !keepForCleansing(hero, item)
+                        && !roseWeapon(hero, item)
                         && isUnwearableForSale(item, strength)
                         && Shopkeeper.canSell(item) && !batch.contains(item)) batch.add(item);
             }
@@ -803,45 +806,60 @@ final class BlastAutoEquipment {
         return true;
     }
 
-    /** Only donate gear already redundant for the hero; preserve manual outfits. */
+    private static boolean roseWeapon(Hero hero, Item item) {
+        return item instanceof MeleeWeapon && roseSpare(hero, item);
+    }
+
+    /** Keep the hero's upgrades and fill only empty ghost slots. */
     private static boolean roseSpare(Hero hero, Item item) {
+        DriedRose rose = hero.belongings.getItem(DriedRose.class);
+        if (rose == null || !rose.blastCanOutfit(hero, item)) return false;
         if (hero.belongings.lostInventory() || isCursed(item) || isProtectedEquipment(item)
-                || Dungeon.quickslot.contains(item) || isUpgrade(hero, item)
-                || !isSaleCandidate(hero, item)) return false;
-        // Require usable worn equipment before calling a backup redundant.
+                || Dungeon.quickslot.contains(item) || isUpgrade(hero, item)) return false;
         if (item instanceof Armor) {
             Armor worn = hero.belongings.armor();
-            if (worn == null || !canWearArmor(worn, hero.STR(), null)) return false;
+            if (worn == null || !canWearArmor(worn, hero.STR(), null)
+                    || !isSaleCandidate(hero, item)) return false;
         } else if (item instanceof MeleeWeapon) {
             KindOfWeapon worn = hero.belongings.weapon();
-            if (!(worn instanceof MeleeWeapon) || !canEquip(hero, (MeleeWeapon) worn)) return false;
+            int strength = hero.STR();
+            if (!(worn instanceof MeleeWeapon) || !canEquip(hero, (MeleeWeapon) worn)
+                    || weaponScore((MeleeWeapon) item, strength)
+                        > weaponScore((MeleeWeapon) worn, strength)) return false;
         } else return false;
-        DriedRose rose = hero.belongings.getItem(DriedRose.class);
-        return rose != null && rose.blastCanOutfit(hero, item);
+        return true;
+    }
+
+    static void outfitRoseWeapon(Hero hero, DriedRose rose) {
+        if (!rose.isEquipped(hero) || rose.ghostWeapon() != null) return;
+        MeleeWeapon weapon = null;
+        int strength = rose.ghostStrength();
+        for (Item item : hero.belongings.backpack.items) {
+            if (!roseWeapon(hero, item)) continue;
+            MeleeWeapon candidate = (MeleeWeapon) item;
+            if (weapon == null || weaponScore(candidate, strength) > weaponScore(weapon, strength)) {
+                weapon = candidate;
+            }
+        }
+        if (weapon != null) assignRoseGear(hero, rose, weapon);
     }
 
     private static void outfitRose(Hero hero) {
         DriedRose rose = hero.belongings.getItem(DriedRose.class);
         if (rose == null || !rose.isEquipped(hero)) return;
-        MeleeWeapon weapon = null;
+        outfitRoseWeapon(hero, rose);
         Armor armor = null;
-        int strength = rose.ghostStrength();
         for (Item item : hero.belongings.backpack.items) {
-            if (!roseSpare(hero, item)) continue;
-            if (item instanceof MeleeWeapon) {
-                MeleeWeapon candidate = (MeleeWeapon) item;
-                if (weapon == null || weaponScore(candidate, strength) > weaponScore(weapon, strength))
-                    weapon = candidate;
-            } else if (item instanceof Armor) {
-                Armor candidate = (Armor) item;
-                if (armor == null || armorRating(candidate) > armorRating(armor)) armor = candidate;
-            }
+            if (!(item instanceof Armor) || !roseSpare(hero, item)) continue;
+            Armor candidate = (Armor) item;
+            if (armor == null || armorRating(candidate) > armorRating(armor)) armor = candidate;
         }
-        for (Item item : new Item[]{weapon, armor}) {
-            if (item == null) continue;
-            if (!rose.blastOutfit(hero, item)) throw new IllegalStateException("Eligible ghost gear failed to equip");
-            BlastLog.debug("auto-gear action=outfit-ghost item=" + item.getClass().getSimpleName());
-        }
+        if (armor != null) assignRoseGear(hero, rose, armor);
+    }
+
+    private static void assignRoseGear(Hero hero, DriedRose rose, Item item) {
+        if (!rose.blastOutfit(hero, item)) throw new IllegalStateException("Eligible ghost gear failed to equip");
+        BlastLog.debug("auto-gear action=outfit-ghost item=" + item.getClass().getSimpleName());
     }
 
     /** One native item action at a time. */

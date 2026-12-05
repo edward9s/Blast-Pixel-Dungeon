@@ -1,6 +1,10 @@
 package com.spd.blast;
 
+import com.badlogic.gdx.Preferences;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.WarriorArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
@@ -12,6 +16,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.AntiMagic;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Thorns;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Wayward;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Grim;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Lucky;
@@ -30,7 +35,11 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazin
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.MailArmor;
+import com.shatteredpixel.shatteredpixeldungeon.levels.HallsLevel;
+import com.watabou.utils.Bundle;
+import com.watabou.utils.GameSettings;
 
+import java.lang.reflect.Proxy;
 import java.util.Arrays;
 import java.util.Collections;
 
@@ -98,10 +107,79 @@ public final class BlastAutoEquipmentTest {
                 "Reach alone should not offset a large damage deficit");
     }
 
+    private static void testGhostWeapon() {
+        GameSettings.set((Preferences) Proxy.newProxyInstance(Preferences.class.getClassLoader(),
+                new Class<?>[]{Preferences.class}, (proxy, method, args) -> args[1]));
+        Dungeon.level = new HallsLevel();
+        Dungeon.level.setSize(5, 5);
+        Hero hero = Dungeon.hero = new Hero();
+        hero.STR = 13;
+        hero.pos = 12;
+        hero.fieldOfView = new boolean[25];
+        Arrays.fill(hero.fieldOfView, true);
+
+        Bundle quest = new Bundle();
+        quest.put("spawned", true);
+        quest.put("processed", true);
+        Bundle world = new Bundle();
+        world.put("sadGhost", quest);
+        Ghost.Quest.restoreFromBundle(world);
+
+        Dagger worn = new Dagger();
+        worn.level(5);
+        hero.belongings.weapon = worn;
+        Shortsword spare = new Shortsword();
+        int strength = hero.STR();
+        spare.DLY *= 1.1 * BlastAutoEquipment.weaponScore(spare, strength)
+                / BlastAutoEquipment.weaponScore(worn, strength);
+        DriedRose rose = new DriedRose() {
+            @Override public boolean blastSummon(Hero summoner, boolean[] safe) {
+                check(ghostWeapon() == spare, "The ghost should receive the weapon before summoning");
+                return true;
+            }
+        };
+        rose.levelKnown = rose.cursedKnown = true;
+        hero.belongings.artifact = rose;
+
+        check(!spare.cursedKnown && !BlastAutoEquipment.isSaleCandidate(hero, spare),
+                "The spare fails both old outfit checks");
+        check(BlastAutoEquipment.canPickup(hero, spare) && BlastAutoEquipment.useLastSlot(hero, spare),
+                "An empty ghost weapon slot makes a safe spare worth picking up");
+
+        Dagger weaker = new Dagger();
+        Dagger upgrade = new Dagger();
+        upgrade.level(6);
+        hero.belongings.backpack.items.add(weaker);
+        hero.belongings.backpack.items.add(upgrade);
+        check(BlastAutoEquipment.isSaleCandidate(hero, weaker)
+                        && !BlastAutoEquipment.hasSellableSpares(hero)
+                        && BlastAutoEquipment.spareForChasm(hero) == null,
+                "Keep eligible ghost weapons through automatic backpack cleanup");
+        check(!rose.blastCanOutfit(hero, new Dagger().enchant(new Wayward())),
+                "A cursed enchantment must block the outfit even on an unlocked weapon");
+        Dagger cursed = new Dagger();
+        cursed.cursed = true;
+        check(!rose.blastCanOutfit(hero, cursed), "A cursed weapon must block the outfit");
+        check(!rose.blastCanOutfit(hero, new Glaive()), "Respect the ghost's strength limit");
+
+        hero.belongings.backpack.items.add(spare);
+        Rat enemy = new Rat();
+        enemy.pos = 13;
+        check(BlastAutoArtifacts.trainInCombat(hero, hero.fieldOfView, enemy),
+                "Combat automation reaches the summon");
+        check(rose.ghostWeapon() == spare && !hero.belongings.contains(spare)
+                        && hero.belongings.weapon() == worn && hero.belongings.contains(upgrade),
+                "Give the ghost the best spare while keeping hero equipment and upgrades");
+        check(!spare.cursedKnown && !rose.blastOutfit(hero, weaker),
+                "Outfitting preserves identification and an occupied ghost slot");
+        check(BlastAutoEquipment.hasSellableSpares(hero), "Unused spares can be sold again");
+    }
+
     public static void main(String[] args) {
         testEngagementScore();
         testReachUpgrade();
         testStarterSale();
+        testGhostWeapon();
         Dagger plain = new Dagger();
         Dagger upgraded = new Dagger();
         upgraded.level(6);
