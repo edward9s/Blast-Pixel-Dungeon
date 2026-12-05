@@ -19,6 +19,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfAccuracy;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfArcana;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfMight;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
@@ -443,6 +445,39 @@ public final class BlastAutoChasmDisposalTest {
                 "A single empty slot is enough to keep valuable cursed gear upstairs");
     }
 
+    private static void checkRingCleanup() {
+        for (Item ring : new Item[]{new RingOfForce(), new RingOfArcana()}) {
+            Floor floor = new Floor();
+            Statistics.goldCollected = 0;
+            floor.visited[CHASM] = true;
+            floor.hero.pos = STAND;
+            floor.installThrowAnimation();
+            ring.cursed = ring instanceof RingOfArcana;
+            RingOfMight might = new RingOfMight();
+            might.level(3);
+            might.cursed = true;
+            RingOfAccuracy spare = new RingOfAccuracy();
+            ScrollOfRemoveCurse scroll = new ScrollOfRemoveCurse();
+            Alchemize spell = new Alchemize();
+            spell.quantity(3);
+            floor.fill(spare, might, ring, scroll, spell);
+            check(BlastAutoEquipment.spareForChasm(floor.hero) == ring,
+                    "Defer Force or Arcana before other loose rings even with a scroll");
+
+            check(floor.act() == BlastAutoChasmDisposal.Action.SELL
+                            && !floor.hero.belongings.contains(might)
+                            && floor.hero.belongings.contains(ring)
+                            && floor.hero.belongings.contains(scroll),
+                    "Sell cursed Might even when upgraded and keep Force or Arcana for deferral");
+            floor.hero.belongings.backpack.items.add(new Item());
+            check(floor.act() == BlastAutoChasmDisposal.Action.THROW && floor.landing != null,
+                    "Send the second-tier ring down if space is still needed");
+            floor.landing.call();
+            check(Dungeon.droppedItems.get(4).get(0) == ring,
+                    "The next floor receives the original ring");
+        }
+    }
+
     public static void main(String[] args) {
         new Game(GameScene.class, null);
         checkDuplicateGlyphArmorSale();
@@ -458,6 +493,7 @@ public final class BlastAutoChasmDisposalTest {
         try {
             checkCursedGearDeferral();
             checkCursedGearSaleFreesSlot();
+            checkRingCleanup();
         } finally {
             BlastSettings.setAutoClear(false);
         }

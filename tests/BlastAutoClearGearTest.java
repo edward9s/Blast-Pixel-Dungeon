@@ -13,7 +13,10 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfAccuracy;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfArcana;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfMight;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
@@ -69,9 +72,10 @@ public final class BlastAutoClearGearTest {
         BlastSettings.setAutoClear(true);
         for (Item item : new Item[]{ring, wand, horn}) {
             check(BlastAutoPickup.isPickupType(item, i -> false)
-                            && BlastAutoPickup.canCollectFromHeap(hero, item, i -> false)
-                            && BlastAutoClearGear.cleansePriority(hero, item) > 0,
-                    "Auto-clear collects cursed accessories and wands for cleansing");
+                            && BlastAutoPickup.canCollectFromHeap(hero, item, i -> false),
+                    "Auto-clear collects cursed accessories and wands");
+            check((BlastAutoClearGear.cleansePriority(hero, item) > 0) == (item != ring),
+                    "Keep scrolls for valuable gear");
         }
         check(BlastAutoEquipment.canPickup(hero, upgrade) && BlastAutoEquipment.useLastSlot(hero, upgrade)
                         && BlastAutoClearGear.cleansePriority(hero, upgrade) > 0
@@ -167,6 +171,44 @@ public final class BlastAutoClearGearTest {
         check(!BlastAutoClearGear.manage(hero), "Keep the resulting accessory loadout stable");
     }
 
+    private static void checkRingFallbacks() {
+        Hero hero = hero();
+        hero.belongings.artifact = new AlchemistsToolkit();
+        hero.belongings.misc = new EtherealChains();
+
+        RingOfArcana arcana = new RingOfArcana() {
+            @Override public void execute(Hero owner, String action) { doEquip(owner); }
+        };
+        RingOfAccuracy accuracy = new RingOfAccuracy() {
+            @Override public void execute(Hero owner, String action) { doEquip(owner); }
+        };
+        accuracy.level(3);
+        hero.belongings.backpack.items.add(accuracy);
+        check(BlastAutoClearGear.manage(hero) && hero.belongings.ring() == accuracy,
+                "An ordinary uncursed ring can fill an empty slot");
+
+        hero.belongings.backpack.items.add(arcana);
+        check(!BlastAutoClearGear.manage(hero), "A second-tier ring does not replace a filler");
+        check(accuracy.doUnequip(hero, true, false), "Free the ring slot");
+        check(BlastAutoClearGear.manage(hero) && hero.belongings.ring() == arcana,
+                "Arcana takes an empty slot ahead of a higher-level ordinary ring");
+
+        RingOfForce force = new RingOfForce();
+        RingOfMight might = new RingOfMight();
+        force.cursed = might.cursed = arcana.cursed = true;
+        might.level(3);
+        for (Item item : new Item[]{force, might, arcana}) {
+            check(BlastAutoClearGear.cleansePriority(hero, item) == 0,
+                    "Ordinary rings do not use Remove Curse, even when upgraded or equipped");
+        }
+
+        arcana.cursed = false;
+        RingOfWealth wealth = new RingOfWealth();
+        hero.belongings.backpack.items.add(wealth);
+        check(BlastAutoClearGear.manage(hero) && hero.belongings.ring() == wealth,
+                "A preferred ring can replace a second-tier ring");
+    }
+
     public static void main(String[] args) {
         new Game(GameScene.class, null);
         try {
@@ -174,6 +216,7 @@ public final class BlastAutoClearGearTest {
             checkScrollTargetsOneItem();
             checkArtifactPriority();
             checkFullBackpackSwap();
+            checkRingFallbacks();
         } finally {
             BlastSettings.setAutoClear(false);
         }

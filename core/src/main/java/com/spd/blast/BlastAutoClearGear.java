@@ -17,7 +17,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfArcana;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEnergy;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfMight;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfSharpshooting;
@@ -44,11 +46,15 @@ final class BlastAutoClearGear {
         return 0;
     }
 
+    static boolean deferRing(Item item) {
+        return item instanceof RingOfForce || item instanceof RingOfArcana;
+    }
+
     static int cleansePriority(Hero hero, Item item) {
-        if (!item.cursed) return 0;
+        if (!item.cursed || (item instanceof Ring && ringPriority(item) == 0)) return 0;
         if (item instanceof Artifact || item instanceof Ring || item instanceof Wand) {
             if (item.isEquipped(hero)) return 4;
-            if (item instanceof Artifact || ringPriority(item) > 0 || item instanceof RingOfMight) return 3;
+            if (item instanceof Artifact || item instanceof Ring) return 3;
             return valuableCursedGear(hero, item) ? 2 : 1;
         }
         return BlastAutoEquipment.canCleanseUpgrade(hero, item) ? 2 : 0;
@@ -60,9 +66,9 @@ final class BlastAutoClearGear {
     }
 
     static boolean valuableCursedGear(Hero hero, Item item) {
-        return item instanceof Artifact || ringPriority(item) > 0 || item instanceof RingOfMight
-                || ((item instanceof Ring || item instanceof Wand) && item.trueLevel() > 0)
-                || (item instanceof Wand && BlastAutoCombat.supportsWand((Wand) item))
+        return item instanceof Artifact || ringPriority(item) > 0
+                || (item instanceof Wand
+                    && (item.trueLevel() > 0 || BlastAutoCombat.supportsWand((Wand) item)))
                 || BlastAutoEquipment.canCleanseUpgrade(hero, item);
     }
 
@@ -150,9 +156,15 @@ final class BlastAutoClearGear {
         return best != null && equip(hero, best, replace);
     }
 
+    private static int ringEquipPriority(Ring ring) {
+        int priority = ringPriority(ring);
+        if (priority > 0) return priority + 1;
+        return deferRing(ring) ? 1 : 0;
+    }
+
     private static boolean betterRing(Ring candidate, Ring current) {
-        int a = ringPriority(candidate);
-        int b = ringPriority(current);
+        int a = ringEquipPriority(candidate);
+        int b = ringEquipPriority(current);
         return a > b || (a == b && candidate.trueLevel() > current.trueLevel());
     }
 
@@ -189,7 +201,7 @@ final class BlastAutoClearGear {
 
         Ring best = replace;
         for (Item item : hero.belongings.backpack.items) {
-            if (!(item instanceof Ring) || item.cursed || ringPriority(item) == 0) continue;
+            if (!(item instanceof Ring) || item.cursed || (!open && ringPriority(item) == 0)) continue;
             Ring candidate = (Ring) item;
             if (best == null || betterRing(candidate, best)) best = candidate;
         }

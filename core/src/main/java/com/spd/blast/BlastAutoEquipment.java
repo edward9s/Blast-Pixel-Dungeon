@@ -466,19 +466,26 @@ final class BlastAutoEquipment {
         Armor wornArmor = hero.belongings.armor();
         BrokenSeal seal = wornArmor == null ? null : wornArmor.checkSeal();
         Item accessory = null;
-        Item deferred = null;
+        Item ringToDefer = null;
+        Item cursedGearToDefer = null;
         Bag backpack = hero.belongings.backpack;
         boolean autoClear = BlastSettings.autoClear();
         boolean canDefer = autoClear && backpack.items.size() >= backpack.capacity()
-                && !BlastAutoClear.returning(hero) && BlastAutoClearGear.removeCurseScroll(hero) == null;
+                && !BlastAutoClear.returning(hero);
+        boolean canDeferCursedGear = canDefer && BlastAutoClearGear.removeCurseScroll(hero) == null;
         Boolean strengthSource = null;
         int strength = hero.STR();
         for (Item item : backpack.items) {
             if (item.quantity() != 1 || item.isEquipped(hero) || item.unique
                     || Dungeon.quickslot.contains(item)) continue;
+            if (autoClear && BlastAutoClearGear.deferRing(item)) {
+                if (canDefer && ringToDefer == null) ringToDefer = item;
+                continue;
+            }
             if (autoClear && isCursed(item)) {
-                if (canDefer && deferred == null && BlastAutoClearGear.valuableCursedGear(hero, item)) {
-                    deferred = item;
+                if (canDeferCursedGear && cursedGearToDefer == null
+                        && BlastAutoClearGear.valuableCursedGear(hero, item)) {
+                    cursedGearToDefer = item;
                 }
                 continue;
             }
@@ -498,11 +505,15 @@ final class BlastAutoEquipment {
                 }
                 if (item instanceof MeleeWeapon && worn instanceof MeleeWeapon
                         && betterWeapon(hero, (MeleeWeapon) worn, (MeleeWeapon) item)) return item;
-            } else if (accessory == null && !increasesStrength(item)) {
+            } else if (!autoClear) {
+                if (accessory == null && !increasesStrength(item)) accessory = item;
+            } else if (accessory == null
+                    || BlastAutoClearGear.ringPriority(item) < BlastAutoClearGear.ringPriority(accessory)) {
                 accessory = item;
             }
         }
-        return accessory != null ? accessory : deferred;
+        if (ringToDefer != null) return ringToDefer;
+        return accessory != null ? accessory : cursedGearToDefer;
     }
 
     private static boolean hasStrongerArmorWithSameGlyph(Hero hero, Armor spare, Armor worn) {
@@ -591,8 +602,9 @@ final class BlastAutoEquipment {
             for (Item item : hero.belongings) {
                 if (item == chasmSpare || item.isEquipped(hero) || Dungeon.quickslot.contains(item)
                         || !isCursed(item) || batch.contains(item)) continue;
-                boolean lowValue = isEquipment(item) || (!hasScroll && (item instanceof Ring || item instanceof Wand));
-                if (lowValue && !BlastAutoClearGear.valuableCursedGear(hero, item)
+                boolean saleCandidate = isEquipment(item) || (item instanceof Wand && !hasScroll)
+                        || (item instanceof Ring && !BlastAutoClearGear.deferRing(item));
+                if (saleCandidate && !BlastAutoClearGear.valuableCursedGear(hero, item)
                         && Shopkeeper.canSell(item)) batch.add(item);
             }
         }
