@@ -46,7 +46,7 @@ class AutoAlchemyTests(unittest.TestCase):
         self.assertLess(source.index("if (useToolkit && prepareToolkit(hero, toolkit))"),
                         source.index("recipe.brew(ingredients)"))
         self.assertIn("spendEnergy(cost, useToolkit ? toolkit : null)", source)
-        self.assertLess(source.index("if (fuel == null)"),
+        self.assertLess(source.index("if (plannedEnergy + portable < cost) {"),
                         source.index("recipe.brew(ingredients)"))
         self.assertIn("ingredient.detachAll(hero.belongings.backpack)", source)
         self.assertIn("if (!result.collect()) {", source)
@@ -60,16 +60,35 @@ class AutoAlchemyTests(unittest.TestCase):
 
     def test_aqua_surplus_fuel_is_scoped_and_planned(self):
         source = ALCHEMY.read_text(encoding="utf-8")
-        self.assertIn("quantity - LEVITATION_RESERVE - 1", source)
-        self.assertIn("fuel == null && recipe == CLOUDS && potKnown && BlastSettings.autoClear()", source)
+        self.assertIn("plannedEnergy + portable < cost && restock == Restock.AQUA", source)
+        self.assertIn("potKnown && BlastSettings.autoClear()", source)
         self.assertIn("needsRestock(hero.belongings.getItem(AquaBrew.class), LOW_STOCK)", source)
         self.assertIn("knownDouseableTrap(hero)", source)
-        self.assertIn("!Dungeon.quickslot.contains(levitationFuel)", source)
-        self.assertIn("n <= surplus", source)
-        self.assertIn("Dungeon.energy + fuelPotions * potionEnergy", source)
-        self.assertLess(source.index("if (fuel == null) {"), source.index("recipe.brew(ingredients)"))
-        self.assertLess(source.index("levitationFuel.detach(hero.belongings.backpack)"),
+        self.assertIn("potion -> !Dungeon.quickslot.contains(potion)", source)
+        self.assertNotIn("potion -> potion.isIdentified()", source)
+        self.assertIn("potion instanceof PotionOfStrength || pharmacophobiaPotion(potion)", source)
+        self.assertIn("Collections.frequency(ingredients, potion)", source)
+        self.assertIn("Collections.frequency(fuel, potion)", source)
+        self.assertIn("potionFuelPriority(potion) < potionFuelPriority(best)", source)
+        self.assertIn("surplus > bestSurplus", source)
+        self.assertLess(source.index("if (plannedEnergy + portable < cost) {"),
+                        source.index("recipe.brew(ingredients)"))
+        self.assertLess(source.index("potion.detach(hero.belongings.backpack)"),
                         source.index("spendEnergy(cost, useToolkit ? toolkit : null)"))
+
+    def test_pharmacophobia_healing_stacks_are_energized(self):
+        source = ALCHEMY.read_text(encoding="utf-8")
+        self.assertIn("Dungeon.isChallenged(Challenges.NO_HEALING)", source)
+        self.assertIn("&& energizeBlockedHealing(hero)", source)
+        helper = source.split("private static boolean energizeBlockedHealing(", 1)[1].split(
+            "private static boolean energize(", 1)[0]
+        self.assertIn("hero.belongings.getAllItems(Potion.class)", helper)
+        self.assertIn("pharmacophobiaPotion(potion)", helper)
+        self.assertIn("return energize(hero, potion)", helper)
+        self.assertNotIn("isIdentified", helper)
+        self.assertNotIn("RESERVE", helper)
+        self.assertIn("item.detachAll(hero.belongings.backpack)", source)
+        self.assertIn("type == PotionOfHealing.class", source)
 
     def test_native_toolkit_warmup_gate_patch(self):
         fixture = ("class AlchemistsToolkit {\n"

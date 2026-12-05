@@ -5,6 +5,15 @@ import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHaste;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfShielding;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfAquaticRejuvenation;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfHoneyedHealing;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
@@ -97,6 +106,44 @@ public final class BlastAutoAlchemyTest {
                 "known pot with insufficient combined energy cannot brew");
     }
 
+    private static void pharmacophobiaPotionPolicy() {
+        check(BlastAutoAlchemy.pharmacophobiaPotion(new PotionOfHealing()), "healing blocked");
+        check(BlastAutoAlchemy.pharmacophobiaPotion(new PotionOfShielding()), "shielding blocked");
+        check(BlastAutoAlchemy.pharmacophobiaPotion(new ElixirOfAquaticRejuvenation()), "aquatic healing blocked");
+        check(BlastAutoAlchemy.pharmacophobiaPotion(new ElixirOfHoneyedHealing()), "honeyed healing blocked");
+        check(!BlastAutoAlchemy.pharmacophobiaPotion(new PotionOfFrost()), "frost unaffected");
+    }
+
+    private static void surplusPotionFuel() {
+        Potion frost = new PotionOfFrost();
+        Potion haste = new PotionOfHaste();
+        Potion levitation = new PotionOfLevitation();
+        Potion healing = new PotionOfHealing();
+        Potion strength = new PotionOfStrength();
+        frost.quantity(5);
+        haste.quantity(8);
+        levitation.quantity(14);
+        healing.quantity(20);
+        strength.quantity(20);
+        ArrayList<Item> inputs = new ArrayList<>();
+        inputs.add(levitation);
+        ArrayList<Potion> fuel = BlastAutoAlchemy.energyPotions(8,
+                Arrays.asList(frost, haste, levitation, healing, strength), inputs, potion -> true);
+        check(fuel.equals(Arrays.asList(haste, haste)), "largest ordinary surplus first");
+        check(haste.quantity() == 8 && levitation.quantity() == 14,
+                "planning never consumes inventory");
+        fuel = BlastAutoAlchemy.energyPotions(8,
+                Arrays.asList(frost, haste, levitation), inputs, potion -> potion != haste);
+        check(fuel.equals(Arrays.asList(frost, frost)), "excluded stack is never fuel");
+        frost.quantity(3);
+        haste.quantity(2);
+        levitation.quantity(4);
+        fuel = BlastAutoAlchemy.energyPotions(18,
+                Arrays.asList(frost, haste, levitation, healing, strength), inputs, potion -> true);
+        check(fuel.equals(Arrays.asList(frost, levitation)),
+                "fall back to levitation only after ordinary surplus, reserve ingredient and two bottles");
+    }
+
     private static void maxedToolkitOnDemand() {
         new Game(GameScene.class, null);
         Actor.clear();
@@ -168,6 +215,8 @@ public final class BlastAutoAlchemyTest {
     public static void main(String[] args) {
         knownPotDiscovery();
         toolkitEnergyPolicy();
+        surplusPotionFuel();
+        pharmacophobiaPotionPolicy();
         Pasty pasty = new Pasty();
         Food ration = new Food();
         MysteryMeat meat = new MysteryMeat();
