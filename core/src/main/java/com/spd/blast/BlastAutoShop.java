@@ -1,5 +1,6 @@
 package com.spd.blast;
 
+import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
@@ -19,6 +20,12 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfExperience;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.Brew;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.Elixir;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.ExoticPotion;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone;
@@ -39,6 +46,7 @@ import java.util.Locale;
 /** Trades during idle auto-play once the hero enters a shop. */
 final class BlastAutoShop {
     private static final int MAX_ARMBAND_LEVEL = 10;
+    private static final int POTION_RESERVE = 2;
 
     enum Result { NONE, ACTION, BLOCKED }
     private enum Priority {
@@ -131,6 +139,7 @@ final class BlastAutoShop {
         boolean impShop = room instanceof ImpShopRoom;
         Heap unaffordableBag = null;
         boolean requiredStock = false;
+        boolean needsGold = false;
         int[] requiredReserve = new int[Priority.values().length];
         Heap target = null;
         Payment payment = null;
@@ -183,7 +192,10 @@ final class BlastAutoShop {
             if (!autoDescent && priority == Priority.BAG && offered == Payment.INSUFFICIENT_GOLD) {
                 unaffordableBag = heap;
             }
-            if (!offered.available()) continue;
+            if (!offered.available()) {
+                needsGold |= required;
+                continue;
+            }
 
             target = heap;
             payment = offered;
@@ -191,12 +203,27 @@ final class BlastAutoShop {
             nearest = distances[cell];
         }
 
+        boolean blocked = requiredStock && (targetPriority == null || !targetPriority.required()
+                || (payment == Payment.GOLD
+                    && Dungeon.gold - Shopkeeper.sellPrice(target.peek())
+                        < higherPriorityReserve(requiredReserve, targetPriority)));
+        Potion surplus = blocked && needsGold ? surplusPotion(hero) : null;
         if (targetPriority != Priority.BAG) {
             if (inside && BlastAutoEquipment.sellSpares(hero, shop)) {
                 logDecision(hero, trace, "sell-spares", target);
                 return Result.ACTION;
             }
-            if (!inside && BlastAutoEquipment.hasSellableSpares(hero)) {
+            if (inside && surplus != null) {
+                int gold = Dungeon.gold;
+                WndTradeItem.sellOne(surplus, shop);
+                if (trace != null) {
+                    trace.put("sold_item", surplus.getClass().getSimpleName());
+                    trace.put("gold_received", Dungeon.gold - gold);
+                }
+                logDecision(hero, trace, "sell-surplus-potion", null);
+                return Result.ACTION;
+            }
+            if (!inside && (surplus != null || BlastAutoEquipment.hasSellableSpares(hero))) {
                 int stand = -1;
                 int shortest = Integer.MAX_VALUE;
                 for (int cell = 0; cell < level.length(); cell++) {
@@ -213,10 +240,7 @@ final class BlastAutoShop {
                 }
             }
         }
-        if (requiredStock && (targetPriority == null || !targetPriority.required()
-                || (payment == Payment.GOLD
-                    && Dungeon.gold - Shopkeeper.sellPrice(target.peek())
-                        < higherPriorityReserve(requiredReserve, targetPriority)))) {
+        if (blocked) {
             logDecision(hero, trace, "required-stock-pending", null);
             return Result.BLOCKED;
         }
@@ -236,6 +260,24 @@ final class BlastAutoShop {
         logDecision(hero, trace, "trade", target);
         if (trade(hero, level, target, payment, thievery)) return Result.ACTION;
         return autoDescent && targetPriority.required() ? Result.BLOCKED : Result.NONE;
+    }
+
+    private static Potion surplusPotion(Hero hero) {
+        boolean noHealing = Dungeon.isChallenged(Challenges.NO_HEALING);
+        Potion mostSurplus = null;
+        for (Potion potion : hero.belongings.getAllItems(Potion.class)) {
+            if (potion.quantity() <= 0 || Dungeon.quickslot.contains(potion) || !Shopkeeper.canSell(potion)) continue;
+            if (BlastAutoAlchemy.pharmacophobiaPotion(potion)) {
+                if (noHealing) return potion;
+                continue;
+            }
+            if (potion.quantity() <= POTION_RESERVE || potion instanceof PotionOfStrength
+                    || potion instanceof PotionOfExperience || potion instanceof PotionOfLevitation
+                    || potion instanceof BlastPhasePotion || potion instanceof Brew
+                    || potion instanceof Elixir || potion instanceof ExoticPotion) continue;
+            if (mostSurplus == null || potion.quantity() > mostSurplus.quantity()) mostSurplus = potion;
+        }
+        return mostSurplus;
     }
 
     private static int higherPriorityReserve(int[] reserves, Priority priority) {

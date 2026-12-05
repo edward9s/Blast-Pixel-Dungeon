@@ -1416,14 +1416,11 @@ public final class BlastAutoPlay {
                 return quest == BlastAutoQuests.Action.USE;
             }
             BlastAutoClear.Action clearAction = BlastAutoClear.chooseAction(hero, travelSafe, travelDistances);
-            if (clearAction != BlastAutoClear.Action.NONE) {
+            // Keep the current patrol route while the next required trade is blocked.
+            if (clearAction != BlastAutoClear.Action.NONE && clearAction != BlastAutoClear.Action.SHOP_BLOCKED) {
                 roaming.clearDestination();
                 debugDecision = clearAction == BlastAutoClear.Action.FALL ? "auto-clear-fall" : "auto-clear";
                 progress.intent(BlastAutoProgressGuard.Intent.TRAVEL);
-                if (clearAction == BlastAutoClear.Action.SHOP_BLOCKED) {
-                    debugDecision = "auto-clear-shop-blocked";
-                    return false;
-                }
                 if (clearAction == BlastAutoClear.Action.SHOP) {
                     debugDecision = "auto-clear-shop";
                     return hero.curAction == null;
