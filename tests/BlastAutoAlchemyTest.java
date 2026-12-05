@@ -117,6 +117,7 @@ public final class BlastAutoAlchemyTest {
 
         EtherealChains chains = new EtherealChains();
         TimekeepersHourglass hourglass = new TimekeepersHourglass();
+        hourglass.identify();
         hero.belongings.artifact = chains;
         hero.belongings.misc = hourglass;
         AlchemistsToolkit toolkit = new AlchemistsToolkit();
