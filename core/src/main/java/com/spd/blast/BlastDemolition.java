@@ -160,7 +160,7 @@ public final class BlastDemolition {
         // invulnerability, and overrides which discard damage (such as the red sentry).
         // Membership avoids killing a target twice after an earlier linked explosion.
         for (Mob mob : mobs) {
-            if (!level.mobs.contains(mob)) continue;
+            if (!level.mobs.contains(mob) || BlastBombSafety.protects(mob)) continue;
             if (mob instanceof Tengu && level instanceof PrisonBossLevel) {
                 // Tengu's room transitions live in Level.progress(), outside die().
                 PrisonBossLevel prison = (PrisonBossLevel) level;

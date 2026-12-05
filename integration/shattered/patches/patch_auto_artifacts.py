@@ -174,7 +174,17 @@ def patch_rose(source: str) -> str:
             return true;
         }
     """)
-    return replace(source, anchor, method + anchor)
+    source = replace(source, anchor, method + anchor)
+    interaction = "\t\t@Override\n\t\tpublic boolean interact(Char c) {"
+    swap = dedent(r"""
+        public boolean blastSwap(Hero hero) {
+            if (!Dungeon.level.adjacent(hero.pos, pos)) return false;
+            int destination = pos;
+            super.interact(hero);
+            return hero.pos == destination;
+        }
+    """).strip("\n")
+    return replace(source, interaction, indent(swap, "\t\t") + "\n\n" + interaction)
 
 
 def patch_hourglass(source: str) -> str:

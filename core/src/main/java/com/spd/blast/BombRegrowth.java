@@ -3,7 +3,7 @@ package com.spd.blast;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Regrowth;
 
-/** Bomb Regrowth roots everyone except a Bombproof hero. */
+/** Bomb Regrowth honors Bombproof while preserving its healing effects. */
 public final class BombRegrowth extends Regrowth {
 
     @Override

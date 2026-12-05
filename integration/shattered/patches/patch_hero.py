@@ -53,6 +53,13 @@ def patch(path: Path) -> None:
 
     s = replace_once(
         s,
+        "\t\tif (getCloser( action.dst )) {",
+        "\t\tif (com.spd.blast.BlastAutoPlay.tryRoseGhostSwap(this, action.dst) || getCloser( action.dst )) {",
+        "Hero.actMove automatic rose ghost swap"
+    )
+
+    s = replace_once(
+        s,
         "\t\t\t\tif (Dungeon.level.passable[target] || Dungeon.level.avoid[target]) {",
         "\t\t\t\tif (Dungeon.level.passable[target] || Dungeon.level.avoid[target]"
         " || com.spd.blast.BlastMovement.canPhase(target)) {",

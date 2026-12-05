@@ -432,7 +432,7 @@ public final class BlastAutoChasmDisposalTest {
         floor.installThrowAnimation();
         DriedRose rose = new DriedRose();
         rose.cursed = true;
-        RingOfAccuracy junk = new RingOfAccuracy();
+        RingOfMight junk = new RingOfMight();
         junk.cursed = true;
         Alchemize spell = new Alchemize();
         spell.quantity(3);
@@ -461,15 +461,18 @@ public final class BlastAutoChasmDisposalTest {
             Alchemize spell = new Alchemize();
             spell.quantity(3);
             floor.fill(spare, might, ring, scroll, spell);
-            check(BlastAutoEquipment.spareForChasm(floor.hero) == ring,
-                    "Defer Force or Arcana before other loose rings even with a scroll");
+            check(BlastAutoEquipment.spareForChasm(floor.hero) == (ring.cursed ? spare : ring),
+                    "Keep cursed Force or Arcana when a scroll is available");
 
             check(floor.act() == BlastAutoChasmDisposal.Action.SELL
                             && !floor.hero.belongings.contains(might)
                             && floor.hero.belongings.contains(ring)
                             && floor.hero.belongings.contains(scroll),
                     "Sell cursed Might even when upgraded and keep Force or Arcana for deferral");
-            floor.hero.belongings.backpack.items.add(new Item());
+            if (ring.cursed) scroll.detachAll(floor.hero.belongings.backpack);
+            while (floor.hero.belongings.backpack.items.size() < floor.hero.belongings.backpack.capacity()) {
+                floor.hero.belongings.backpack.items.add(new Item());
+            }
             check(floor.act() == BlastAutoChasmDisposal.Action.THROW && floor.landing != null,
                     "Send the second-tier ring down if space is still needed");
             floor.landing.call();
@@ -484,7 +487,11 @@ public final class BlastAutoChasmDisposalTest {
         checkArmorAtChasm();
         checkStrengthBlockedWeapon();
         checkThrowWithAlchemize(new RingOfHaste(), null);
-        checkThrowWithAlchemize(new Shortsword(), new HandAxe());
+        Shortsword upgradedSpare = new Shortsword();
+        upgradedSpare.level(1);
+        HandAxe worn = new HandAxe();
+        worn.level(1);
+        checkThrowWithAlchemize(upgradedSpare, worn);
         checkNextFloor();
         checkSpares();
         checkThrow();

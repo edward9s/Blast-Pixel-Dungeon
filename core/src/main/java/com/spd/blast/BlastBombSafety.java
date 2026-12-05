@@ -2,15 +2,16 @@ package com.spd.blast;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 
-/** Hero-only protection from harmful bomb effects. */
+/** Share the hero's protection from harmful bomb effects with allies. */
 public final class BlastBombSafety {
     private BlastBombSafety() {}
 
-    /** Both the temporary and testing Bombproof buffs protect the hero. */
     public static boolean protects(Char target) {
-        return target != null && target == Dungeon.hero
-                && (target.buff(BlastIndestructible.class) != null
-                    || target.buff(BlastTestBuffs.Indestructible.class) != null);
+        Hero hero = Dungeon.hero;
+        return hero != null && target != null && (target == hero || target.alignment == Char.Alignment.ALLY)
+                && (hero.buff(BlastIndestructible.class) != null
+                    || hero.buff(BlastTestBuffs.Indestructible.class) != null);
     }
 }

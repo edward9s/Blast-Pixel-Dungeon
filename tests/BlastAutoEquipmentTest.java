@@ -27,6 +27,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vorpal
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Cudgel;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Glaive;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.HandAxe;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sickle;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Gloves;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Greatsword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal;
@@ -87,6 +89,22 @@ public final class BlastAutoEquipmentTest {
         candidate.RCH = 2;
         check(BlastAutoEquipment.useLastSlot(hero, candidate),
                 "The opening attack should turn the same candidate into an upgrade");
+    }
+
+    private static void testPlainHandAxeSale() {
+        Hero hero = new Hero();
+        hero.STR = 13;
+        Sickle sickle = new Sickle();
+        sickle.level(1);
+        hero.belongings.weapon = sickle;
+        HandAxe axe = new HandAxe();
+
+        check(!BlastAutoEquipment.isRedundant(axe, sickle, hero.STR())
+                        && BlastAutoEquipment.isSaleCandidate(hero, axe),
+                "A slightly weaker plain +0 hand axe is eligible for sale");
+        axe.enchant(new Chilling());
+        check(!BlastAutoEquipment.isSaleCandidate(hero, axe),
+                "Keep the same weapon when it has a valuable enchantment");
     }
 
     private static void testEngagementScore() {
@@ -179,6 +197,7 @@ public final class BlastAutoEquipmentTest {
         testEngagementScore();
         testReachUpgrade();
         testStarterSale();
+        testPlainHandAxeSale();
         testGhostWeapon();
         Dagger plain = new Dagger();
         Dagger upgraded = new Dagger();

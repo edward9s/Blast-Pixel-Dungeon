@@ -94,6 +94,7 @@ class AutoArtifactUseTests(unittest.TestCase):
             "\t\t\t\t} else\n"
             '\t\t\t\t\tGLog.i( Messages.get(this, "no_space") );\n'
             "\tprivate void findGhost(){\n"
+            "\t\t@Override\n\t\tpublic boolean interact(Char c) {\n"
         )
         result = patch_rose(fixture)
         self.assertEqual(result.count("ghost = new GhostHero( this );"), 1)
@@ -104,6 +105,7 @@ class AutoArtifactUseTests(unittest.TestCase):
         self.assertIn("Dungeon.level.traps.get(cell) == null", result)
         self.assertIn("Dungeon.level.plants.get(cell) == null", result)
         self.assertIn("if (spawnPoints.isEmpty()) return false;", result)
+        self.assertIn("super.interact(hero);", result)
         with self.assertRaises(ValueError):
             patch_rose(fixture.replace("new GhostHero( this )", "new GhostHero()"))
 

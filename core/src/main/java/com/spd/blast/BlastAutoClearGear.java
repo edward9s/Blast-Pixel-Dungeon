@@ -20,8 +20,11 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfAccuracy;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfArcana;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfElements;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEnergy;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEvasion;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfMight;
@@ -53,10 +56,16 @@ final class BlastAutoClearGear {
         return item instanceof RingOfForce || item instanceof RingOfArcana;
     }
 
+    private static boolean cleanseRing(Item item) {
+        return ringPriority(item) > 0 || deferRing(item)
+                || item instanceof RingOfAccuracy || item instanceof RingOfEvasion || item instanceof RingOfElements;
+    }
+
     static int cleansePriority(Hero hero, Item item) {
-        if (!item.cursed || (item instanceof Ring && ringPriority(item) == 0)) return 0;
+        if (!item.cursed || (item instanceof Ring && !cleanseRing(item))) return 0;
         if (item instanceof Artifact || item instanceof Ring || item instanceof Wand) {
             if (item.isEquipped(hero)) return 5;
+            if (item instanceof Ring && ringPriority(item) == 0) return 2;
             if (needsIdentification(item)) return 4;
             if (item instanceof Artifact || item instanceof Ring) return 3;
             return valuableCursedGear(hero, item) ? 2 : 1;
@@ -70,7 +79,7 @@ final class BlastAutoClearGear {
     }
 
     static boolean valuableCursedGear(Hero hero, Item item) {
-        return item instanceof Artifact || ringPriority(item) > 0
+        return item instanceof Artifact || cleanseRing(item)
                 || (item instanceof Wand
                     && (item.trueLevel() > 0 || BlastAutoCombat.supportsWand((Wand) item)))
                 || BlastAutoEquipment.canCleanseUpgrade(hero, item);
@@ -274,7 +283,8 @@ final class BlastAutoClearGear {
 
         Artifact best = null;
         for (Item item : hero.belongings.backpack.items) {
-            if (!(item instanceof Artifact) || item instanceof DriedRose || item.cursed || needsIdentification(item)
+            if (!(item instanceof Artifact) || item.cursed || needsIdentification(item)
+                    || (item instanceof DriedRose && !item.isIdentified())
                     || (Dungeon.level instanceof VaultLevel && !item.unique)
                     || sameType(item, equipped) || sameType(item, misc)) continue;
             Artifact candidate = (Artifact) item;

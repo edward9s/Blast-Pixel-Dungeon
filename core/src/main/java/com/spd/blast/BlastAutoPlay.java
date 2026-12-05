@@ -7,6 +7,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vertigo;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
@@ -23,6 +24,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Sheep;
 import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose.GhostHero;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
@@ -1788,7 +1790,7 @@ public final class BlastAutoPlay {
                                        boolean allowGas, boolean crystalRoute, boolean planTimedHazards,
                                        IntPredicate plannedGround) {
         Level level = Dungeon.level;
-        boolean[] safe = Dungeon.findPassable(hero, level.passable, hero.fieldOfView, true).clone();
+        boolean[] safe = Dungeon.findPassable(hero, level.passable, hero.fieldOfView, false, true).clone();
         boolean phaseEnabled = BlastMovement.enabled();
         com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.TrapsRoom flightRoom =
                 BlastAutoSpecialRooms.flightRoom(level, hero);
@@ -1824,9 +1826,11 @@ public final class BlastAutoPlay {
         }
 
         // Inspect occupied cells only; per-cell Actor.findChar() is unnecessary.
+        boolean allowGhostSwap = safe[hero.pos] && autoRoseGhostSwap(hero);
         for (Char character : Actor.chars()) {
             if (character == hero) continue;
             int cell = character.pos;
+            if (allowGhostSwap && safe[cell] && canSwapRoseGhost(hero, character)) continue;
             if (phaseEnabled && character instanceof Sheep && level.passable[cell]
                     && level.insideMap(cell)
                     && (level.visited[cell] || level.mapped[cell] || hero.fieldOfView[cell])
@@ -1852,6 +1856,26 @@ public final class BlastAutoPlay {
         }
         safe[hero.pos] = true;
         return safe;
+    }
+
+    private static boolean autoRoseGhostSwap(Hero hero) {
+        return BlastSettings.testAutoPlay() && !isPaused() && !manualActionActive(hero)
+                && !hero.rooted && hero.paralysed == 0 && hero.buff(Vertigo.class) == null
+                && !Char.hasProp(hero, Char.Property.IMMOVABLE);
+    }
+
+    private static boolean canSwapRoseGhost(Hero hero, Char occupant) {
+        Level level = Dungeon.level;
+        return occupant instanceof GhostHero && occupant.isAlive() && occupant.alignment == Char.Alignment.ALLY
+                && !occupant.rooted && occupant.paralysed == 0 && occupant.buff(Vertigo.class) == null
+                && !Char.hasProp(occupant, Char.Property.IMMOVABLE) && level.passable[occupant.pos]
+                && (!Char.hasProp(occupant, Char.Property.LARGE) || level.openSpace[hero.pos]);
+    }
+
+    public static boolean tryRoseGhostSwap(Hero hero, int destination) {
+        if (!Dungeon.level.adjacent(hero.pos, destination) || !autoRoseGhostSwap(hero)) return false;
+        Char occupant = Actor.findChar(destination);
+        return canSwapRoseGhost(hero, occupant) && ((GhostHero) occupant).blastSwap(hero);
     }
 
     private static BlastAutoCombat.Action focusBoss(Hero hero, boolean[] safe, int[] distances,

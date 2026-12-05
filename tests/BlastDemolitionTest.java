@@ -4,12 +4,14 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClothArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.ArcaneBomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
+import com.shatteredpixel.shatteredpixeldungeon.items.bombs.ShrapnelBomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.CrystalKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey;
@@ -28,6 +30,7 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.spd.blast.BlastBombVisuals;
 import com.spd.blast.BlastDemolition;
+import com.spd.blast.BlastIndestructible;
 import com.spd.blast.BlastSettings;
 import com.watabou.utils.GameSettings;
 import com.watabou.utils.SparseArray;
@@ -270,6 +273,7 @@ public final class BlastDemolitionTest {
         setup();
         BlastSettings.setTestDemolition(true);
         BlastSettings.setTestIndestructible(true);
+        com.spd.blast.BlastTestBuffs.syncHero();
         Dungeon.hero.pos = cell(4, 5);
         new Bomb().explode(Dungeon.hero.pos);
         check(Dungeon.hero.HP == Dungeon.hero.HT && Actor.chars().contains(Dungeon.hero),
@@ -282,6 +286,38 @@ public final class BlastDemolitionTest {
         bomb.explode(Dungeon.hero.pos);
         check(Dungeon.level.map[cell(5, 5)] == Terrain.LOCKED_DOOR,
                 "switching off restores door protection");
+    }
+
+    private static void allyProtection() {
+        for (Bomb bomb : new Bomb[]{new Bomb(), new ArcaneBomb(), new ShrapnelBomb()}) {
+            TestLevel level = setup();
+            Dungeon.hero.pos = cell(8, 8);
+            for (int row = 1; row < SIZE - 1; row++) Level.set(cell(7, row), Terrain.WALL);
+            Rat ally = mob(level, new Rat(), 4, 5);
+            Rat enemy = mob(level, new Rat(), 6, 5);
+            ally.alignment = Char.Alignment.ALLY;
+            ally.HP = ally.HT = enemy.HP = enemy.HT = 100;
+            BlastIndestructible protection = BlastIndestructible.grant(Dungeon.hero);
+            bomb.explode(cell(5, 5));
+            check(ally.HP == ally.HT && enemy.HP < enemy.HT,
+                    "Bombproof protects blast allies while enemies still take damage");
+            protection.detach();
+            bomb.explode(cell(5, 5));
+            check(ally.HP < ally.HT, "Ally blast immunity expires with the hero's buff");
+        }
+        TestLevel level = setup();
+        Rat ally = mob(level, new Rat(), 4, 5);
+        Rat enemy = mob(level, new Rat(), 6, 5);
+        ally.alignment = Char.Alignment.ALLY;
+        ally.HP = ally.HT = enemy.HP = enemy.HT = 100;
+        Dungeon.hero.sprite = new SilentSprite();
+        Dungeon.hero.sprite.visible = false;
+        BlastSettings.setTestDemolition(true);
+        BlastSettings.setTestIndestructible(true);
+        com.spd.blast.BlastTestBuffs.syncHero();
+        new Bomb().explode(cell(5, 5));
+        check(ally.HP == ally.HT && level.mobs.contains(ally) && !level.mobs.contains(enemy),
+                "Demolition's instant kill honors Bombproof for an ally");
     }
 
     private static void tenguTransitions() {
@@ -403,6 +439,7 @@ public final class BlastDemolitionTest {
         chain();
         effectBomb();
         heroProtection();
+        allyProtection();
         tenguTransitions();
         keys();
         decorations();
