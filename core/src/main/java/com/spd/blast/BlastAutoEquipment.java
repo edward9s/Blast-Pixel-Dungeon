@@ -18,6 +18,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfMight;
@@ -593,7 +594,7 @@ final class BlastAutoEquipment {
         if (backpack.items.size() < backpack.capacity()) return null;
         Potion best = null;
         for (Item item : backpack.items) {
-            if (!(item instanceof Potion) || item instanceof PotionOfStrength
+            if (!(item instanceof Potion) || item instanceof PotionOfStrength || item instanceof PotionOfLevitation
                     || item.quantity() <= 0 || Dungeon.quickslot.contains(item)) continue;
             if (best == null || item.quantity() < best.quantity()) best = (Potion) item;
         }

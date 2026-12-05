@@ -43,7 +43,6 @@ import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
-import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Rotberry;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Starflower;
@@ -54,12 +53,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.function.Predicate;
 
 /** Idle alchemy using a known pot or a ready equipped toolkit. */
 final class BlastAutoAlchemy {
 
-    private static final int POTION_FUEL_RESERVE = 2;
     private static final int LEVITATION_RESERVE = 2;
     static final int REMOVE_CURSE_STOCK = 9;
     private static final int LOW_STOCK = 2;
@@ -465,54 +462,59 @@ final class BlastAutoAlchemy {
         return energy;
     }
 
-    private static int potionFuelPriority(Potion potion) {
-        if (potion instanceof PotionOfLevitation) return 2;
-        if (potion instanceof PotionOfStormClouds) return 1;
-        return 0;
+    static boolean potionFuel(Potion potion) {
+        return !(potion instanceof PotionOfLevitation) && potion.quantity() > 0 && potion.energyVal() > 0;
     }
 
-    /** Select only the necessary surplus. Prefer ordinary potions over Aqua ingredients. */
-    static ArrayList<Potion> energyPotions(int missing, Iterable<Potion> potions,
-                                          ArrayList<Item> ingredients, Predicate<Potion> eligible) {
+    /** Plan the number of bottles needed, protecting the recipe's own inputs. */
+    static ArrayList<Fuel> energyPotions(int missing, Iterable<Potion> potions, ArrayList<Item> ingredients) {
+        ArrayList<Fuel> fuel = new ArrayList<>();
         ArrayList<Potion> candidates = new ArrayList<>();
         for (Potion potion : potions) {
-            if (potion instanceof PotionOfStrength || pharmacophobiaPotion(potion)
-                    || potion instanceof AquaBrew || potion.quantity() <= POTION_FUEL_RESERVE
-                    || !eligible.test(potion) || potion.energyVal() / potion.quantity() <= 0) continue;
-            candidates.add(potion);
+            if (potionFuel(potion)) candidates.add(potion);
         }
-        ArrayList<Potion> fuel = new ArrayList<>();
-        while (missing > 0) {
-            Potion best = null;
-            int bestSurplus = 0;
-            for (Potion potion : candidates) {
-                int reserve = potion instanceof PotionOfLevitation
-                        ? LEVITATION_RESERVE : POTION_FUEL_RESERVE;
-                int surplus = potion.quantity() - reserve
-                        - Collections.frequency(ingredients, potion)
-                        - Collections.frequency(fuel, potion);
-                if (surplus <= 0) continue;
-                if (best == null || potionFuelPriority(potion) < potionFuelPriority(best)
-                        || (potionFuelPriority(potion) == potionFuelPriority(best)
-                                && surplus > bestSurplus)) {
-                    best = potion;
-                    bestSurplus = surplus;
-                }
+        candidates.sort(Comparator.comparing(
+                potion -> potion instanceof PotionOfStormClouds || potion instanceof AquaBrew));
+        for (Potion potion : candidates) {
+            if (missing <= 0) break;
+            int available = potion.quantity() - Collections.frequency(ingredients, potion);
+            if (available > 0) {
+                Fuel portion = new Fuel(potion, available, missing);
+                fuel.add(portion);
+                missing -= portion.energy;
             }
-            if (best == null) break;
-            fuel.add(best);
-            missing -= best.energyVal() / best.quantity();
         }
         return fuel;
     }
 
-    private static boolean knownDouseableTrap(Hero hero) {
-        Level level = Dungeon.level;
-        for (Trap trap : level.traps.valueList()) {
-            if (BlastAutoSpecialRooms.knownCell(level, hero, trap.pos)
-                    && BlastAutoTrapClearer.canDouse(trap, level.map[trap.pos])) return true;
+    static final class Fuel {
+        final Item item;
+        final int quantity;
+        final int energy;
+
+        Fuel(Item item, int available, int missing) {
+            this.item = item;
+            // Native energy can round at the stack level, as with Aqua Brew.
+            Item preview = item.duplicate();
+            int amount = available;
+            int value = preview.quantity(amount).energyVal();
+            if (amount > 1 && value > missing) {
+                amount = 1;
+                value = preview.quantity(amount).energyVal();
+                while (value < missing) value = preview.quantity(++amount).energyVal();
+            }
+            quantity = amount;
+            energy = value;
         }
-        return false;
+
+        void energize(Hero hero) {
+            Item consumed = quantity == item.quantity()
+                    ? item.detachAll(hero.belongings.backpack) : item.split(quantity);
+            if (consumed == null || consumed.energyVal() != energy) {
+                throw new IllegalStateException("Alchemy fuel differs from the planned stack");
+            }
+            Dungeon.energy += energy;
+        }
     }
 
     private static boolean brew(Hero hero, boolean potKnown, AlchemistsToolkit toolkit,
@@ -530,15 +532,11 @@ final class BlastAutoAlchemy {
         // Plan all fuel before modifying either ingredients or energy.
         ArrayList<Seed> fuel = energySeeds(cost - Dungeon.energy - portable, seeds, ingredients);
         int plannedEnergy = Dungeon.energy + fuelEnergy(fuel);
-        ArrayList<Potion> fuelPotions = new ArrayList<>();
-        if (plannedEnergy + portable < cost && restock == Restock.AQUA
-                && potKnown && BlastSettings.autoClear()
-                && needsRestock(hero.belongings.getItem(AquaBrew.class), LOW_STOCK)
-                && knownDouseableTrap(hero)) {
+        ArrayList<Fuel> fuelPotions = new ArrayList<>();
+        if (plannedEnergy + portable < cost && (potKnown || toolkit != null)) {
             fuelPotions = energyPotions(cost - plannedEnergy - portable,
-                    hero.belongings.getAllItems(Potion.class), ingredients,
-                    potion -> !Dungeon.quickslot.contains(potion));
-            plannedEnergy += fuelEnergy(fuelPotions);
+                    hero.belongings.getAllItems(Potion.class), ingredients);
+            for (Fuel portion : fuelPotions) plannedEnergy += portion.energy;
         }
         if (plannedEnergy + portable < cost) {
             if (restock != null) restock.blocked("insufficient-energy");
@@ -565,11 +563,10 @@ final class BlastAutoAlchemy {
             Item consumed = seed.detach(hero.belongings.backpack);
             Dungeon.energy += consumed.energyVal();
         }
-        for (Potion potion : fuelPotions) {
-            Item consumed = potion.detach(hero.belongings.backpack);
-            Dungeon.energy += consumed.energyVal();
+        for (Fuel portion : fuelPotions) {
+            portion.energize(hero);
             BlastLog.debug("auto-alchemy action=energize-potion item="
-                    + consumed.getClass().getSimpleName() + " energy=" + consumed.energyVal());
+                    + portion.item.getClass().getSimpleName() + " energy=" + portion.energy);
         }
         spendEnergy(cost, useToolkit ? toolkit : null);
         if (!result.collect()) {

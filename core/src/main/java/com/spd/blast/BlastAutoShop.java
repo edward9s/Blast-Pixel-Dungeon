@@ -20,12 +20,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
-import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfExperience;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
-import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
-import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.Brew;
-import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.Elixir;
-import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.ExoticPotion;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone;
@@ -46,7 +41,6 @@ import java.util.Locale;
 /** Trades during idle auto-play once the hero enters a shop. */
 final class BlastAutoShop {
     private static final int MAX_ARMBAND_LEVEL = 10;
-    private static final int POTION_RESERVE = 2;
 
     enum Result { NONE, ACTION, BLOCKED }
     private enum Priority {
@@ -266,15 +260,8 @@ final class BlastAutoShop {
         boolean noHealing = Dungeon.isChallenged(Challenges.NO_HEALING);
         Potion mostSurplus = null;
         for (Potion potion : hero.belongings.getAllItems(Potion.class)) {
-            if (potion.quantity() <= 0 || Dungeon.quickslot.contains(potion) || !Shopkeeper.canSell(potion)) continue;
-            if (BlastAutoAlchemy.pharmacophobiaPotion(potion)) {
-                if (noHealing) return potion;
-                continue;
-            }
-            if (potion.quantity() <= POTION_RESERVE || potion instanceof PotionOfStrength
-                    || potion instanceof PotionOfExperience || potion instanceof PotionOfLevitation
-                    || potion instanceof BlastPhasePotion || potion instanceof Brew
-                    || potion instanceof Elixir || potion instanceof ExoticPotion) continue;
+            if (potion.quantity() <= 0 || potion instanceof PotionOfLevitation || !Shopkeeper.canSell(potion)) continue;
+            if (noHealing && BlastAutoAlchemy.pharmacophobiaPotion(potion)) return potion;
             if (mostSurplus == null || potion.quantity() > mostSurplus.quantity()) mostSurplus = potion;
         }
         return mostSurplus;

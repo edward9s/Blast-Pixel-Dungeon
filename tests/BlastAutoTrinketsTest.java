@@ -9,7 +9,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
-import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.CrackedSpyglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.EyeOfNewt;
@@ -90,8 +90,8 @@ public final class BlastAutoTrinketsTest {
         seeds.quantity(4);
         PotionOfHealing healing = new PotionOfHealing();
         healing.quantity(5);
-        PotionOfStrength strength = new PotionOfStrength();
-        Collections.addAll(hero.belongings.backpack.items, catalyst, seeds, healing, strength);
+        PotionOfLevitation levitation = new PotionOfLevitation();
+        Collections.addAll(hero.belongings.backpack.items, catalyst, seeds, healing, levitation);
         check(!BlastAutoAlchemy.brewIfPossible(hero, true, false)
                         && hero.belongings.contains(catalyst) && healing.quantity() == 5,
                 "Ordinary auto-play leaves the catalyst and supplies alone");
@@ -102,7 +102,7 @@ public final class BlastAutoTrinketsTest {
                         && Dungeon.energy == 4 && Statistics.itemsCrafted == 4,
                 "Make the highest-ranked offer and buy all three native upgrades");
         check(!hero.belongings.contains(seeds) && healing.quantity() == 1
-                        && hero.belongings.contains(strength),
+                        && hero.belongings.contains(levitation),
                 "Fuel the upgrades from seeds and only as many potions as required");
     }
 
@@ -110,14 +110,14 @@ public final class BlastAutoTrinketsTest {
         Hero hero = hero(true, 0);
         AquaBrew aqua = new AquaBrew();
         aqua.quantity(8);
-        PotionOfStrength strength = new PotionOfStrength();
-        Collections.addAll(hero.belongings.backpack.items, new SaltCube(), aqua, strength);
+        PotionOfLevitation levitation = new PotionOfLevitation();
+        Collections.addAll(hero.belongings.backpack.items, new SaltCube(), aqua, levitation);
         check(BlastAutoAlchemy.brewIfPossible(hero, true, true)
                         && hero.belongings.getItem(SaltCube.class).level() == 1
                         && aqua.quantity() == 4 && Dungeon.energy == 0,
                 "Charge each tranche at its native rate and keep the unused part of a rounded stack");
         check(!BlastAutoAlchemy.brewIfPossible(hero, true, true)
-                        && aqua.quantity() == 4 && hero.belongings.contains(strength),
+                        && aqua.quantity() == 4 && hero.belongings.contains(levitation),
                 "Keep supplies when even the next level is unaffordable");
         Dungeon.energy = 18;
         check(BlastAutoAlchemy.brewIfPossible(hero, true, true)

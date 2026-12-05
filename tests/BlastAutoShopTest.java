@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.SmallRation;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHaste;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfInvisibility;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
@@ -658,11 +659,14 @@ public final class BlastAutoShopTest {
             PotionOfHealing healing = new PotionOfHealing();
             PotionOfInvisibility invisibility = new PotionOfInvisibility();
             PotionOfLevitation levitation = new PotionOfLevitation();
+            PotionOfHaste haste = new PotionOfHaste();
             invisibility.quantity(3);
             levitation.quantity(4);
             hero.belongings.backpack.items.add(healing);
             hero.belongings.backpack.items.add(invisibility);
             hero.belongings.backpack.items.add(levitation);
+            hero.belongings.backpack.items.add(haste);
+            Dungeon.quickslot.setSlot(0, haste);
             Armband armband = new Armband();
             for (int level = 0; level < 8; level++) armband.upgrade();
             hero.belongings.misc = armband;
@@ -678,15 +682,21 @@ public final class BlastAutoShopTest {
             check(BlastAutoShop.finishShopping(hero, shop.safe, distances) == BlastAutoShop.Result.ACTION
                             && !hero.belongings.contains(healing) && Dungeon.gold == 360 + healingPrice,
                     "Sell healing rendered unusable by Pharmacophobia first");
-            check(BlastAutoShop.finishShopping(hero, shop.safe, distances) == BlastAutoShop.Result.ACTION
-                            && invisibility.quantity() == 2 && levitation.quantity() == 4,
-                    "Sell the surplus from an ordinary stack and preserve levitation");
+            for (int i = 0; i < 4; i++) {
+                check(BlastAutoShop.finishShopping(hero, shop.safe, distances) == BlastAutoShop.Result.ACTION,
+                        "Keep selling eligible bottles while the required purchase is unaffordable");
+            }
+            check(!hero.belongings.contains(invisibility) && !hero.belongings.contains(haste)
+                            && levitation.quantity() == 4,
+                    "Sell the final bottles, including quickslotted haste, and preserve levitation");
             check(BlastAutoShop.finishShopping(hero, shop.safe, distances) == BlastAutoShop.Result.BLOCKED
                             && shop.heaps.get(SUPPLY).peek() == hourglass,
                     "Do not sell reserved potions or take a chance on stealing the hourglass");
             Dungeon.gold = Shopkeeper.sellPrice(hourglass);
+            hero.belongings.backpack.items.add(new PotionOfInvisibility());
             check(shop.nextStep(true) == SUPPLY, "Head for the required item as soon as it is affordable");
         } finally {
+            Dungeon.quickslot.clearSlot(0);
             Dungeon.challenges = challenges;
         }
     }

@@ -7,10 +7,11 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost;
-import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHaste;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfStormClouds;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfShielding;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfAquaticRejuvenation;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfHoneyedHealing;
@@ -116,32 +117,28 @@ public final class BlastAutoAlchemyTest {
 
     private static void surplusPotionFuel() {
         Potion frost = new PotionOfFrost();
-        Potion haste = new PotionOfHaste();
         Potion levitation = new PotionOfLevitation();
-        Potion healing = new PotionOfHealing();
         Potion strength = new PotionOfStrength();
-        frost.quantity(5);
-        haste.quantity(8);
-        levitation.quantity(14);
-        healing.quantity(20);
-        strength.quantity(20);
-        ArrayList<Item> inputs = new ArrayList<>();
-        inputs.add(levitation);
-        ArrayList<Potion> fuel = BlastAutoAlchemy.energyPotions(8,
-                Arrays.asList(frost, haste, levitation, healing, strength), inputs, potion -> true);
-        check(fuel.equals(Arrays.asList(haste, haste)), "largest ordinary surplus first");
-        check(haste.quantity() == 8 && levitation.quantity() == 14,
-                "planning never consumes inventory");
-        fuel = BlastAutoAlchemy.energyPotions(8,
-                Arrays.asList(frost, haste, levitation), inputs, potion -> potion != haste);
-        check(fuel.equals(Arrays.asList(frost, frost)), "excluded stack is never fuel");
+        Potion clouds = new PotionOfStormClouds();
+        Potion aqua = new AquaBrew();
         frost.quantity(3);
-        haste.quantity(2);
         levitation.quantity(4);
-        fuel = BlastAutoAlchemy.energyPotions(18,
-                Arrays.asList(frost, haste, levitation, healing, strength), inputs, potion -> true);
-        check(fuel.equals(Arrays.asList(frost, levitation)),
-                "fall back to levitation only after ordinary surplus, reserve ingredient and two bottles");
+        aqua.quantity(8);
+        ArrayList<Item> inputs = new ArrayList<>();
+        inputs.add(clouds);
+        ArrayList<BlastAutoAlchemy.Fuel> fuel = BlastAutoAlchemy.energyPotions(8,
+                Arrays.asList(aqua, frost, levitation, clouds), inputs);
+        check(fuel.size() == 1 && fuel.get(0).item == frost && fuel.get(0).quantity == 2,
+                "Use regular potions first and stop at the energy requirement");
+        check(frost.quantity() == 3 && levitation.quantity() == 4 && aqua.quantity() == 8,
+                "Planning never consumes inventory");
+        fuel = BlastAutoAlchemy.energyPotions(strength.energyVal() + 6,
+                Arrays.asList(levitation, strength, clouds, aqua), inputs);
+        check(fuel.size() == 2 && fuel.get(0).item == strength && fuel.get(0).quantity == 1
+                        && fuel.get(1).item == aqua && fuel.get(1).quantity == 4 && fuel.get(1).energy == 6,
+                "Use the final strength potion and the native energy of a partial Aqua Brew stack");
+        check(BlastAutoAlchemy.energyPotions(30, Arrays.asList(levitation, clouds), inputs).isEmpty(),
+                "Never energize levitation or take the clouds required for the recipe");
     }
 
     private static void maxedToolkitOnDemand() {
@@ -189,8 +186,12 @@ public final class BlastAutoAlchemyTest {
 
         level.map[hero.pos] = Terrain.ALCHEMY;
         level.visited[hero.pos] = true;
-        check(BlastAutoAlchemy.brewIfPossible(hero, true, true) && !toolkit.isEquipped(hero),
-                "A known pot with enough energy handles the recipe without a swap");
+        Dungeon.energy = 0;
+        PotionOfFrost frost = new PotionOfFrost();
+        hero.belongings.backpack.items.add(frost);
+        check(BlastAutoAlchemy.brewIfPossible(hero, true, true) && !toolkit.isEquipped(hero)
+                        && !hero.belongings.contains(frost) && Dungeon.energy == 0,
+                "A known pot uses the last frost potion to fund a meat pie without swapping");
         level.map[hero.pos] = Terrain.EMPTY;
         Dungeon.energy = 6;
         check(BlastAutoAlchemy.brewIfPossible(hero, true, true)
