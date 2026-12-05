@@ -9,6 +9,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.FungalCore;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultLaser;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultSentry;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
@@ -33,6 +35,44 @@ public final class BlastDemolition {
         this.level = level;
         this.bomb = bomb;
         prisonPhase = level instanceof PrisonBossLevel ? ((PrisonBossLevel) level).state() : null;
+    }
+
+    /** A remote bomb deployed and consumed in one action against one vault device. */
+    static final class SentryBomb extends Bomb {
+        private final Level level;
+        private final Mob sentry;
+
+        SentryBomb(Level level, Mob sentry) {
+            if (!(sentry instanceof VaultLaser || sentry instanceof VaultSentry)) {
+                throw new IllegalArgumentException("Expected a vault sentry");
+            }
+            this.level = level;
+            this.sentry = sentry;
+        }
+
+        @Override
+        public boolean explodesDestructively() {
+            return false;
+        }
+
+        boolean reaches(int center) {
+            return level == Dungeon.level && level.insideMap(center) && !level.pit[center]
+                    && !level.solid[center] && level.plants.get(center) == null
+                    && level.map[center] != Terrain.TRAP && level.map[center] != Terrain.SECRET_TRAP
+                    && blastWarningCells(center)[sentry.pos];
+        }
+
+        boolean canDemolish(int center) {
+            return BlastAutoQuests.vaultActive() && level.mobs.contains(sentry)
+                    && sentry.isAlive() && reaches(center);
+        }
+
+        private BlastDemolition prepare(int center) {
+            if (!canDemolish(center)) return null;
+            BlastDemolition demolition = new BlastDemolition(level, this);
+            demolition.mobs.add(sentry);
+            return demolition;
+        }
     }
 
     private static boolean obstacle(int terrain) {
@@ -73,6 +113,7 @@ public final class BlastDemolition {
     }
 
     public static BlastDemolition prepare(Bomb bomb, int center) {
+        if (bomb instanceof SentryBomb) return ((SentryBomb) bomb).prepare(center);
         boolean general = BlastSettings.testDemolition();
         boolean guardians = BlastAutoBlacksmith.guardianDemolition();
         if (!general && !guardians) return null;

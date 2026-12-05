@@ -9,6 +9,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Levitation;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultLaser;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultSentry;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
@@ -16,6 +19,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.DwarfToken;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.HallsLevel;
@@ -33,6 +37,8 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.TrapsRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.EmptyRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.FrostTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.SummoningTrap;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.watabou.noosa.Game;
 import com.watabou.utils.GameSettings;
 import com.watabou.utils.PathFinder;
@@ -341,6 +347,95 @@ public final class BlastAutoRoomVisionTest {
         BlastAutoPlay.restorePause(hero, false);
     }
 
+    private static <T extends Mob> T device(Vault level, T mob, int pos) {
+        mob.pos = pos;
+        mob.sprite = new CharSprite() {
+            @Override public void die() {}
+        };
+        level.mobs.add(mob);
+        Actor.add(mob);
+        Level.set(pos, Terrain.PEDESTAL, level);
+        return mob;
+    }
+
+    private static void blockedVaultSentries() throws ReflectiveOperationException {
+        new Game(null, null);
+        Method autoAction = BlastAutoPlay.class.getDeclaredMethod("chooseTimedVaultAction", Hero.class);
+        autoAction.setAccessible(true);
+        for (boolean demolition : new boolean[]{false, true}) {
+            Vault level = new Vault(new VaultLaserTreasureRoom());
+            Hero hero = hero(level, DOOR);
+            Actor.add(hero);
+            Buff.affect(hero, BlastRemoteBomb.class);
+            BlastBombManiac maniac = Buff.affect(hero, BlastBombManiac.class);
+            BlastBombVisuals.reset();
+            new BlastBombVisuals();
+            BlastSettings.setAutoClear(true);
+            BlastSettings.setTestDemolition(demolition);
+            Heap chest = treasure(level, Heap.Type.CHEST);
+            chest.items.add(new Gold());
+            Heap ground = new Heap();
+            ground.pos = hero.pos;
+            ground.sprite = new ItemSprite() {
+                @Override public ItemSprite view(Heap heap) { return this; }
+                @Override public void place(int cell) {}
+                @Override public void drop(int cell) {}
+            };
+            DwarfToken token = new DwarfToken();
+            ground.items.add(token);
+            level.heaps.put(hero.pos, ground);
+
+            int crossing = DOOR + 1;
+            Heap nearChest = new Heap();
+            nearChest.pos = crossing;
+            nearChest.type = Heap.Type.CRYSTAL_CHEST;
+            nearChest.items.add(new Gold());
+            level.heaps.put(crossing, nearChest);
+            VaultLaser red = device(level, new VaultLaser(), crossing - WIDTH);
+            red.laserDirs = new int[]{crossing};
+            red.afterShotCooldown = 1;
+            red.shotsAfterCooldown = 1;
+            VaultSentry blue = device(level, new VaultSentry(), crossing + WIDTH);
+            blue.scanDirs = new int[][]{{crossing}};
+            blue.scanWidth = 10;
+            blue.scanLength = 1;
+            blue.viewDistance = 5;
+            Arrays.fill(hero.fieldOfView, true);
+
+            red.curCooldown = blue.curCooldown = 2;
+            check((boolean) autoAction.invoke(null, hero) && hero.curAction.dst == crossing
+                    && level.mobs.contains(red) && level.mobs.contains(blue),
+                    "an available timing window leaves both sentries in place");
+
+            hero.curAction = null;
+            red.curCooldown = blue.curCooldown = 1;
+            BlastSettings.setAutoClear(false);
+            autoAction.invoke(null, hero);
+            check(level.mobs.contains(red) && level.mobs.contains(blue),
+                    "ordinary auto-play does not demolish vault sentries");
+            BlastSettings.setAutoClear(true);
+            hero.curAction = null;
+            int health = hero.HP;
+            check((boolean) autoAction.invoke(null, hero)
+                            && level.mobs.contains(red) != level.mobs.contains(blue),
+                    "overlapping permanent hazards require one precisely targeted detonation");
+            check((boolean) autoAction.invoke(null, hero)
+                            && !level.mobs.contains(red) && !level.mobs.contains(blue),
+                    "reassessment can clear the second blocking sentry");
+            check(chest.type == Heap.Type.CHEST && nearChest.type == Heap.Type.CRYSTAL_CHEST
+                            && nearChest.size() == 1 && ground.items.contains(token)
+                            && hero.HP == health && BlastSettings.testDemolition() == demolition
+                            && maniac.deployed() == 0,
+                    "sentry bombs preserve quest loot, hero health, settings and bomb slots");
+            check((boolean) autoAction.invoke(null, hero) && hero.curAction instanceof HeroAction.Move
+                            && level.distance(hero.curAction.dst, TREASURE) < level.distance(hero.pos, TREASURE),
+                    "auto-clear walks through the opened route to the treasure");
+        }
+        BlastSettings.setAutoClear(false);
+        BlastSettings.setTestDemolition(false);
+        BlastBombVisuals.reset();
+    }
+
     private static void lightTorch() {
         Level level = new Hall(new EmptyRoom());
         Hero hero = hero(level, START);
@@ -412,9 +507,17 @@ public final class BlastAutoRoomVisionTest {
 
     public static void main(String[] args) throws ReflectiveOperationException {
         Game.version = "test";
+        HashMap<String, Object> preferences = new HashMap<>();
+        preferences.put("blast_test_auto_play", true);
         GameSettings.set((Preferences) Proxy.newProxyInstance(Preferences.class.getClassLoader(),
-                new Class<?>[] {Preferences.class}, (proxy, method, params) ->
-                        "blast_test_auto_play".equals(params[0]) ? true : params[1]));
+                new Class<?>[] {Preferences.class}, (proxy, method, params) -> {
+                    if (method.getName().startsWith("put")) {
+                        preferences.put((String) params[0], params[1]);
+                        return proxy;
+                    }
+                    if (method.getName().equals("flush")) return null;
+                    return preferences.getOrDefault(params[0], params[1]);
+                }));
         Dungeon.depth = 24;
         Notes.reset();
         trappedChest();
@@ -426,6 +529,7 @@ public final class BlastAutoRoomVisionTest {
         lootedRoomTrapClearing();
         vault();
         pausedVaultInteraction();
+        blockedVaultSentries();
         lightTorch();
         crystalRetreat();
         System.out.println("BlastAutoRoomVisionTest passed");
