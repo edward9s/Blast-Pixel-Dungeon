@@ -479,9 +479,32 @@ public final class BlastAutoShopTest {
                         && hero.belongings.getItem(StoneOfAugmentation.class) == stone
                         && Dungeon.gold == 0, "Steal the augmentation stone when theft is guaranteed");
 
+        armband.setCharge(0);
+        Torch torch = new Torch();
+        shop.stock(SUPPLY, torch);
+        shop.stock(optionalCell, ration);
+        Ankh ankh = new Ankh();
+        shop.stock(BAG, ankh);
+        int torchPrice = Shopkeeper.sellPrice(torch);
+        int rationPrice = Shopkeeper.sellPrice(ration);
+        Dungeon.gold = torchPrice + rationPrice + Shopkeeper.sellPrice(ankh);
+
         hero.pos = HERO;
-        check(advance(shop) == BlastAutoClear.Action.MOVE && hero.curAction instanceof HeroAction.LvlTransition,
-                "Use the stairs after both required items have been collected");
+        check(advance(shop) == BlastAutoClear.Action.SHOP && hero.curAction.dst == SUPPLY,
+                "Return for eligible supplies with enough gold and an uncharged armband");
+        hero.pos = SUPPLY;
+        check(advance(shop) == BlastAutoClear.Action.SHOP && hero.belongings.contains(torch)
+                        && Dungeon.gold == rationPrice + Shopkeeper.sellPrice(ankh),
+                "Pay gold for the torch");
+        hero.pos = optionalCell;
+        check(advance(shop) == BlastAutoClear.Action.SHOP && hero.belongings.contains(ration)
+                        && Dungeon.gold == Shopkeeper.sellPrice(ankh),
+                "Pay gold for the remaining eligible ration");
+
+        hero.pos = HERO;
+        check(advance(shop) == BlastAutoClear.Action.MOVE && hero.curAction instanceof HeroAction.LvlTransition
+                        && shop.heaps.get(BAG).peek() == ankh,
+                "Use the stairs once eligible stock has been collected and leave unrequested stock");
     }
 
     private static void impShops() throws ReflectiveOperationException {
