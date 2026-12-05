@@ -4,6 +4,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.EnergyCrystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
@@ -36,6 +37,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Rotberry;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Starflower;
@@ -127,14 +129,15 @@ final class BlastAutoAlchemy {
         return ingredients;
     }
 
-    private static AlchemistsToolkit readyToolkit(Hero hero) {
-        AlchemistsToolkit toolkit = null;
-        if (hero.belongings.artifact() instanceof AlchemistsToolkit) {
-            toolkit = (AlchemistsToolkit) hero.belongings.artifact();
-        } else if (hero.belongings.misc() instanceof AlchemistsToolkit) {
-            toolkit = (AlchemistsToolkit) hero.belongings.misc();
-        }
-        return toolkit != null && toolkit.canBrewNow(hero) ? toolkit : null;
+    private static AlchemistsToolkit availableToolkit(Hero hero, boolean allowSwap) {
+        AlchemistsToolkit equipped = BlastAutoClearGear.equippedToolkit(hero);
+        if (equipped != null && equipped.canBrewNow(hero)) return equipped;
+        if (!allowSwap || hero.belongings.lostInventory() || hero.buff(MagicImmune.class) != null
+                || Dungeon.level instanceof VaultLevel) return null;
+        AlchemistsToolkit toolkit = equipped != null
+                ? equipped : hero.belongings.getItem(AlchemistsToolkit.class);
+        if (toolkit == null || toolkit.cursed || !toolkit.blastIsMaxLevel()) return null;
+        return equipped != null || BlastAutoClearGear.canEquipToolkit(hero) ? toolkit : null;
     }
 
     /** Prefer the known pot when global energy suffices; otherwise use portable alchemy. */
@@ -145,11 +148,12 @@ final class BlastAutoAlchemy {
     }
 
     /** Perform at most one alchemy action per actor turn. */
-    static boolean brewIfPossible(Hero hero, boolean safeHere) {
+    static boolean brewIfPossible(Hero hero, boolean safeHere, boolean allowToolkitSwap) {
         if (!safeHere || BlastAutoPlay.hasVisibleEnemy(hero)) return false;
 
         boolean potKnown = knownPot(Dungeon.level);
-        AlchemistsToolkit toolkit = readyToolkit(hero);
+        AlchemistsToolkit toolkit = availableToolkit(hero, allowToolkitSwap);
+        boolean toolkitReady = toolkit != null && toolkit.canBrewNow(hero);
         if (!potKnown && toolkit == null) {
             if (BlastSettings.debugLog()) {
                 if (needsRestock(hero.belongings.getItem(Alchemize.class), LOW_STOCK))
@@ -160,8 +164,8 @@ final class BlastAutoAlchemy {
             return false;
         }
 
-        if (energize(hero, hero.belongings.getItem(BlastPhasePotion.class))
-                || energize(hero, hero.belongings.getItem(BlastBombproofScroll.class))) return true;
+        if ((potKnown || toolkitReady) && (energize(hero, hero.belongings.getItem(BlastPhasePotion.class))
+                || energize(hero, hero.belongings.getItem(BlastBombproofScroll.class)))) return true;
 
         ArrayList<Seed> seeds = hero.belongings.getAllItems(Seed.class);
         ArrayList<Runestone> stones = hero.belongings.getAllItems(Runestone.class);
@@ -179,7 +183,7 @@ final class BlastAutoAlchemy {
         // Refill either nearly empty stock before using a pot for larger reserves.
         if (brewAlchemize(hero, potKnown, toolkit, seeds, stones, LOW_STOCK, null)
                 || brewAqua(hero, potKnown, toolkit, seeds, LOW_STOCK)) return true;
-        if (toolkit == null && (brewAlchemize(hero, potKnown, null, seeds, stones, POT_ALCHEMIZE_STOCK, null)
+        if (potKnown && !toolkitReady && (brewAlchemize(hero, potKnown, null, seeds, stones, POT_ALCHEMIZE_STOCK, null)
                 || brewAqua(hero, potKnown, null, seeds, POT_AQUA_STOCK))) return true;
 
         if (brewScroll(hero, potKnown, toolkit, seeds, stones, null)) return true;
@@ -395,6 +399,16 @@ final class BlastAutoAlchemy {
             return false;
         }
 
+        int plannedEnergy = Dungeon.energy;
+        for (Seed seed : fuel) plannedEnergy += seed.energyVal() / seed.quantity();
+        boolean useToolkit = toolkit != null && shouldUseToolkit(potKnown, plannedEnergy, portable, cost);
+        if (useToolkit && !toolkit.canBrewNow(hero)) {
+            if (!toolkit.isEquipped(hero)) return BlastAutoClearGear.equipToolkit(hero, toolkit);
+            // The native toolkit buff clears a max-level toolkit's warm-up on its next turn.
+            hero.spendAndNext(Actor.TICK);
+            return true;
+        }
+
         Item result = recipe.brew(ingredients);
         if (result == null) throw new IllegalStateException("Validated alchemy recipe produced no item");
         if (recipe == CLOUDS) {
@@ -412,8 +426,6 @@ final class BlastAutoAlchemy {
             Item consumed = seed.detach(hero.belongings.backpack);
             Dungeon.energy += consumed.energyVal();
         }
-        boolean useToolkit = toolkit != null
-                && shouldUseToolkit(potKnown, Dungeon.energy, portable, cost);
         if (useToolkit) cost = toolkit.consumeEnergy(cost);
         Dungeon.energy -= cost;
         Catalog.countUses(EnergyCrystal.class, cost);

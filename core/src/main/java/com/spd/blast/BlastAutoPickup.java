@@ -31,10 +31,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.quest.ImpStatue;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.DwarfToken;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
-import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEnergy;
-import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
-import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfSharpshooting;
-import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketCatalyst;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
@@ -223,8 +219,9 @@ public final class BlastAutoPickup {
                 || BlastAutoToxicRoom.holdingDoorOpen(cell)) status = "door-held";
         else if (BlastAutoWandmaker.isPlacedCandle(level, cell, item)) status = "ritual-candle-placed";
         else if (uncollectibleBomb(item)) status = "lit-bomb";
-        else if (item instanceof Wand && item.cursed) status = "cursed-wand";
-        else if (item instanceof Wand && !BlastAutoCombat.supportsWand((Wand) item))
+        else if (!allowsCursedWand(item)) status = "cursed-wand";
+        else if (!BlastSettings.autoClear() && item instanceof Wand
+                && !BlastAutoCombat.supportsWand((Wand) item))
             status = "unsupported-wand";
         else if (BlastAutoEquipment.blocksCursedPickup(hero, item)) status = "cursed";
         else if (!BlastAutoTrapClearer.recoverToxicItem(level.traps.get(cell), item)
@@ -316,14 +313,11 @@ public final class BlastAutoPickup {
                 || item instanceof LostBackpack
                 || item instanceof SpiritBow || item instanceof CorpseDust || item instanceof Embers) return true;
         if (item instanceof Bomb || item instanceof BlastDeathBomb) return !uncollectibleBomb(item);
-        if (item instanceof Wand) return !item.cursed && BlastAutoCombat.supportsWand((Wand) item);
-        if (item instanceof Artifact) return !item.cursed;
-        if (item instanceof Ring) {
-            return item instanceof RingOfWealth
-                    || item instanceof RingOfSharpshooting
-                    || item instanceof RingOfHaste
-                    || item instanceof RingOfEnergy;
+        if (item instanceof Wand) {
+            return BlastSettings.autoClear() || (!item.cursed && BlastAutoCombat.supportsWand((Wand) item));
         }
+        if (item instanceof Artifact) return BlastSettings.autoClear() || !item.cursed;
+        if (item instanceof Ring) return BlastSettings.autoClear() || BlastAutoClearGear.ringPriority(item) > 0;
         return item instanceof TrinketCatalyst || item.stackable || instantPickup.test(item);
     }
 
@@ -347,10 +341,14 @@ public final class BlastAutoPickup {
         return canCollect(hero, item, instantPickup, false);
     }
 
+    static boolean allowsCursedWand(Item item) {
+        return !(item instanceof Wand && item.cursed) || BlastSettings.autoClear();
+    }
+
     private static boolean canCollect(Hero hero, Item item, Predicate<Item> instantPickup,
                                       boolean fromHeap) {
         if (retries.containsKey(item) || uncollectibleBomb(item)
-                || (item instanceof Wand && item.cursed)
+                || !allowsCursedWand(item)
                 || BlastAutoEquipment.blocksCursedPickup(hero, item)) return false;
         if (item instanceof DriedRose.Petal) {
             return canUpgradeRose(hero.belongings.getItem(DriedRose.class));

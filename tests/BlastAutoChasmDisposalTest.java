@@ -6,6 +6,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
+import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
@@ -17,10 +18,15 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfAccuracy;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfArcana;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfMight;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLightning;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.HandAxe;
@@ -149,7 +155,8 @@ public final class BlastAutoChasmDisposalTest {
         floor.hero.belongings.weapon = better;
         Dagger spare = new Dagger();
         DriedRose rose = new DriedRose();
-        floor.fill(rose, spare);
+        RingOfHaste ring = new RingOfHaste();
+        floor.fill(rose, ring, spare);
         check(floor.act() == BlastAutoChasmDisposal.Action.NONE, "Ignore undiscovered chasms");
         floor.visited[CHASM] = true;
         floor.hero.rooted = true;
@@ -177,8 +184,9 @@ public final class BlastAutoChasmDisposalTest {
         check(BlastAutoPlay.chooseAction(floor.hero) && floor.landing != null,
                 "A full backpack starts cleanup that continues after the first slot is freed");
         floor.landing.call();
-        check(Dungeon.droppedItems.get(4).size() == 2 && Dungeon.droppedItems.get(4).get(1) == rose,
-                "The next spare also reaches the lower floor");
+        check(Dungeon.droppedItems.get(4).size() == 2 && Dungeon.droppedItems.get(4).get(1) == ring
+                        && floor.hero.belongings.backpack.items.contains(rose),
+                "The spare ring reaches the lower floor and the artifact stays");
         floor.landing = null;
         check(!BlastAutoPlay.chooseAction(floor.hero) && floor.landing == null,
                 "Stop when only non-spares remain");
@@ -300,11 +308,8 @@ public final class BlastAutoChasmDisposalTest {
         hero.belongings.backpack.items.add(potion);
         check(BlastAutoEquipment.spareForChasm(hero) == ring, "An unused ring is eligible");
         Dungeon.quickslot.setSlot(0, ring);
-        check(BlastAutoEquipment.spareForChasm(hero) == rose,
-                "An unused artifact is eligible and quickslotted gear stays");
-        Dungeon.quickslot.setSlot(1, rose);
         check(BlastAutoEquipment.spareForChasm(hero) == null,
-                "Keep wearable upgrades and armor while strength can still increase");
+                "Keep spare artifacts, quickslotted rings, and armor with a strength source");
         hero.belongings.backpack.items.remove(potion);
         check(BlastAutoEquipment.spareForChasm(hero) == futureUpgrade,
                 "Defer upgraded armor when no strength source remains");
@@ -385,18 +390,113 @@ public final class BlastAutoChasmDisposalTest {
                 "The native throw preserves the sword for the next floor");
     }
 
+    private static void checkCursedGearDeferral() {
+        DriedRose rose = new DriedRose();
+        rose.cursed = true;
+        RingOfHaste ring = new RingOfHaste();
+        ring.cursed = true;
+        WandOfLightning wand = new WandOfLightning();
+        wand.cursed = true;
+        Dagger upgrade = new Dagger();
+        upgrade.level(3);
+        upgrade.enchant(new Grim());
+        upgrade.cursed = true;
+        for (Item valuable : new Item[]{rose, ring, wand, upgrade}) {
+            Floor floor = new Floor();
+            floor.hero.STR = 12;
+            floor.hero.belongings.weapon = new Dagger();
+            floor.visited[CHASM] = true;
+            floor.hero.pos = STAND;
+            floor.installThrowAnimation();
+            floor.fill(valuable);
+            ScrollOfRemoveCurse scroll = new ScrollOfRemoveCurse();
+            floor.hero.belongings.backpack.items.set(1, scroll);
+            check(floor.act() == BlastAutoChasmDisposal.Action.NONE,
+                    "Keep valuable cursed gear for the scroll already in the backpack");
+            floor.hero.belongings.backpack.items.set(1, new Amulet());
+            check(floor.act() == BlastAutoChasmDisposal.Action.NONE,
+                    "Keep valuable cursed gear while returning to the surface");
+            floor.hero.belongings.backpack.items.set(1, new Item());
+            check(floor.act() == BlastAutoChasmDisposal.Action.THROW && floor.landing != null,
+                    "A full backpack can send a valuable cursed item downstairs");
+            floor.landing.call();
+            check(Dungeon.droppedItems.get(4).get(0) == valuable && valuable.cursed,
+                    "Native chasm disposal preserves the exact cursed item for the next floor");
+        }
+    }
+
+    private static void checkCursedGearSaleFreesSlot() {
+        Floor floor = new Floor();
+        floor.visited[CHASM] = true;
+        floor.hero.pos = STAND;
+        floor.installThrowAnimation();
+        DriedRose rose = new DriedRose();
+        rose.cursed = true;
+        RingOfAccuracy junk = new RingOfAccuracy();
+        junk.cursed = true;
+        Alchemize spell = new Alchemize();
+        spell.quantity(3);
+        floor.fill(rose, junk, spell);
+        check(floor.act() == BlastAutoChasmDisposal.Action.SELL && floor.landing == null
+                        && floor.hero.belongings.contains(rose) && !floor.hero.belongings.contains(junk)
+                        && spell.quantity() == 2,
+                "Sell unneeded cursed gear first and keep valuable cursed gear when space opens up");
+        check(floor.act() == BlastAutoChasmDisposal.Action.NONE,
+                "A single empty slot is enough to keep valuable cursed gear upstairs");
+    }
+
+    private static void checkRingCleanup() {
+        for (Item ring : new Item[]{new RingOfForce(), new RingOfArcana()}) {
+            Floor floor = new Floor();
+            Statistics.goldCollected = 0;
+            floor.visited[CHASM] = true;
+            floor.hero.pos = STAND;
+            floor.installThrowAnimation();
+            ring.cursed = ring instanceof RingOfArcana;
+            RingOfMight might = new RingOfMight();
+            might.level(3);
+            might.cursed = true;
+            RingOfAccuracy spare = new RingOfAccuracy();
+            ScrollOfRemoveCurse scroll = new ScrollOfRemoveCurse();
+            Alchemize spell = new Alchemize();
+            spell.quantity(3);
+            floor.fill(spare, might, ring, scroll, spell);
+            check(BlastAutoEquipment.spareForChasm(floor.hero) == ring,
+                    "Defer Force or Arcana before other loose rings even with a scroll");
+
+            check(floor.act() == BlastAutoChasmDisposal.Action.SELL
+                            && !floor.hero.belongings.contains(might)
+                            && floor.hero.belongings.contains(ring)
+                            && floor.hero.belongings.contains(scroll),
+                    "Sell cursed Might even when upgraded and keep Force or Arcana for deferral");
+            floor.hero.belongings.backpack.items.add(new Item());
+            check(floor.act() == BlastAutoChasmDisposal.Action.THROW && floor.landing != null,
+                    "Send the second-tier ring down if space is still needed");
+            floor.landing.call();
+            check(Dungeon.droppedItems.get(4).get(0) == ring,
+                    "The next floor receives the original ring");
+        }
+    }
+
     public static void main(String[] args) {
         new Game(GameScene.class, null);
         checkDuplicateGlyphArmorSale();
         checkArmorAtChasm();
         checkStrengthBlockedWeapon();
         checkThrowWithAlchemize(new RingOfHaste(), null);
-        checkThrowWithAlchemize(new DriedRose(), null);
         checkThrowWithAlchemize(new Shortsword(), new HandAxe());
         checkNextFloor();
         checkSpares();
         checkThrow();
         checkCleanupPriority();
+        BlastSettings.setAutoClear(true);
+        try {
+            checkCursedGearDeferral();
+            checkCursedGearSaleFreesSlot();
+            checkRingCleanup();
+        } finally {
+            BlastSettings.setAutoClear(false);
+        }
         System.out.println("BlastAutoChasmDisposalTest passed");
     }
 }

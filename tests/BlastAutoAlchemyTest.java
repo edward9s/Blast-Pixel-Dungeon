@@ -1,6 +1,13 @@
 package com.spd.blast;
 
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.Statistics;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.ChargrilledMeat;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.FrozenCarpaccio;
@@ -9,11 +16,16 @@ import com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Pasty;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.SmallRation;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.StewedMeat;
+import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.watabou.noosa.Game;
+import com.watabou.utils.SparseArray;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 
 /** Real SPD recipe and ingredient-policy tests without a game scene. */
 public final class BlastAutoAlchemyTest {
@@ -85,6 +97,73 @@ public final class BlastAutoAlchemyTest {
                 "known pot with insufficient combined energy cannot brew");
     }
 
+    private static void maxedToolkitOnDemand() {
+        new Game(GameScene.class, null);
+        Actor.clear();
+        Statistics.itemsCrafted = 0;
+        Hero hero = Dungeon.hero = new Hero();
+        SewerLevel level = new SewerLevel() {
+            {
+                setSize(7, 7);
+                mobs = new HashSet<>();
+                heaps = new SparseArray<>();
+            }
+        };
+        Dungeon.level = level;
+        hero.pos = 24;
+        hero.fieldOfView = level.heroFOV;
+        Dungeon.quickslot.reset();
+        Dungeon.energy = 5;
+
+        EtherealChains chains = new EtherealChains();
+        TimekeepersHourglass hourglass = new TimekeepersHourglass();
+        hero.belongings.artifact = chains;
+        hero.belongings.misc = hourglass;
+        AlchemistsToolkit toolkit = new AlchemistsToolkit();
+        toolkit.transferUpgrade(10);
+        hero.belongings.backpack.items.add(toolkit);
+        check(!BlastAutoAlchemy.brewIfPossible(hero, true, true)
+                        && !BlastAutoClearGear.equipAccessories(hero),
+                "Keep the toolkit in the pack with no recipe");
+
+        Pasty pasty = new Pasty();
+        Food ration = new Food();
+        MysteryMeat meat = new MysteryMeat();
+        pasty.quantity(2);
+        ration.quantity(2);
+        meat.quantity(2);
+        Collections.addAll(hero.belongings.backpack.items, pasty, ration, meat);
+        check(!BlastAutoAlchemy.brewIfPossible(hero, true, true) && !toolkit.isEquipped(hero),
+                "Missing energy leaves the loadout alone");
+        Dungeon.energy = 6;
+        check(!BlastAutoAlchemy.brewIfPossible(hero, true, false),
+                "Ordinary auto-play does not swap in a portable toolkit");
+
+        level.map[hero.pos] = Terrain.ALCHEMY;
+        level.visited[hero.pos] = true;
+        check(BlastAutoAlchemy.brewIfPossible(hero, true, true) && !toolkit.isEquipped(hero),
+                "A known pot with enough energy handles the recipe without a swap");
+        level.map[hero.pos] = Terrain.EMPTY;
+        Dungeon.energy = 6;
+        check(BlastAutoAlchemy.brewIfPossible(hero, true, true)
+                        && toolkit.isEquipped(hero) && !hourglass.isEquipped(hero)
+                        && pasty.quantity() == 1 && Dungeon.energy == 6,
+                "Equip the toolkit only when it enables a recipe and leave inputs intact");
+        check(!toolkit.canBrewNow(hero) && BlastAutoAlchemy.brewIfPossible(hero, true, true)
+                        && pasty.quantity() == 1,
+                "Allow the equipped toolkit to finish its native warm-up");
+        hero.buff(AlchemistsToolkit.kitEnergy.class).act();
+        check(toolkit.canBrewNow(hero) && BlastAutoAlchemy.brewIfPossible(hero, true, true)
+                        && Statistics.itemsCrafted == 2 && Dungeon.energy == 0,
+                "Brew when the native toolkit becomes ready");
+        check(!BlastAutoAlchemy.brewIfPossible(hero, true, true)
+                        && BlastAutoClearGear.equipAccessories(hero)
+                        && chains.isEquipped(hero) && hourglass.isEquipped(hero)
+                        && hero.belongings.backpack.items.contains(toolkit),
+                "Restore the combat artifacts when the recipes are done");
+        check(!BlastAutoClearGear.equipAccessories(hero), "Keep the restored artifact loadout");
+    }
+
     public static void main(String[] args) {
         knownPotDiscovery();
         toolkitEnergyPolicy();
@@ -124,6 +203,7 @@ public final class BlastAutoAlchemyTest {
         check(pasty.quantity() == 1 && ration.quantity() == 1 && meat.quantity() == 1,
                 "native recipe consumes exactly one of each");
 
+        maxedToolkitOnDemand();
         System.out.println("BlastAutoAlchemyTest passed");
     }
 }
