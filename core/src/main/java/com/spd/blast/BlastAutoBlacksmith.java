@@ -39,6 +39,10 @@ final class BlastAutoBlacksmith {
                 && !Blacksmith.Quest.bossBeaten();
     }
 
+    static boolean shouldClearGuardian(Mob mob) {
+        return mob instanceof CrystalGuardian && guardianDemolition();
+    }
+
     static void finishDownedGuardians(Hero hero) {
         if (!guardianDemolition()) return;
         for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
