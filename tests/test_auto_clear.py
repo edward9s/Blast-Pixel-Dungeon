@@ -117,12 +117,18 @@ class AutoClearTests(unittest.TestCase):
         self.assertIn("return chooseAction(hero, safe, distances, true, true);", shop)
         self.assertIn("if (!inside && !revisit)", shop)
         self.assertIn("inside && BlastAutoEquipment.sellSpares(hero, shop)", shop)
-        self.assertIn("!inside && BlastAutoEquipment.hasSellableSpares(hero)", shop)
+        self.assertIn("!inside && (surplus != null || BlastAutoEquipment.hasSellableSpares(hero))", shop)
         self.assertIn("!saleBatchForCleanup(hero, null).isEmpty()", gear)
         self.assertIn("ArrayList<Item> batch = saleBatchForCleanup(hero, chasmSpare);", gear)
         self.assertLess(AUTO.index("BlastAutoEquipment.hasSellableSpares(hero)"),
                         AUTO.index("chasmDisposal.chooseAction(hero"))
         self.assertIn("if (clearAction == BlastAutoClear.Action.SHOP)", AUTO)
+
+    def test_blocked_shop_preserves_the_patrol_route(self):
+        actionable = "if (clearAction != BlastAutoClear.Action.NONE && clearAction != BlastAutoClear.Action.SHOP_BLOCKED)"
+        self.assertIn(actionable + " {\n                roaming.clearDestination();", AUTO)
+        self.assertNotIn("if (clearAction == BlastAutoClear.Action.SHOP_BLOCKED)", AUTO)
+        self.assertGreater(AUTO.index("int step = roamStep(hero, idleSafe, idleDistances);"), AUTO.index(actionable))
 
     def test_direction_and_native_safe_transition(self):
         self.assertIn("hero.belongings.getItem(Amulet.class) != null", CLEAR)

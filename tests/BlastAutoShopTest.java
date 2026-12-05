@@ -1,5 +1,6 @@
 package com.spd.blast;
 
+import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -24,6 +25,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.SmallRation;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfInvisibility;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfSharpshooting;
@@ -42,6 +46,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.ShopRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.ImpShopRoom;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.watabou.noosa.Game;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.SparseArray;
@@ -638,6 +643,54 @@ public final class BlastAutoShopTest {
         impShop(halls, lastShop, 21);
     }
 
+    private static void sellPotionsForRequiredStock() {
+        Shop shop = new Shop();
+        Hero hero = shop.hero;
+        hero.sprite = new CharSprite();
+        hero.sprite.visible = false;
+        shop.outsideShop();
+        TimekeepersHourglass hourglass = new TimekeepersHourglass();
+        shop.stock(SUPPLY, hourglass);
+        Dungeon.gold = 360;
+        int challenges = Dungeon.challenges;
+        Dungeon.challenges = Challenges.NO_HEALING;
+        try {
+            PotionOfHealing healing = new PotionOfHealing();
+            PotionOfInvisibility invisibility = new PotionOfInvisibility();
+            PotionOfLevitation levitation = new PotionOfLevitation();
+            invisibility.quantity(3);
+            levitation.quantity(4);
+            hero.belongings.backpack.items.add(healing);
+            hero.belongings.backpack.items.add(invisibility);
+            hero.belongings.backpack.items.add(levitation);
+            Armband armband = new Armband();
+            for (int level = 0; level < 8; level++) armband.upgrade();
+            hero.belongings.misc = armband;
+            armband.activate(hero);
+            armband.setCharge(2);
+
+            check(shop.nextStep(true) == BAG + 1 && Dungeon.gold == 360,
+                    "Return to the shop when there is a potion to sell for required stock");
+            hero.pos = HERO;
+            PathFinder.buildDistanceMap(HERO, shop.safe);
+            int[] distances = PathFinder.distance.clone();
+            int healingPrice = healing.value();
+            check(BlastAutoShop.finishShopping(hero, shop.safe, distances) == BlastAutoShop.Result.ACTION
+                            && !hero.belongings.contains(healing) && Dungeon.gold == 360 + healingPrice,
+                    "Sell healing rendered unusable by Pharmacophobia first");
+            check(BlastAutoShop.finishShopping(hero, shop.safe, distances) == BlastAutoShop.Result.ACTION
+                            && invisibility.quantity() == 2 && levitation.quantity() == 4,
+                    "Sell the surplus from an ordinary stack and preserve levitation");
+            check(BlastAutoShop.finishShopping(hero, shop.safe, distances) == BlastAutoShop.Result.BLOCKED
+                            && shop.heaps.get(SUPPLY).peek() == hourglass,
+                    "Do not sell reserved potions or take a chance on stealing the hourglass");
+            Dungeon.gold = Shopkeeper.sellPrice(hourglass);
+            check(shop.nextStep(true) == SUPPLY, "Head for the required item as soon as it is affordable");
+        } finally {
+            Dungeon.challenges = challenges;
+        }
+    }
+
     public static void main(String[] args) throws ReflectiveOperationException {
         Game.version = "test";
         supplies();
@@ -654,6 +707,7 @@ public final class BlastAutoShopTest {
         impShops();
         finalShopping();
         requiredStockBeforeDescent();
+        sellPotionsForRequiredStock();
         System.out.println("BlastAutoShopTest passed");
     }
 }
