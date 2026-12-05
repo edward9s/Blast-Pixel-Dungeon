@@ -15,6 +15,8 @@ python -m compileall -q "$patches"
 
 python "$patches/patch_app_package.py" "$upstream/build.gradle"
 python "$patches/patch_android_manifest.py" "$upstream/android/src/main/AndroidManifest.xml"
+python "$patches/patch_android_exit_history.py" \
+    "$upstream/android/src/main/java/com/shatteredpixel/shatteredpixeldungeon/android/AndroidLauncher.java"
 python "$patches/patch_tag_keybindings.py" "$root/SPDAction.java" "$root/windows/WndKeyBindings.java"
 python "$patches/patch_wndsettings.py" "$root/windows/WndSettings.java"
 python "$patches/patch_option_slider.py" "$root/ui/OptionSlider.java"
