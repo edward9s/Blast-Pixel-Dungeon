@@ -1,6 +1,7 @@
 package com.spd.blast;
 
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
+import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
@@ -24,7 +25,10 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfAquaticRejuvenation;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfHoneyedHealing;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.ExoticPotion;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfShielding;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfStormClouds;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
@@ -169,6 +173,9 @@ final class BlastAutoAlchemy {
             return false;
         }
 
+        if ((potKnown || toolkitReady) && Dungeon.isChallenged(Challenges.NO_HEALING)
+                && energizeBlockedHealing(hero)) return true;
+
         if (allowToolkitSwap && (BlastAutoTrinkets.brew(hero, potKnown, toolkit)
                 || clearBackpack(hero, potKnown, toolkit))) return true;
 
@@ -224,6 +231,7 @@ final class BlastAutoAlchemy {
             if (pouch != null && !pouch.items.contains(seed)) continue;
             Class<? extends Potion> type = Potion.SeedToPotion.types.get(seed.getClass());
             if (type == null || seed instanceof Rotberry.Seed
+                    || (Dungeon.isChallenged(Challenges.NO_HEALING) && type == PotionOfHealing.class)
                     || !belowHighestStock(stock.getOrDefault(type, 0), highest)) continue;
 
             if (seed.quantity() >= 3 && canStoreRestock(hero, Reflection.newInstance(type))
@@ -371,6 +379,22 @@ final class BlastAutoAlchemy {
         return stock == null || stock.quantity() < minimum;
     }
 
+    /** Native Pharmacophobia makes these four potions poison the hero instead of healing/shielding. */
+    static boolean pharmacophobiaPotion(Potion potion) {
+        return potion instanceof PotionOfHealing || potion instanceof PotionOfShielding
+                || potion instanceof ElixirOfAquaticRejuvenation
+                || potion instanceof ElixirOfHoneyedHealing;
+    }
+
+    private static boolean energizeBlockedHealing(Hero hero) {
+        for (Potion potion : hero.belongings.getAllItems(Potion.class)) {
+            if (pharmacophobiaPotion(potion) && potion.quantity() > 0
+                    && !Dungeon.quickslot.contains(potion) && potion.energyVal() > 0)
+                return energize(hero, potion);
+        }
+        return false;
+    }
+
     private static boolean energize(Hero hero, Item item) {
         if (item == null || item.quantity() <= 0) return false;
         int energy = item.energyVal();
@@ -452,7 +476,7 @@ final class BlastAutoAlchemy {
                                           ArrayList<Item> ingredients, Predicate<Potion> eligible) {
         ArrayList<Potion> candidates = new ArrayList<>();
         for (Potion potion : potions) {
-            if (potion instanceof PotionOfStrength || potion instanceof PotionOfHealing
+            if (potion instanceof PotionOfStrength || pharmacophobiaPotion(potion)
                     || potion instanceof AquaBrew || potion.quantity() <= POTION_FUEL_RESERVE
                     || !eligible.test(potion) || potion.energyVal() / potion.quantity() <= 0) continue;
             candidates.add(potion);
@@ -513,7 +537,7 @@ final class BlastAutoAlchemy {
                 && knownDouseableTrap(hero)) {
             fuelPotions = energyPotions(cost - plannedEnergy - portable,
                     hero.belongings.getAllItems(Potion.class), ingredients,
-                    potion -> potion.isIdentified() && !Dungeon.quickslot.contains(potion));
+                    potion -> !Dungeon.quickslot.contains(potion));
             plannedEnergy += fuelEnergy(fuelPotions);
         }
         if (plannedEnergy + portable < cost) {

@@ -11,6 +11,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHaste;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfShielding;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfAquaticRejuvenation;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfHoneyedHealing;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
@@ -101,6 +104,14 @@ public final class BlastAutoAlchemyTest {
                 "insufficient combined energy cannot brew");
         check(!BlastAutoAlchemy.shouldUseToolkit(true, 2, 3, 6),
                 "known pot with insufficient combined energy cannot brew");
+    }
+
+    private static void pharmacophobiaPotionPolicy() {
+        check(BlastAutoAlchemy.pharmacophobiaPotion(new PotionOfHealing()), "healing blocked");
+        check(BlastAutoAlchemy.pharmacophobiaPotion(new PotionOfShielding()), "shielding blocked");
+        check(BlastAutoAlchemy.pharmacophobiaPotion(new ElixirOfAquaticRejuvenation()), "aquatic healing blocked");
+        check(BlastAutoAlchemy.pharmacophobiaPotion(new ElixirOfHoneyedHealing()), "honeyed healing blocked");
+        check(!BlastAutoAlchemy.pharmacophobiaPotion(new PotionOfFrost()), "frost unaffected");
     }
 
     private static void surplusPotionFuel() {
@@ -205,6 +216,7 @@ public final class BlastAutoAlchemyTest {
         knownPotDiscovery();
         toolkitEnergyPolicy();
         surplusPotionFuel();
+        pharmacophobiaPotionPolicy();
         Pasty pasty = new Pasty();
         Food ration = new Food();
         MysteryMeat meat = new MysteryMeat();
