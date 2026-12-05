@@ -208,6 +208,15 @@ public final class BlastAutoBombAI {
             if (regrowth && !regrowthReady(mob.rooted, regrowthAt(mob.pos))) continue;
             if (alreadyStunnedMimic(bomb, mob)) continue;
 
+            int distance = Dungeon.level.distance(hero.pos, mob.pos);
+            // A lower-priority candidate cannot replace a valid choice; skip its
+            // trajectory, blast projection and collateral scan.
+            if (chosen != null
+                    && !(!rangedTargets && visible && !chosenVisible)
+                    && !(mob instanceof Necromancer && !(chosen instanceof Necromancer))
+                    && !((mob instanceof Necromancer) == (chosen instanceof Necromancer)
+                        && distance < closest)) continue;
+
             int center = remoteThrow
                     ? BlastBombTrajectory.throwPos(hero.pos, mob.pos) : hero.pos;
             if (!Dungeon.level.insideMap(center)) continue;
@@ -218,15 +227,8 @@ public final class BlastAutoBombAI {
             // A blocked first choice must not hide a second, safe ranged target.
             if (!blastReachesTarget(blast, mob.pos) || containsExcludedMob(blast)) continue;
 
-            int distance = Dungeon.level.distance(hero.pos, mob.pos);
-            if (chosen == null
-                    || (!rangedTargets && visible && !chosenVisible)
-                    || (mob instanceof Necromancer && !(chosen instanceof Necromancer))
-                    || ((mob instanceof Necromancer) == (chosen instanceof Necromancer)
-                        && distance < closest)) {
-                chosen = mob;
-                closest = distance;
-            }
+            chosen = mob;
+            closest = distance;
         }
         return chosen;
     }

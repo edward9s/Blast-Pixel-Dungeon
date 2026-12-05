@@ -17,10 +17,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.treasur
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.treasure.VaultTreasureRoom;
 import com.watabou.utils.PathFinder;
 
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Set;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
@@ -234,7 +231,6 @@ final class BlastAutoVault {
     static final class TimedRoutes {
         final int[] turns;
         final int[] firstStep;
-        private boolean canWait;
 
         TimedRoutes(int length) {
             turns = new int[length];
@@ -264,11 +260,6 @@ final class BlastAutoVault {
 
     /** Each move or wait is checked against the hazards for the turns it takes. */
     static TimedRoutes timedRoutes(Hero hero, Level level, boolean[] passable) {
-        return timedRoutes(hero, level, passable, Collections.emptySet());
-    }
-
-    private static TimedRoutes timedRoutes(Hero hero, Level level, boolean[] passable,
-                                          Set<Mob> ignored) {
         VaultFlameTraps flames = (VaultFlameTraps) level.blobs.get(VaultFlameTraps.class);
         int length = passable.length;
         int moveTicks = Math.max(1, (int) Math.ceil(1f / hero.speed()));
@@ -277,12 +268,11 @@ final class BlastAutoVault {
         routes.firstStep[hero.pos] = hero.pos;
 
         boolean[][] danger = new boolean[HAZARD_LOOKAHEAD][length];
-        addLaserForecast(level, danger, ignored);
-        addScanForecast(hero, level, danger, ignored);
+        addLaserForecast(level, danger);
+        addScanForecast(hero, level, danger);
         if (flames != null && !hero.isImmune(VaultFlameTraps.class)) {
             addFlameForecast(flames, passable, danger);
         }
-        routes.canWait = !danger[0][hero.pos];
 
         int[] current = new int[length];
         int[] next = new int[length];
@@ -311,84 +301,51 @@ final class BlastAutoVault {
         return routes;
     }
 
-    static boolean demolishBlocker(Hero hero, Level level, boolean[] passable,
-                                   TimedRoutes routes, int goal) {
-        if (!BlastAutoQuests.vaultActive() || BlastRemoteBomb.isTimedMode()) return false;
+    private static boolean visibleSentry(Hero hero, Mob mob) {
+        return (mob instanceof VaultLaser || mob instanceof VaultSentry)
+                && mob.isAlive() && hero.fieldOfView[mob.pos];
+    }
+
+    private static BlastBombManiac sentryManiac() {
+        if (!BlastAutoQuests.vaultActive() || BlastRemoteBomb.isTimedMode()) return null;
         BlastBombManiac maniac = BlastBombManiac.current();
-        if (maniac == null || maniac.remaining() == 0) return false;
+        return maniac != null && maniac.remaining() > 0 ? maniac : null;
+    }
 
-        ArrayList<Mob> sentries = new ArrayList<>();
+    /** Auto-clear destroys visible vault devices before planning a crossing. */
+    static boolean demolishVisibleSentry(Hero hero, Level level) {
+        BlastBombManiac maniac = sentryManiac();
+        if (maniac == null) return false;
         for (Mob mob : level.mobs) {
-            if (!mob.isAlive()) continue;
-            if ((mob instanceof VaultLaser && ((VaultLaser) mob).curCooldown <= HAZARD_LOOKAHEAD)
-                    || (mob instanceof VaultSentry && ((VaultSentry) mob).curCooldown <= HAZARD_LOOKAHEAD)) {
-                sentries.add(mob);
-            }
+            if (!visibleSentry(hero, mob)) continue;
+            BlastDemolition.SentryBomb bomb = new BlastDemolition.SentryBomb(level, mob);
+            if (!maniac.blastAutoDemolishSentry(mob.pos, bomb)) continue;
+            BlastLog.debug("auto-vault action=demolish-sentry cell=" + mob.pos);
+            return true;
         }
-        if (sentries.isEmpty()) return false;
-        Set<Mob> ignored = new HashSet<>(sentries);
-        if (timedRoutes(hero, level, passable, ignored).toward(hero.pos, goal, passable) < 0)
-            return false;
+        return false;
+    }
 
-        // Restore each device that can stay active. Overlapping sentries may
-        // require several removals, but each action destroys only one.
-        sentries.sort(Comparator.comparingInt((Mob mob) -> level.distance(hero.pos, mob.pos))
-                .reversed().thenComparingInt(mob -> mob.pos));
-        for (Mob sentry : sentries) {
-            ignored.remove(sentry);
-            if (timedRoutes(hero, level, passable, ignored).toward(hero.pos, goal, passable) < 0) {
-                ignored.add(sentry);
-            }
-        }
-
+    /** If a direct blast cannot reach a device, approach a reachable firing tile. */
+    static int sentryApproachStep(Hero hero, Level level, boolean[] passable, TimedRoutes routes) {
+        if (sentryManiac() == null) return -1;
         boolean remoteThrow = BlastSettings.testRemoteThrow();
         int step = -1;
         int turns = Integer.MAX_VALUE;
-        for (int i = sentries.size() - 1; i >= 0; i--) {
-            Mob sentry = sentries.get(i);
-            if (!ignored.contains(sentry) || !hero.fieldOfView[sentry.pos]) continue;
-            BlastDemolition.SentryBomb bomb = new BlastDemolition.SentryBomb(level, sentry);
+        for (Mob mob : level.mobs) {
+            if (!visibleSentry(hero, mob)) continue;
+            BlastDemolition.SentryBomb bomb = new BlastDemolition.SentryBomb(level, mob);
+            boolean[] nearby = remoteThrow ? null : bomb.blastWarningCells(mob.pos);
             for (int stand = 0; stand < passable.length; stand++) {
-                if (routes.turns[stand] >= turns || !level.passable[stand]) continue;
-                int center = remoteThrow ? BlastBombTrajectory.throwPos(stand, sentry.pos) : stand;
+                if (stand == hero.pos || !passable[stand] || !level.passable[stand]
+                        || routes.turns[stand] >= turns || (nearby != null && !nearby[stand])) continue;
+                int center = remoteThrow ? BlastBombTrajectory.throwPos(stand, mob.pos) : stand;
                 if (!bomb.reaches(center)) continue;
-                if (stand == hero.pos) {
-                    if (!routes.canWait && !timedRoutes(hero, level, passable,
-                            Collections.singleton(sentry)).canWait) continue;
-                    if (!maniac.blastAutoDemolishSentry(sentry.pos, bomb)) return false;
-                    BlastLog.debug("auto-vault action=demolish-sentry cell=" + sentry.pos
-                            + " goal=" + goal);
-                    return true;
-                }
                 turns = routes.turns[stand];
                 step = routes.firstStep[stand];
             }
         }
-        if (step < 0) return false;
-        BlastAutoPlay.queueTimedVaultStep(hero, step);
-        return true;
-    }
-
-    static int blockedFrontier(Hero hero, Level level, boolean[] passable, TimedRoutes routes) {
-        PathFinder.buildDistanceMap(hero.pos, passable);
-        int goal = -1;
-        int nearest = Integer.MAX_VALUE;
-        for (int cell = 0; cell < passable.length; cell++) {
-            if (!passable[cell] || PathFinder.distance[cell] == Integer.MAX_VALUE) continue;
-            for (int offset : PathFinder.NEIGHBOURS8) {
-                int beyond = cell + offset;
-                if (!level.insideMap(beyond) || !level.passable[beyond] || level.pit[beyond]
-                        || level.visited[beyond] || level.mapped[beyond] || hero.fieldOfView[beyond])
-                    continue;
-                if (routes.turns[cell] != Integer.MAX_VALUE) return -1;
-                if (PathFinder.distance[cell] < nearest) {
-                    goal = cell;
-                    nearest = PathFinder.distance[cell];
-                }
-                break;
-            }
-        }
-        return goal;
+        return step;
     }
 
     private static void addFlameForecast(VaultFlameTraps flames, boolean[] passable,
@@ -408,18 +365,20 @@ final class BlastAutoVault {
         }
     }
 
-    private static void addLaserForecast(Level level, boolean[][] danger, Set<Mob> ignored) {
+    private static void addLaserForecast(Level level, boolean[][] danger) {
         for (Mob mob : level.mobs) {
-            if (!(mob instanceof VaultLaser) || !mob.isAlive() || ignored.contains(mob)) continue;
+            if (!(mob instanceof VaultLaser) || !mob.isAlive()) continue;
             VaultLaser laser = (VaultLaser) mob;
             if (laser.curCooldown > danger.length) continue;
             validateLaser(laser);
             int cooldown = laser.curCooldown;
             int direction = laser.laserDirIdx;
             int shots = laser.blastShotsFired();
+            Ballistica[] beams = new Ballistica[laser.laserDirs.length];
             for (int tick = 0; tick < danger.length; tick++) {
                 if (--cooldown > 0) continue;
-                Ballistica beam = laserBeam(laser, laser.laserDirs[direction]);
+                Ballistica beam = beams[direction];
+                if (beam == null) beams[direction] = beam = laserBeam(laser, laser.laserDirs[direction]);
                 for (int cell : beam.subPath(1, beam.dist)) danger[tick][cell] = true;
                 direction = (direction + 1) % laser.laserDirs.length;
                 if (++shots < laser.shotsAfterCooldown) {
@@ -432,23 +391,24 @@ final class BlastAutoVault {
         }
     }
 
-    private static void addScanForecast(Hero hero, Level level, boolean[][] danger, Set<Mob> ignored) {
+    private static void addScanForecast(Hero hero, Level level, boolean[][] danger) {
         int invisibleTurns = hero.invisible == 0 ? 0 : 1;
         for (Invisibility buff : hero.buffs(Invisibility.class)) {
             invisibleTurns = Math.max(invisibleTurns, (int) buff.visualcooldown());
         }
         for (Mob mob : level.mobs) {
-            if (!(mob instanceof VaultSentry) || !mob.isAlive() || ignored.contains(mob)) continue;
+            if (!(mob instanceof VaultSentry) || !mob.isAlive()) continue;
             VaultSentry sentry = (VaultSentry) mob;
             if (sentry.curCooldown > danger.length) continue;
             int cooldown = sentry.curCooldown;
             int direction = sentry.scanDirIdx;
             int scans = sentry.blastScansMade();
             boolean[] visible = sentryView(level, sentry);
+            java.util.Map<Integer, Set<Integer>> scansByDirection = new java.util.HashMap<>();
             for (int tick = 0; tick < danger.length; tick++) {
                 if (--cooldown > 0) continue;
                 if (tick >= invisibleTurns) {
-                    for (int cell : scanCells(sentry, direction)) {
+                    for (int cell : scansByDirection.computeIfAbsent(direction, d -> scanCells(sentry, d))) {
                         if (visible[cell]) danger[tick][cell] = true;
                     }
                 }
