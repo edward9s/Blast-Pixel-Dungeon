@@ -12,6 +12,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
@@ -220,6 +222,43 @@ public final class BlastAutoShopTest {
         shop.stock(SUPPLY, new Potion());
         carried.quantity(32);
         check(shop.nextStep() == HERO - 1, "Alchemize was skipped with a full reserve");
+    }
+
+    private static void buyArtifacts() {
+        Shop shop = new Shop();
+        for (Artifact artifact : new Artifact[]{new TimekeepersHourglass(),
+                new HornOfPlenty(), new DriedRose(), new MasterThievesArmband()}) {
+            shop.heaps.clear();
+            shop.stock(SUPPLY, artifact);
+            Dungeon.gold = Shopkeeper.sellPrice(artifact);
+            check(shop.nextStep() == -1, "Ordinary auto-play policy changed");
+            check(shop.nextStep(true) == SUPPLY, "Auto-clear skipped artifact: " + artifact.getClass());
+            BlastSettings.setAutoClear(true);
+            try {
+                check(shop.nextStep() == SUPPLY, "Auto-clear skipped artifact during shop visit");
+            } finally {
+                BlastSettings.setAutoClear(false);
+            }
+            artifact.cursed = true;
+            check(shop.nextStep(true) == SUPPLY, "Auto-clear skipped a cursed artifact");
+            artifact.cursed = false;
+            Dungeon.gold--;
+            check(shop.nextStep(true) == -1, "Unaffordable artifact blocked normal progress");
+            Dungeon.gold++;
+            shop.hero.belongings.backpack.items.add(artifact);
+            check(shop.nextStep(true) == -1, "Duplicate artifact selected");
+            shop.hero.belongings.backpack.items.remove(artifact);
+        }
+
+        shop.heaps.clear();
+        shop.stock(BAG, new TimekeepersHourglass());
+        shop.stock(SUPPLY, new Alchemize());
+        Dungeon.gold = 10000;
+        check(shop.nextStep(true) == HERO - 1, "Artifact must precede ordinary supplies");
+        shop.stock(SUPPLY, new StoneOfAugmentation());
+        check(shop.nextStep(true) == SUPPLY, "Augmentation must precede artifacts");
+        shop.stock(SUPPLY, new MagicalHolster());
+        check(shop.nextStep(true) == SUPPLY, "Bags must precede artifacts");
     }
 
     private static void buyStylusLast() {
@@ -532,6 +571,7 @@ public final class BlastAutoShopTest {
         bagsAndCapacity();
         reserveGoldForHolster();
         buyAlchemize();
+        buyArtifacts();
         buyBombs();
         buyTorches();
         buyStylusLast();

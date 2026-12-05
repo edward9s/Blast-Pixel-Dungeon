@@ -9,6 +9,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband.Thievery;
@@ -312,8 +313,9 @@ final class BlastAutoShop {
             return hero.belongings.getItem(item.getClass()) == null ? Priority.BAG : null;
         }
         if (autoDescent && item instanceof StoneOfAugmentation) return Priority.AUGMENTATION;
-        if (impShop && item instanceof HornOfPlenty && !item.cursed
-                && hero.belongings.getItem(HornOfPlenty.class) == null) return Priority.ARTIFACT;
+        if (item instanceof Artifact
+                && (autoDescent || (impShop && item instanceof HornOfPlenty && !item.cursed))
+                && hero.belongings.getItem(item.getClass()) == null) return Priority.ARTIFACT;
         if (item instanceof Alchemize) return Priority.ALCHEMIZE;
         if (item instanceof Bomb) return Priority.BOMB;
         if (item instanceof Torch) return Priority.TORCH;
