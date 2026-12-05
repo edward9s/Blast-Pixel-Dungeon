@@ -8,6 +8,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Brimstone;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
@@ -151,6 +152,28 @@ public final class BlastAutoClearGearTest {
                 "The relevant talents allow replacement");
     }
 
+    private static void checkDriedRoseRequiresManualEquip() {
+        Hero hero = hero();
+        DriedRose rose = new DriedRose() {
+            @Override public void execute(Hero owner, String action) { doEquip(owner); }
+        };
+        hero.belongings.backpack.items.add(rose);
+        check(!BlastAutoClearGear.equipAccessories(hero) && hero.belongings.backpack.items.contains(rose),
+                "Leave the rose in the backpack when an accessory slot is open");
+
+        hero.belongings.artifact = new TimekeepersHourglass();
+        hero.belongings.misc = new RingOfAccuracy();
+        hero.belongings.ring = new RingOfHaste();
+        check(!BlastAutoClearGear.equipAccessories(hero) && hero.belongings.backpack.items.contains(rose),
+                "Do not replace an accessory with the rose");
+
+        HornOfPlenty horn = new HornOfPlenty();
+        hero.belongings.backpack.items.add(horn);
+        check(BlastAutoClearGear.equipAccessories(hero) && horn.isEquipped(hero)
+                        && hero.belongings.backpack.items.contains(rose),
+                "Other artifacts can still replace an accessory");
+    }
+
     private static void checkFullBackpackSwap() {
         Hero hero = hero();
         hero.belongings.artifact = new AlchemistsToolkit();
@@ -215,6 +238,7 @@ public final class BlastAutoClearGearTest {
             checkPickupAndCleansing();
             checkScrollTargetsOneItem();
             checkArtifactPriority();
+            checkDriedRoseRequiresManualEquip();
             checkFullBackpackSwap();
             checkRingFallbacks();
         } finally {
