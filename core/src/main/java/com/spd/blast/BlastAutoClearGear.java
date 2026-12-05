@@ -100,14 +100,18 @@ final class BlastAutoClearGear {
         return true;
     }
 
+    static int artifactTypePriority(Artifact artifact) {
+        if (artifact instanceof AlchemistsToolkit) return 4;
+        if (artifact instanceof EtherealChains) return 3;
+        if (artifact instanceof HornOfPlenty) return 2;
+        return 1;
+    }
+
     static int artifactPriority(Hero hero, Artifact artifact) {
         if (chargesInBackpack(hero, artifact)) return 0;
-        int priority = 1;
-        if (artifact instanceof AlchemistsToolkit) {
-            if (((AlchemistsToolkit) artifact).blastIsMaxLevel()) return -1;
-            priority = 4;
-        } else if (artifact instanceof EtherealChains) priority = 3;
-        else if (artifact instanceof HornOfPlenty) priority = 2;
+        if (artifact instanceof AlchemistsToolkit
+                && ((AlchemistsToolkit) artifact).blastIsMaxLevel()) return -1;
+        int priority = artifactTypePriority(artifact);
         if (!(artifact instanceof TimekeepersHourglass) && artifact.blastCanGainLevels()) priority += 4;
         return priority;
     }

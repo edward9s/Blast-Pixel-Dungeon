@@ -13,6 +13,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband;
@@ -23,6 +25,11 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.SmallRation;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfSharpshooting;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEnergy;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfAugmentation;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLightning;
@@ -243,7 +250,8 @@ public final class BlastAutoShopTest {
             check(shop.nextStep(true) == SUPPLY, "Auto-clear skipped a cursed artifact");
             artifact.cursed = false;
             Dungeon.gold--;
-            check(shop.nextStep(true) == -1, "Unaffordable artifact blocked normal progress");
+            check(finish(shop) == BlastAutoShop.Result.BLOCKED && shop.hero.curAction == null,
+                    "Unaffordable artifact must prevent descent");
             Dungeon.gold++;
             shop.hero.belongings.backpack.items.add(artifact);
             check(shop.nextStep(true) == -1, "Duplicate artifact selected");
@@ -259,6 +267,72 @@ public final class BlastAutoShopTest {
         check(shop.nextStep(true) == SUPPLY, "Augmentation must precede artifacts");
         shop.stock(SUPPLY, new MagicalHolster());
         check(shop.nextStep(true) == SUPPLY, "Bags must precede artifacts");
+    }
+
+    private static BlastAutoShop.Result finish(Shop shop) {
+        shop.hero.curAction = null;
+        PathFinder.buildDistanceMap(shop.hero.pos, shop.safe);
+        return BlastAutoShop.finishShopping(shop.hero, shop.safe, PathFinder.distance.clone());
+    }
+
+    private static void requiredAccessories() {
+        Shop shop = new Shop();
+        Item[] required = {new AlchemistsToolkit(), new EtherealChains(), new HornOfPlenty(),
+                new RingOfWealth(), new RingOfSharpshooting(), new RingOfHaste(), new RingOfEnergy()};
+        for (Item item : required) {
+            shop.heaps.clear();
+            shop.stock(SUPPLY, item);
+            int price = Shopkeeper.sellPrice(item);
+            Dungeon.gold = price - 1;
+            check(finish(shop) == BlastAutoShop.Result.BLOCKED && shop.hero.curAction == null,
+                    "Unaffordable priority accessory must prevent descent: " + item.getClass());
+            Dungeon.gold = price;
+            check(finish(shop) == BlastAutoShop.Result.ACTION && shop.hero.curAction.dst == SUPPLY,
+                    "Required accessory must be purchased: " + item.getClass());
+            shop.safe[SUPPLY] = false;
+            check(finish(shop) == BlastAutoShop.Result.BLOCKED,
+                    "Unreachable required accessory must prevent descent");
+            shop.safe[SUPPLY] = true;
+        }
+
+        shop.heaps.clear();
+        TimekeepersHourglass hourglass = new TimekeepersHourglass();
+        shop.stock(SUPPLY, hourglass);
+        Dungeon.gold = Shopkeeper.sellPrice(hourglass) - 1;
+        check(finish(shop) == BlastAutoShop.Result.BLOCKED,
+                "Even non-priority artifacts must prevent descent when unaffordable");
+        shop.stock(SUPPLY, new RingOfForce());
+        Dungeon.gold = 10000;
+        check(finish(shop) == BlastAutoShop.Result.NONE, "Non-priority ring should not become required");
+
+        // Sand is a repeatable upgrade, not an artifact body.
+        shop.hero.belongings.backpack.items.add(hourglass);
+        TimekeepersHourglass.sandBag sand = new TimekeepersHourglass.sandBag();
+        shop.stock(SUPPLY, sand);
+        Dungeon.gold = 0;
+        check(finish(shop) == BlastAutoShop.Result.NONE,
+                "Unaffordable sand must not prevent descent");
+        shop.hero.belongings.backpack.items.remove(hourglass);
+        Dungeon.gold = 10000;
+        shop.stock(SUPPLY, new RingOfWealth());
+        shop.stock(BAG, hourglass);
+        check(shop.nextStep(true) == SUPPLY, "Priority ring must precede other artifacts");
+        Dungeon.gold = Shopkeeper.sellPrice(hourglass)
+                + Shopkeeper.sellPrice(shop.heaps.get(SUPPLY).peek()) - 1;
+        shop.safe[SUPPLY] = false;
+        check(finish(shop) == BlastAutoShop.Result.BLOCKED,
+                "Reserve gold for priority accessories before other artifacts");
+        shop.safe[SUPPLY] = true;
+        Dungeon.gold = 10000;
+        StoneOfAugmentation stone = new StoneOfAugmentation();
+        shop.stock(BAG, stone);
+        check(shop.nextStep(true) == HERO - 1, "Augmentation must precede priority accessories");
+        Dungeon.gold = Shopkeeper.sellPrice(shop.heaps.get(SUPPLY).peek())
+                + Shopkeeper.sellPrice(stone) - 1;
+        shop.safe[BAG] = false;
+        check(finish(shop) == BlastAutoShop.Result.BLOCKED,
+                "Reserve gold for higher-priority required stock");
+        shop.safe[BAG] = true;
     }
 
     private static void buyStylusLast() {
@@ -572,6 +646,7 @@ public final class BlastAutoShopTest {
         reserveGoldForHolster();
         buyAlchemize();
         buyArtifacts();
+        requiredAccessories();
         buyBombs();
         buyTorches();
         buyStylusLast();
