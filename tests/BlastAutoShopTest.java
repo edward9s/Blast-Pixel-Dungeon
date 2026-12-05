@@ -250,7 +250,8 @@ public final class BlastAutoShopTest {
             check(shop.nextStep(true) == SUPPLY, "Auto-clear skipped a cursed artifact");
             artifact.cursed = false;
             Dungeon.gold--;
-            check(shop.nextStep(true) == -1, "Unaffordable artifact was selected");
+            check(finish(shop) == BlastAutoShop.Result.BLOCKED && shop.hero.curAction == null,
+                    "Unaffordable artifact must prevent descent");
             Dungeon.gold++;
             shop.hero.belongings.backpack.items.add(artifact);
             check(shop.nextStep(true) == -1, "Duplicate artifact selected");
@@ -298,15 +299,31 @@ public final class BlastAutoShopTest {
         TimekeepersHourglass hourglass = new TimekeepersHourglass();
         shop.stock(SUPPLY, hourglass);
         Dungeon.gold = Shopkeeper.sellPrice(hourglass) - 1;
-        check(finish(shop) == BlastAutoShop.Result.NONE,
-                "Optional artifact must not prevent descent");
+        check(finish(shop) == BlastAutoShop.Result.BLOCKED,
+                "Even non-priority artifacts must prevent descent when unaffordable");
         shop.stock(SUPPLY, new RingOfForce());
         Dungeon.gold = 10000;
         check(finish(shop) == BlastAutoShop.Result.NONE, "Non-priority ring should not become required");
 
+        // Sand is a repeatable upgrade, not an artifact body.
+        shop.hero.belongings.backpack.items.add(hourglass);
+        TimekeepersHourglass.sandBag sand = new TimekeepersHourglass.sandBag();
+        shop.stock(SUPPLY, sand);
+        Dungeon.gold = 0;
+        check(finish(shop) == BlastAutoShop.Result.NONE,
+                "Unaffordable sand must not prevent descent");
+        shop.hero.belongings.backpack.items.remove(hourglass);
+        Dungeon.gold = 10000;
         shop.stock(SUPPLY, new RingOfWealth());
         shop.stock(BAG, hourglass);
-        check(shop.nextStep(true) == SUPPLY, "Priority ring must precede optional artifacts");
+        check(shop.nextStep(true) == SUPPLY, "Priority ring must precede other artifacts");
+        Dungeon.gold = Shopkeeper.sellPrice(hourglass)
+                + Shopkeeper.sellPrice(shop.heaps.get(SUPPLY).peek()) - 1;
+        shop.safe[SUPPLY] = false;
+        check(finish(shop) == BlastAutoShop.Result.BLOCKED,
+                "Reserve gold for priority accessories before other artifacts");
+        shop.safe[SUPPLY] = true;
+        Dungeon.gold = 10000;
         StoneOfAugmentation stone = new StoneOfAugmentation();
         shop.stock(BAG, stone);
         check(shop.nextStep(true) == HERO - 1, "Augmentation must precede priority accessories");

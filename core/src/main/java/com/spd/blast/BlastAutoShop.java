@@ -42,10 +42,10 @@ final class BlastAutoShop {
 
     enum Result { NONE, ACTION, BLOCKED }
     private enum Priority {
-        BAG, AUGMENTATION, ACCESSORY, ARTIFACT, ALCHEMIZE, BOMB, TORCH, SUPPLY, STYLUS;
+        BAG, AUGMENTATION, ACCESSORY, ARTIFACT, ARTIFACT_UPGRADE, ALCHEMIZE, BOMB, TORCH, SUPPLY, STYLUS;
 
         boolean required() {
-            return this == BAG || this == AUGMENTATION || this == ACCESSORY;
+            return this == BAG || this == AUGMENTATION || this == ACCESSORY || this == ARTIFACT;
         }
     }
     private enum Payment {
@@ -175,7 +175,7 @@ final class BlastAutoShop {
                 continue;
             }
             if (offered == null) offered = paymentFor(item, armband, thievery);
-            if (!offered.available() && (autoDescent || priority == Priority.ARTIFACT)
+            if (!offered.available() && (autoDescent || priority == Priority.ARTIFACT || priority == Priority.ARTIFACT_UPGRADE)
                     && Shopkeeper.sellPrice(item) <= Dungeon.gold) offered = Payment.GOLD;
             if (offers != null) {
                 logOffer(offers, heap, offered.name().toLowerCase(Locale.ROOT).replace('_', '-'));
@@ -331,7 +331,7 @@ final class BlastAutoShop {
         if (item instanceof Bomb) return Priority.BOMB;
         if (item instanceof Torch) return Priority.TORCH;
         if (item instanceof TimekeepersHourglass.sandBag && BlastAutoArtifacts.canUseSand(hero)) {
-            return impShop ? Priority.ARTIFACT : Priority.SUPPLY;
+            return impShop ? Priority.ARTIFACT_UPGRADE : Priority.SUPPLY;
         }
         if (item instanceof Stylus) return Priority.STYLUS;
         return isSupply(item, hasHolster) ? Priority.SUPPLY : null;
