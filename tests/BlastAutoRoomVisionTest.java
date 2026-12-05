@@ -358,7 +358,7 @@ public final class BlastAutoRoomVisionTest {
         return mob;
     }
 
-    private static void blockedVaultSentries() throws ReflectiveOperationException {
+    private static void directVaultSentries() throws ReflectiveOperationException {
         new Game(null, null);
         Method autoAction = BlastAutoPlay.class.getDeclaredMethod("chooseTimedVaultAction", Hero.class);
         autoAction.setAccessible(true);
@@ -403,25 +403,23 @@ public final class BlastAutoRoomVisionTest {
             Arrays.fill(hero.fieldOfView, true);
 
             red.curCooldown = blue.curCooldown = 2;
-            check((boolean) autoAction.invoke(null, hero) && hero.curAction.dst == crossing
-                    && level.mobs.contains(red) && level.mobs.contains(blue),
-                    "an available timing window leaves both sentries in place");
-
-            hero.curAction = null;
-            red.curCooldown = blue.curCooldown = 1;
             BlastSettings.setAutoClear(false);
-            autoAction.invoke(null, hero);
-            check(level.mobs.contains(red) && level.mobs.contains(blue),
-                    "ordinary auto-play does not demolish vault sentries");
+            check(!BlastAutoVault.demolishVisibleSentry(hero, level)
+                    && (boolean) autoAction.invoke(null, hero) && hero.curAction.dst == crossing
+                    && level.mobs.contains(red) && level.mobs.contains(blue),
+                    "ordinary auto-play uses the available timing window without demolishing sentries");
+
             BlastSettings.setAutoClear(true);
             hero.curAction = null;
             int health = hero.HP;
-            check((boolean) autoAction.invoke(null, hero)
+            check(BlastAutoVault.demolishVisibleSentry(hero, level)
                             && level.mobs.contains(red) != level.mobs.contains(blue),
-                    "overlapping permanent hazards require one precisely targeted detonation");
-            check((boolean) autoAction.invoke(null, hero)
+                    "auto-clear demolishes a visible sentry even when a timing window exists");
+            check(BlastAutoVault.demolishVisibleSentry(hero, level)
                             && !level.mobs.contains(red) && !level.mobs.contains(blue),
-                    "reassessment can clear the second blocking sentry");
+                    "auto-clear directly demolishes both kinds of vault sentry");
+            check(!BlastAutoVault.demolishVisibleSentry(hero, level),
+                    "no repeated action after both devices are destroyed");
             check(chest.type == Heap.Type.CHEST && nearChest.type == Heap.Type.CRYSTAL_CHEST
                             && nearChest.size() == 1 && ground.items.contains(token)
                             && hero.HP == health && BlastSettings.testDemolition() == demolition
@@ -529,7 +527,7 @@ public final class BlastAutoRoomVisionTest {
         lootedRoomTrapClearing();
         vault();
         pausedVaultInteraction();
-        blockedVaultSentries();
+        directVaultSentries();
         lightTorch();
         crystalRetreat();
         System.out.println("BlastAutoRoomVisionTest passed");
