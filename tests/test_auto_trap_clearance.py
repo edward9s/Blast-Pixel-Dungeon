@@ -66,13 +66,27 @@ class AutoTrapClearanceTest(unittest.TestCase):
                      "DisintegrationTrap", "GrimTrap"):
             self.assertIn("type == " + name + ".class", aimed)
         nonactivating = CLEAR.split("static boolean requiresAqua(", 1)[1].split("}", 1)[0]
-        for name in ("ExplosiveTrap", "FlashingTrap", "GrippingTrap",
+        for name in ("FlashingTrap", "GrippingTrap",
                      "GatewayTrap", "GnollRockfallTrap", "TenguDartTrap"):
             self.assertNotIn("type == " + name + ".class", allowed)
             self.assertIn("type == " + name + ".class", nonactivating)
         self.assertIn("return -1;", allowed)
         self.assertIn("item.throwPos(hero, bestTarget) != bestTarget", CLEAR)
         self.assertIn("Ballistica.PROJECTILE", CLEAR)
+
+    def test_explosive_trap_falls_back_to_spare_gear(self):
+        self.assertIn("type == ExplosiveTrap.class) return new Bomb().blastExplosionRange() + 1", CLEAR)
+        self.assertIn("requiresAqua(trap) || type == ExplosiveTrap.class", CLEAR)
+        self.assertLess(CLEAR.index("BlastAutoTrapClearer::preferAqua"),
+                        CLEAR.index("explosiveItem = chooseExplosiveThrowItem"))
+        self.assertIn("item.isEquipped(hero) || Dungeon.quickslot.contains(item)", CLEAR)
+        self.assertIn("explosive && !safeExplosion(hero, level, cell)", CLEAR)
+        self.assertIn("new Bomb().blastWarningCells(cell)", CLEAR)
+        self.assertIn("blast[heap.pos] && BlastAutoBarricade.risksLoot(heap, demolition)", CLEAR)
+        self.assertIn("if (stand < 0 && !explosive)", CLEAR)
+        self.assertIn("item = explosiveItem;", CLEAR)
+        self.assertIn("shot.collisionPos != hero.pos", CLEAR)
+        self.assertIn("cell != hero.pos && Actor.findChar(cell) != null", CLEAR)
 
     def test_storm_trap_standoff_and_water_safety(self):
         self.assertIn("type == StormTrap.class) return 4", CLEAR)
@@ -99,7 +113,7 @@ class AutoTrapClearanceTest(unittest.TestCase):
         self.assertIn("type == OozeTrap.class || type == ChillingTrap.class) return 2", CLEAR)
         self.assertIn("type == FrostTrap.class) return 3", CLEAR)
         self.assertIn("terrain == Terrain.TRAP || terrain == Terrain.SECRET_TRAP", CLEAR)
-        self.assertIn("new Ballistica(stand, trapCell, Ballistica.PROJECTILE)", CLEAR)
+        self.assertIn("throwReaches(level, hero, trap, stand, trapCell)", CLEAR)
         self.assertIn("int minimum = minimumThrowDistance(trap);", CLEAR)
 
     def test_corner_fire_and_frost_potion(self):
@@ -110,7 +124,7 @@ class AutoTrapClearanceTest(unittest.TestCase):
         self.assertIn("type == BurningTrap.class) return 2", CLEAR)
         self.assertIn("type == BlazingTrap.class) return 3", CLEAR)
         self.assertIn("hero.belongings.getItem(PotionOfFrost.class)", CLEAR)
-        self.assertIn("potion.quantity() > 0 && potion.isKnown()", CLEAR)
+        self.assertIn("potion != null && potion.quantity() > 0", CLEAR)
         self.assertIn("throwingStand(level, cell, side, 1, false, trap,", CLEAR)
         self.assertIn('item instanceof PotionOfFrost ? "frost" : "throw"', CLEAR)
         self.assertIn("item == null && bestTarget == chosen.pos && fireTrap(chosen)", CLEAR)

@@ -7,6 +7,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClothArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.ArcaneBomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
@@ -384,15 +385,16 @@ public final class BlastDemolitionTest {
             Item unique = new Food();
             unique.unique = true;
             Item equipment = new Dagger();
+            Item armor = new ClothArmor();
             Item scroll = new TestScroll();
             TestPotion potion = new TestPotion();
-            heap.items.addAll(Arrays.asList(ordinary, unique, equipment, scroll, potion));
+            heap.items.addAll(Arrays.asList(ordinary, unique, equipment, armor, scroll, potion));
             new Bomb().explode(cell(4, 5));
             check(!heap.items.contains(ordinary) && !heap.items.contains(scroll),
                     "native destruction of ordinary items and scrolls");
             check(!heap.items.contains(potion) && potion.shatters == 1, "native potion shatter");
-            check(heap.items.contains(unique) && heap.items.contains(equipment),
-                    "native protection of unique items and equipment");
+            check(heap.items.contains(unique) && heap.items.contains(equipment) && heap.items.contains(armor),
+                    "native protection of unique items, weapons, and armor");
         }
     }
 
