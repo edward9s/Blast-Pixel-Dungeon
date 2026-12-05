@@ -22,6 +22,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfMight;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling;
@@ -465,14 +466,23 @@ final class BlastAutoEquipment {
         Armor wornArmor = hero.belongings.armor();
         BrokenSeal seal = wornArmor == null ? null : wornArmor.checkSeal();
         Item accessory = null;
+        Item deferred = null;
+        Bag backpack = hero.belongings.backpack;
+        boolean autoClear = BlastSettings.autoClear();
+        boolean canDefer = autoClear && backpack.items.size() >= backpack.capacity()
+                && !BlastAutoClear.returning(hero) && BlastAutoClearGear.removeCurseScroll(hero) == null;
         Boolean strengthSource = null;
         int strength = hero.STR();
-        for (Item item : hero.belongings.backpack.items) {
-            if (!(isEquipment(item) || item instanceof Ring)
-                    || item.quantity() != 1 || item.isEquipped(hero) || item.unique
-                    || Dungeon.quickslot.contains(item) || keepForCleansing(hero, item)
-                    || (BlastSettings.autoClear() && item instanceof Ring && item.cursed
-                        && BlastAutoClearGear.ringPriority(item) > 0)) continue;
+        for (Item item : backpack.items) {
+            if (item.quantity() != 1 || item.isEquipped(hero) || item.unique
+                    || Dungeon.quickslot.contains(item)) continue;
+            if (autoClear && isCursed(item)) {
+                if (canDefer && deferred == null && BlastAutoClearGear.valuableCursedGear(hero, item)) {
+                    deferred = item;
+                }
+                continue;
+            }
+            if (!(isEquipment(item) || item instanceof Ring)) continue;
             if (isSaleCandidate(hero, item)) return item;
             if (isProtectedEquipment(item)) continue;
             if (isEquipment(item)) {
@@ -492,7 +502,7 @@ final class BlastAutoEquipment {
                 accessory = item;
             }
         }
-        return accessory;
+        return accessory != null ? accessory : deferred;
     }
 
     private static boolean hasStrongerArmorWithSameGlyph(Hero hero, Armor spare, Armor worn) {
@@ -576,6 +586,16 @@ final class BlastAutoEquipment {
 
     private static ArrayList<Item> saleBatchForCleanup(Hero hero, Item chasmSpare) {
         ArrayList<Item> batch = saleBatch(hero, null);
+        if (BlastSettings.autoClear()) {
+            boolean hasScroll = BlastAutoClearGear.removeCurseScroll(hero) != null;
+            for (Item item : hero.belongings) {
+                if (item == chasmSpare || item.isEquipped(hero) || Dungeon.quickslot.contains(item)
+                        || !isCursed(item) || batch.contains(item)) continue;
+                boolean lowValue = isEquipment(item) || (!hasScroll && (item instanceof Ring || item instanceof Wand));
+                if (lowValue && !BlastAutoClearGear.valuableCursedGear(hero, item)
+                        && Shopkeeper.canSell(item)) batch.add(item);
+            }
+        }
         if (pendingStrengthCleanup) {
             int strength = hero.STR();
             for (Item item : hero.belongings.backpack.items) {

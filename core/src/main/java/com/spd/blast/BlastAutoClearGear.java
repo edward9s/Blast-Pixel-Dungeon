@@ -47,16 +47,29 @@ final class BlastAutoClearGear {
     static int cleansePriority(Hero hero, Item item) {
         if (!item.cursed) return 0;
         if (item instanceof Artifact || item instanceof Ring || item instanceof Wand) {
-            if (item.isEquipped(hero)) return 3;
-            return item instanceof Artifact || ringPriority(item) > 0 ? 2 : 1;
+            if (item.isEquipped(hero)) return 4;
+            if (item instanceof Artifact || ringPriority(item) > 0 || item instanceof RingOfMight) return 3;
+            return valuableCursedGear(hero, item) ? 2 : 1;
         }
         return BlastAutoEquipment.canCleanseUpgrade(hero, item) ? 2 : 0;
     }
 
+    static ScrollOfRemoveCurse removeCurseScroll(Hero hero) {
+        ScrollOfRemoveCurse scroll = hero.belongings.getItem(ScrollOfRemoveCurse.class);
+        return scroll != null && scroll.quantity() > 0 ? scroll : null;
+    }
+
+    static boolean valuableCursedGear(Hero hero, Item item) {
+        return item instanceof Artifact || ringPriority(item) > 0 || item instanceof RingOfMight
+                || ((item instanceof Ring || item instanceof Wand) && item.trueLevel() > 0)
+                || (item instanceof Wand && BlastAutoCombat.supportsWand((Wand) item))
+                || BlastAutoEquipment.canCleanseUpgrade(hero, item);
+    }
+
     private static boolean cleanse(Hero hero) {
         if (hero.buff(Blindness.class) != null || hero.buff(MagicImmune.class) != null) return false;
-        ScrollOfRemoveCurse scroll = hero.belongings.getItem(ScrollOfRemoveCurse.class);
-        if (scroll == null || scroll.quantity() <= 0) return false;
+        ScrollOfRemoveCurse scroll = removeCurseScroll(hero);
+        if (scroll == null) return false;
 
         Item target = null;
         int bestPriority = 0;

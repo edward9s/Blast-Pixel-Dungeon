@@ -6,6 +6,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
+import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
@@ -17,10 +18,13 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfAccuracy;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfMight;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLightning;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.HandAxe;
@@ -384,6 +388,61 @@ public final class BlastAutoChasmDisposalTest {
                 "The native throw preserves the sword for the next floor");
     }
 
+    private static void checkCursedGearDeferral() {
+        DriedRose rose = new DriedRose();
+        rose.cursed = true;
+        RingOfHaste ring = new RingOfHaste();
+        ring.cursed = true;
+        WandOfLightning wand = new WandOfLightning();
+        wand.cursed = true;
+        Dagger upgrade = new Dagger();
+        upgrade.level(3);
+        upgrade.enchant(new Grim());
+        upgrade.cursed = true;
+        for (Item valuable : new Item[]{rose, ring, wand, upgrade}) {
+            Floor floor = new Floor();
+            floor.hero.STR = 12;
+            floor.hero.belongings.weapon = new Dagger();
+            floor.visited[CHASM] = true;
+            floor.hero.pos = STAND;
+            floor.installThrowAnimation();
+            floor.fill(valuable);
+            ScrollOfRemoveCurse scroll = new ScrollOfRemoveCurse();
+            floor.hero.belongings.backpack.items.set(1, scroll);
+            check(floor.act() == BlastAutoChasmDisposal.Action.NONE,
+                    "Keep valuable cursed gear for the scroll already in the backpack");
+            floor.hero.belongings.backpack.items.set(1, new Amulet());
+            check(floor.act() == BlastAutoChasmDisposal.Action.NONE,
+                    "Keep valuable cursed gear while returning to the surface");
+            floor.hero.belongings.backpack.items.set(1, new Item());
+            check(floor.act() == BlastAutoChasmDisposal.Action.THROW && floor.landing != null,
+                    "A full backpack can send a valuable cursed item downstairs");
+            floor.landing.call();
+            check(Dungeon.droppedItems.get(4).get(0) == valuable && valuable.cursed,
+                    "Native chasm disposal preserves the exact cursed item for the next floor");
+        }
+    }
+
+    private static void checkCursedGearSaleFreesSlot() {
+        Floor floor = new Floor();
+        floor.visited[CHASM] = true;
+        floor.hero.pos = STAND;
+        floor.installThrowAnimation();
+        DriedRose rose = new DriedRose();
+        rose.cursed = true;
+        RingOfAccuracy junk = new RingOfAccuracy();
+        junk.cursed = true;
+        Alchemize spell = new Alchemize();
+        spell.quantity(3);
+        floor.fill(rose, junk, spell);
+        check(floor.act() == BlastAutoChasmDisposal.Action.SELL && floor.landing == null
+                        && floor.hero.belongings.contains(rose) && !floor.hero.belongings.contains(junk)
+                        && spell.quantity() == 2,
+                "Sell unneeded cursed gear first and keep valuable cursed gear when space opens up");
+        check(floor.act() == BlastAutoChasmDisposal.Action.NONE,
+                "A single empty slot is enough to keep valuable cursed gear upstairs");
+    }
+
     public static void main(String[] args) {
         new Game(GameScene.class, null);
         checkDuplicateGlyphArmorSale();
@@ -395,6 +454,13 @@ public final class BlastAutoChasmDisposalTest {
         checkSpares();
         checkThrow();
         checkCleanupPriority();
+        BlastSettings.setAutoClear(true);
+        try {
+            checkCursedGearDeferral();
+            checkCursedGearSaleFreesSlot();
+        } finally {
+            BlastSettings.setAutoClear(false);
+        }
         System.out.println("BlastAutoChasmDisposalTest passed");
     }
 }
