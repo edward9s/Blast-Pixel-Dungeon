@@ -33,9 +33,9 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
 final class BlastAutoClearGear {
     private BlastAutoClearGear() {}
 
-    static boolean manage(Hero hero) {
+    static boolean equipAccessories(Hero hero) {
         if (hero.belongings.lostInventory()) return false;
-        return cleanse(hero) || equipArtifact(hero) || equipRing(hero);
+        return equipArtifact(hero) || stowToolkit(hero) || equipRing(hero);
     }
 
     static int ringPriority(Item item) {
@@ -72,8 +72,9 @@ final class BlastAutoClearGear {
                 || BlastAutoEquipment.canCleanseUpgrade(hero, item);
     }
 
-    private static boolean cleanse(Hero hero) {
-        if (hero.buff(Blindness.class) != null || hero.buff(MagicImmune.class) != null) return false;
+    static boolean cleanse(Hero hero) {
+        if (hero.belongings.lostInventory() || hero.buff(Blindness.class) != null
+                || hero.buff(MagicImmune.class) != null) return false;
         ScrollOfRemoveCurse scroll = removeCurseScroll(hero);
         if (scroll == null) return false;
 
@@ -98,8 +99,10 @@ final class BlastAutoClearGear {
     static int artifactPriority(Hero hero, Artifact artifact) {
         if (chargesInBackpack(hero, artifact)) return 0;
         int priority = 1;
-        if (artifact instanceof AlchemistsToolkit) priority = 4;
-        else if (artifact instanceof EtherealChains) priority = 3;
+        if (artifact instanceof AlchemistsToolkit) {
+            if (((AlchemistsToolkit) artifact).blastIsMaxLevel()) return -1;
+            priority = 4;
+        } else if (artifact instanceof EtherealChains) priority = 3;
         else if (artifact instanceof HornOfPlenty) priority = 2;
         if (!(artifact instanceof TimekeepersHourglass) && artifact.blastCanGainLevels()) priority += 4;
         return priority;
@@ -115,30 +118,66 @@ final class BlastAutoClearGear {
                 || chargesInBackpack(hero, artifact));
     }
 
+    static AlchemistsToolkit equippedToolkit(Hero hero) {
+        if (hero.belongings.artifact() instanceof AlchemistsToolkit) {
+            return (AlchemistsToolkit) hero.belongings.artifact();
+        }
+        if (hero.belongings.misc() instanceof AlchemistsToolkit) {
+            return (AlchemistsToolkit) hero.belongings.misc();
+        }
+        return null;
+    }
+
+    private static boolean openArtifactSlot(Hero hero) {
+        KindofMisc misc = hero.belongings.misc();
+        return hero.belongings.artifact() == null || misc == null
+                || (misc instanceof Ring && hero.belongings.ring() == null);
+    }
+
+    private static KindofMisc artifactReplacement(Hero hero) {
+        Artifact equipped = hero.belongings.artifact();
+        KindofMisc misc = hero.belongings.misc();
+        if (misc instanceof Ring && canReplaceRing(hero, (Ring) misc)) return misc;
+        Artifact replace = equipped != null && canReplaceArtifact(hero, equipped) ? equipped : null;
+        if (misc instanceof Artifact && canReplaceArtifact(hero, (Artifact) misc)) {
+            Artifact second = (Artifact) misc;
+            if (replace == null || artifactPriority(hero, second) < artifactPriority(hero, replace)) {
+                return second;
+            }
+        }
+        return replace;
+    }
+
+    static boolean canEquipToolkit(Hero hero) {
+        return openArtifactSlot(hero) || artifactReplacement(hero) != null;
+    }
+
+    static boolean equipToolkit(Hero hero, AlchemistsToolkit toolkit) {
+        KindofMisc replace = openArtifactSlot(hero) ? null : artifactReplacement(hero);
+        return equip(hero, toolkit, replace);
+    }
+
+    private static AlchemistsToolkit restingToolkit(Hero hero) {
+        AlchemistsToolkit toolkit = equippedToolkit(hero);
+        return toolkit != null && !toolkit.cursed && toolkit.blastIsMaxLevel() ? toolkit : null;
+    }
+
+    private static boolean stowToolkit(Hero hero) {
+        AlchemistsToolkit toolkit = restingToolkit(hero);
+        return toolkit != null && hero.belongings.backpack.canHold(toolkit)
+                && toolkit.doUnequip(hero, true);
+    }
+
     private static boolean equipArtifact(Hero hero) {
         Artifact equipped = hero.belongings.artifact();
         KindofMisc misc = hero.belongings.misc();
-        boolean open = equipped == null || misc == null
-                || (misc instanceof Ring && hero.belongings.ring() == null);
-        KindofMisc replace = null;
-        int threshold = -1;
-        if (!open) {
-            if (canReplaceArtifact(hero, equipped)) {
-                replace = equipped;
-                threshold = artifactPriority(hero, equipped);
-            }
-            if (misc instanceof Artifact && canReplaceArtifact(hero, (Artifact) misc)) {
-                int priority = artifactPriority(hero, (Artifact) misc);
-                if (replace == null || priority < threshold) {
-                    replace = misc;
-                    threshold = priority;
-                }
-            } else if (misc instanceof Ring && canReplaceRing(hero, (Ring) misc)) {
-                replace = misc;
-                threshold = -1;
-            }
+        boolean open = openArtifactSlot(hero);
+        KindofMisc replace = restingToolkit(hero);
+        if (replace == null && !open) {
+            replace = artifactReplacement(hero);
             if (replace == null) return false;
         }
+        int threshold = replace instanceof Artifact ? artifactPriority(hero, (Artifact) replace) : -1;
 
         Artifact best = null;
         for (Item item : hero.belongings.backpack.items) {

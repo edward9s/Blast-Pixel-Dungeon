@@ -119,7 +119,7 @@ public final class BlastAutoClearGearTest {
         hero.belongings.backpack.items.add(scroll);
         hero.belongings.backpack.items.add(wand);
         hero.belongings.backpack.items.add(ring);
-        check(BlastAutoClearGear.manage(hero) && scroll.target == ring
+        check(BlastAutoClearGear.cleanse(hero) && scroll.target == ring
                         && scroll.reads == 1 && !hero.belongings.contains(scroll),
                 "One scroll cleanses one preferred ring ahead of a spare wand");
     }
@@ -134,9 +134,9 @@ public final class BlastAutoClearGearTest {
                 "Prefer toolkit, chains, then horn when all can gain levels");
         toolkit.transferUpgrade(10);
         check(BlastAutoClearGear.artifactPriority(hero, horn) > BlastAutoClearGear.artifactPriority(hero, toolkit)
-                        && BlastAutoClearGear.artifactPriority(hero, horn)
-                            > BlastAutoClearGear.artifactPriority(hero, new TimekeepersHourglass()),
-                "Train eligible artifacts before max-level gear and the hourglass");
+                        && BlastAutoClearGear.artifactPriority(hero, new TimekeepersHourglass())
+                            > BlastAutoClearGear.artifactPriority(hero, toolkit),
+                "A maxed toolkit gives up the idle slot even to the hourglass");
         CloakOfShadows cloak = new CloakOfShadows();
         HolyTome tome = new HolyTome();
         check(!BlastAutoClearGear.canReplaceArtifact(hero, cloak)
@@ -163,12 +163,12 @@ public final class BlastAutoClearGearTest {
             hero.belongings.backpack.items.add(new Item());
         }
         Dungeon.quickslot.setSlot(0, wealth);
-        check(BlastAutoClearGear.manage(hero)
+        check(BlastAutoClearGear.equipAccessories(hero)
                         && hero.belongings.ring() == wealth
                         && hero.belongings.backpack.items.contains(haste)
                         && Dungeon.quickslot.getItem(0) == wealth,
                 "Replace a lower-priority ring with the backpack full and preserve quickslots");
-        check(!BlastAutoClearGear.manage(hero), "Keep the resulting accessory loadout stable");
+        check(!BlastAutoClearGear.equipAccessories(hero), "Keep the resulting accessory loadout stable");
     }
 
     private static void checkRingFallbacks() {
@@ -184,13 +184,13 @@ public final class BlastAutoClearGearTest {
         };
         accuracy.level(3);
         hero.belongings.backpack.items.add(accuracy);
-        check(BlastAutoClearGear.manage(hero) && hero.belongings.ring() == accuracy,
+        check(BlastAutoClearGear.equipAccessories(hero) && hero.belongings.ring() == accuracy,
                 "An ordinary uncursed ring can fill an empty slot");
 
         hero.belongings.backpack.items.add(arcana);
-        check(!BlastAutoClearGear.manage(hero), "A second-tier ring does not replace a filler");
+        check(!BlastAutoClearGear.equipAccessories(hero), "A second-tier ring does not replace a filler");
         check(accuracy.doUnequip(hero, true, false), "Free the ring slot");
-        check(BlastAutoClearGear.manage(hero) && hero.belongings.ring() == arcana,
+        check(BlastAutoClearGear.equipAccessories(hero) && hero.belongings.ring() == arcana,
                 "Arcana takes an empty slot ahead of a higher-level ordinary ring");
 
         RingOfForce force = new RingOfForce();
@@ -205,7 +205,7 @@ public final class BlastAutoClearGearTest {
         arcana.cursed = false;
         RingOfWealth wealth = new RingOfWealth();
         hero.belongings.backpack.items.add(wealth);
-        check(BlastAutoClearGear.manage(hero) && hero.belongings.ring() == wealth,
+        check(BlastAutoClearGear.equipAccessories(hero) && hero.belongings.ring() == wealth,
                 "A preferred ring can replace a second-tier ring");
     }
 

@@ -28,7 +28,7 @@ class AutoAlchemyTests(unittest.TestCase):
 
     def test_safe_idle_priority(self):
         source = AUTO.read_text(encoding="utf-8")
-        self.assertEqual(source.count("BlastAutoAlchemy.brewIfPossible(hero, safe[hero.pos])"), 1)
+        self.assertEqual(source.count("BlastAutoAlchemy.brewIfPossible(hero, safe[hero.pos], allowToolkitSwap)"), 1)
         self.assertLess(source.index("BlastAutoFood.eatIfNeeded(hero)"),
                         source.index("BlastAutoAlchemy.brewIfPossible("))
         self.assertLess(source.index("BlastAutoAlchemy.brewIfPossible("),
@@ -40,17 +40,20 @@ class AutoAlchemyTests(unittest.TestCase):
         source = ALCHEMY.read_text(encoding="utf-8")
         self.assertIn("new MeatPie.Recipe()", source)
         self.assertIn("recipe.testIngredients(ingredients)", source)
-        self.assertIn("readyToolkit(hero)", source)
+        self.assertIn("availableToolkit(hero, allowToolkitSwap)", source)
         self.assertIn("toolkit.canBrewNow(hero)", source)
-        self.assertIn("shouldUseToolkit(potKnown, Dungeon.energy, portable, cost)", source)
+        self.assertIn("shouldUseToolkit(potKnown, plannedEnergy, portable, cost)", source)
+        self.assertLess(source.index("BlastAutoClearGear.equipToolkit(hero, toolkit)"),
+                        source.index("recipe.brew(ingredients)"))
         self.assertIn("if (useToolkit) cost = toolkit.consumeEnergy(cost)", source)
         self.assertLess(source.index("if (fuel == null)"),
                         source.index("recipe.brew(ingredients)"))
         self.assertIn("ingredient.detachAll(hero.belongings.backpack)", source)
-        self.assertIn("if (!result.collect()) Dungeon.level.drop(result, hero.pos)", source)
+        self.assertIn("if (!result.collect()) {", source)
+        self.assertIn("Dungeon.level.drop(result, hero.pos)", source)
         self.assertIn("Dungeon.energy -= cost", source)
         self.assertIn("Catalog.countUses(EnergyCrystal.class, cost)", source)
-        self.assertIn("Statistics.itemsCrafted++", source)
+        self.assertIn("Statistics.itemsCrafted +=", source)
         self.assertIn("Badges.validateItemsCrafted()", source)
         self.assertIn("Item.updateQuickslot()", source)
         self.assertIn("hero.spendAndNext(Actor.TICK)", source)
@@ -72,6 +75,8 @@ class AutoAlchemyTests(unittest.TestCase):
             path.write_text(fixture, encoding="utf-8")
             patch_toolkit(path)
             patched = path.read_text(encoding="utf-8")
+            self.assertIn("public boolean blastIsMaxLevel()", patched)
+            self.assertIn("return level() >= levelCap;", patched)
             self.assertIn("public boolean canBrewNow(Hero hero)", patched)
             self.assertIn("isEquipped(hero) && !cursed", patched)
             self.assertIn("hero.buff(MagicImmune.class) == null", patched)

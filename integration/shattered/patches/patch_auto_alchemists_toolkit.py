@@ -12,6 +12,9 @@ def patch(path: Path) -> None:
         "\t}\n"
     )
     replacement = (
+        "\tpublic boolean blastIsMaxLevel() {\n"
+        "\t\treturn level() >= levelCap;\n"
+        "\t}\n\n"
         "\t/** Same readiness requirements as the native BREW action. */\n"
         "\tpublic boolean canBrewNow(Hero hero) {\n"
         "\t\treturn isEquipped(hero) && !cursed && hero.buff(MagicImmune.class) == null\n"

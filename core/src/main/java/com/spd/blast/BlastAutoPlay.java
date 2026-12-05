@@ -1137,8 +1137,8 @@ public final class BlastAutoPlay {
         boolean safeToUseItem = !hazardous && !specialBarriers[hero.pos]
                 && !collapsing && !attackWarningAt(hero.pos) && !hasVisibleEnemy(hero);
         if (safeToUseItem && BlastSettings.autoClear()) {
-            debugDecision = "auto-clear-gear";
-            if (BlastAutoClearGear.manage(hero)) return true;
+            debugDecision = "auto-clear-cleanse";
+            if (BlastAutoClearGear.cleanse(hero)) return true;
             debugDecision = "auto-progression";
             if (BlastAutoProgression.chooseAction(hero)) return true;
         }
@@ -1158,9 +1158,14 @@ public final class BlastAutoPlay {
         debugDecision = "artifact-feed";
         if (safeToUseItem && BlastAutoArtifacts.feed(hero)) return true;
 
-        // Use a known pot or a ready equipped toolkit; never navigate to an alchemy site.
+        // Resolve recipe demand before replacing a toolkit in the accessory loadout.
+        boolean allowToolkitSwap = safeToUseItem && BlastSettings.autoClear();
         debugDecision = "alchemy";
-        if (BlastAutoAlchemy.brewIfPossible(hero, safe[hero.pos])) return true;
+        if (BlastAutoAlchemy.brewIfPossible(hero, safe[hero.pos], allowToolkitSwap)) return true;
+        if (allowToolkitSwap) {
+            debugDecision = "auto-clear-gear";
+            if (BlastAutoClearGear.equipAccessories(hero)) return true;
+        }
 
         debugDecision = "artifact-training";
         if (safeToUseItem && artifacts.trainWhileIdle(hero, safe)) return true;
