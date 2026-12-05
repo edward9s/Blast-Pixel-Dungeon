@@ -122,6 +122,33 @@ final class BlastAutoToxicRoom {
         return false;
     }
 
+    /** A finished room with a permanent vent is not a patrol destination,
+     * even when the closed doorway is temporarily free of gas. */
+    static boolean[] patrolRoute(Hero hero, Level level, boolean[] safe) {
+        ToxicGasRoom room = knownRoom(level);
+        if (room == null || !anySource(level, room) || hasRoomLoot(hero, level, room))
+            return safe;
+        int door = level.pointToCell(room.entrance());
+        return excludePatrolRoom(safe, hero.pos, door, level.width(),
+                room.left, room.top, room.right, room.bottom);
+    }
+
+    static boolean[] excludePatrolRoom(boolean[] safe, int origin, int door, int width,
+            int left, int top, int right, int bottom) {
+        // A hero already inside must retain a route out.
+        int x = origin % width, y = origin / width;
+        if (origin == door || (x > left && x < right && y > top && y < bottom))
+            return safe;
+        boolean[] route = safe.clone();
+        route[door] = false;
+        for (int row = top + 1; row < bottom; row++) {
+            for (int col = left + 1; col < right; col++) {
+                route[col + row * width] = false;
+            }
+        }
+        return route;
+    }
+
     /** Ignore only currently gassed interior cells of an already looted room
      * with an active permanent source. Never exempt the doorway or other rooms. */
     static boolean[] explorationExemptions(Hero hero, Level level) {
