@@ -21,6 +21,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone;
+import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfAugmentation;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel;
@@ -38,7 +39,14 @@ import java.util.Locale;
 final class BlastAutoShop {
     private static final int MAX_ARMBAND_LEVEL = 10;
 
-    private enum Priority { BAG, ARTIFACT, ALCHEMIZE, BOMB, TORCH, SUPPLY, STYLUS }
+    enum Result { NONE, ACTION, BLOCKED }
+    private enum Priority {
+        BAG, AUGMENTATION, ARTIFACT, ALCHEMIZE, BOMB, TORCH, SUPPLY, STYLUS;
+
+        boolean required() {
+            return this == BAG || this == AUGMENTATION;
+        }
+    }
     private enum Payment {
         GOLD, STEAL, ARMBAND_INACTIVE, ARMBAND_CURSED, STEAL_UNCERTAIN,
         ARMBAND_NEEDS_CHARGE, INSUFFICIENT_GOLD;
@@ -71,26 +79,29 @@ final class BlastAutoShop {
     }
 
     static boolean chooseAction(Hero hero, boolean[] safe, int[] distances) {
-        return chooseAction(hero, safe, distances, false);
+        boolean autoDescent = BlastSettings.autoClear() && Dungeon.branch == 0
+                && !BlastAutoClear.returning(hero);
+        return chooseAction(hero, safe, distances, false, autoDescent) == Result.ACTION;
     }
 
-    /** Finish the same trading policy before automatic main-floor descent. */
-    static boolean finishShopping(Hero hero, boolean[] safe, int[] distances) {
-        return chooseAction(hero, safe, distances, true);
+    /** Check live shop stock before automatic descent. */
+    static Result finishShopping(Hero hero, boolean[] safe, int[] distances) {
+        return chooseAction(hero, safe, distances, true, true);
     }
 
-    private static boolean chooseAction(Hero hero, boolean[] safe, int[] distances, boolean revisit) {
+    private static Result chooseAction(Hero hero, boolean[] safe, int[] distances,
+                                       boolean revisit, boolean requireStock) {
         Level level = Dungeon.level;
         ShopRoom room = shopRoom(level);
-        if (room == null) return false;
+        if (room == null) return Result.NONE;
         boolean inside = room.inside(level.cellToPoint(hero.pos));
         if (!inside && !revisit) {
             logControl(hero, "outside-shop");
-            return false;
+            return Result.NONE;
         }
         if (hero.belongings.lostInventory()) {
             logReason(hero, "lost-inventory");
-            return false;
+            return Result.NONE;
         }
         Shopkeeper shop = null;
         for (Mob mob : level.mobs) {
@@ -101,7 +112,7 @@ final class BlastAutoShop {
         }
         if (shop == null) {
             logReason(hero, "no-shopkeeper");
-            return false;
+            return Result.NONE;
         }
 
         MasterThievesArmband armband = equippedArmband(hero);
@@ -118,6 +129,8 @@ final class BlastAutoShop {
         boolean hasHolster = hero.belongings.getItem(MagicalHolster.class) != null;
         boolean impShop = room instanceof ImpShopRoom;
         Heap unaffordableBag = null;
+        boolean requiredStock = false;
+        int bagReserve = 0;
         Heap target = null;
         Payment payment = null;
         Priority targetPriority = null;
@@ -125,6 +138,18 @@ final class BlastAutoShop {
         for (Heap heap : level.heaps.valueList()) {
             int cell = heap.pos;
             if (heap.type != Heap.Type.FOR_SALE || !room.inside(level.cellToPoint(cell))) continue;
+            // In a mixed pile, the original shop item is below any dropped loot.
+            Item item = heap.items.peekLast();
+            Priority priority = item == null ? null : priorityFor(hero, item, hasHolster, impShop, requireStock);
+            boolean required = requireStock && priority != null && priority.required();
+            Payment offered = null;
+            if (required) {
+                requiredStock = true;
+                offered = paymentFor(item, armband, thievery);
+                if (priority == Priority.BAG && offered != Payment.STEAL) {
+                    bagReserve += Shopkeeper.sellPrice(item);
+                }
+            }
             if (heap.size() != 1) {
                 logOffer(offers, heap, "mixed-pile");
                 continue;
@@ -135,8 +160,6 @@ final class BlastAutoShop {
                 continue;
             }
 
-            Item item = heap.peek();
-            Priority priority = priorityFor(hero, item, hasHolster, impShop);
             if (priority == null) {
                 logOffer(offers, heap, "not-requested");
                 continue;
@@ -150,14 +173,13 @@ final class BlastAutoShop {
                 logOffer(offers, heap, "cannot-collect");
                 continue;
             }
-            Payment offered = paymentFor(item, armband, thievery);
-            // Finite Imp stock is worth paying for when a safe theft is unavailable.
-            if (priority == Priority.ARTIFACT && !offered.available()
+            if (offered == null) offered = paymentFor(item, armband, thievery);
+            if (!offered.available() && (required || priority == Priority.ARTIFACT)
                     && Shopkeeper.sellPrice(item) <= Dungeon.gold) offered = Payment.GOLD;
             if (offers != null) {
                 logOffer(offers, heap, offered.name().toLowerCase(Locale.ROOT).replace('_', '-'));
             }
-            if (priority == Priority.BAG && offered == Payment.INSUFFICIENT_GOLD) {
+            if (!requireStock && priority == Priority.BAG && offered == Payment.INSUFFICIENT_GOLD) {
                 unaffordableBag = heap;
             }
             if (!offered.available()) continue;
@@ -171,7 +193,7 @@ final class BlastAutoShop {
         if (targetPriority != Priority.BAG) {
             if (inside && BlastAutoEquipment.sellSpares(hero, shop)) {
                 logDecision(hero, trace, "sell-spares", target);
-                return true;
+                return Result.ACTION;
             }
             if (!inside && BlastAutoEquipment.hasSellableSpares(hero)) {
                 int stand = -1;
@@ -186,25 +208,35 @@ final class BlastAutoShop {
                 if (stand >= 0 && !hero.rooted) {
                     hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(stand, safe, distances));
                     logDecision(hero, trace, "return-to-sell", null);
-                    return true;
+                    return Result.ACTION;
                 }
             }
         }
+        if (requiredStock && (targetPriority == null || !targetPriority.required()
+                || (targetPriority == Priority.AUGMENTATION && payment == Payment.GOLD
+                    && Dungeon.gold - Shopkeeper.sellPrice(target.peek()) < bagReserve))) {
+            logDecision(hero, trace, "required-stock-pending", null);
+            return Result.BLOCKED;
+        }
         if (unaffordableBag != null && targetPriority != Priority.BAG && payment != Payment.STEAL) {
             logDecision(hero, trace, "reserve-gold-for-bag", unaffordableBag);
-            return false;
+            return Result.NONE;
         }
         if (target == null) {
             logDecision(hero, trace, "no-eligible-offer", null);
-            return false;
+            return Result.NONE;
         }
         if (hero.pos != target.pos) {
             hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(target.pos, safe, distances));
             logDecision(hero, trace, inside ? "approach" : "return-to-buy", target);
-            return true;
+            return Result.ACTION;
         }
         logDecision(hero, trace, "trade", target);
+        if (trade(hero, level, target, payment, thievery)) return Result.ACTION;
+        return requireStock && targetPriority.required() ? Result.BLOCKED : Result.NONE;
+    }
 
+    private static boolean trade(Hero hero, Level level, Heap target, Payment payment, Thievery thievery) {
         Item item = target.peek();
         int quantity = item.quantity();
         if (payment == Payment.STEAL) {
@@ -213,9 +245,8 @@ final class BlastAutoShop {
             Item stolen = target.pickUp();
             boolean pickedUp = stolen.doPickUp(hero);
             logTransaction("steal", item, quantity, pickedUp, "charges_used", charges);
-            if (pickedUp) return true;
-            level.drop(stolen, target.pos).sprite.drop();
-            return false;
+            if (!pickedUp) level.drop(stolen, target.pos).sprite.drop();
+            return pickedUp;
         }
 
         int price = Shopkeeper.sellPrice(item);
@@ -275,10 +306,12 @@ final class BlastAutoShop {
         BlastLog.debug("auto-shop", data);
     }
 
-    private static Priority priorityFor(Hero hero, Item item, boolean hasHolster, boolean impShop) {
+    private static Priority priorityFor(Hero hero, Item item, boolean hasHolster, boolean impShop,
+                                        boolean requireStock) {
         if (item instanceof Bag) {
             return hero.belongings.getItem(item.getClass()) == null ? Priority.BAG : null;
         }
+        if (requireStock && item instanceof StoneOfAugmentation) return Priority.AUGMENTATION;
         if (impShop && item instanceof HornOfPlenty && !item.cursed
                 && hero.belongings.getItem(HornOfPlenty.class) == null) return Priority.ARTIFACT;
         if (item instanceof Alchemize) return Priority.ALCHEMIZE;

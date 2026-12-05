@@ -29,6 +29,8 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.HallsLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.LastShopLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.ShopRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.ImpShopRoom;
 import com.watabou.noosa.Game;
@@ -53,6 +55,7 @@ public final class BlastAutoShopTest {
             Actor.clear();
             Dungeon.level = this;
             Dungeon.depth = 6;
+            Dungeon.branch = 0;
             Dungeon.gold = 1000;
             hero = Dungeon.hero = new Hero();
             hero.pos = HERO;
@@ -63,6 +66,8 @@ public final class BlastAutoShopTest {
             room.set(0, 0, 6, 6);
             rooms.add(room);
             heaps = new SparseArray<>();
+            blobs = new HashMap<>();
+            plants = new SparseArray<>();
             mobs = new HashSet<>();
             Shopkeeper shopkeeper = new Shopkeeper();
             shopkeeper.pos = 17;
@@ -90,7 +95,7 @@ public final class BlastAutoShopTest {
             hero.curAction = null;
             PathFinder.buildDistanceMap(hero.pos, safe);
             boolean acted = finish
-                    ? BlastAutoShop.finishShopping(hero, safe, PathFinder.distance.clone())
+                    ? BlastAutoShop.finishShopping(hero, safe, PathFinder.distance.clone()) == BlastAutoShop.Result.ACTION
                     : BlastAutoShop.chooseAction(hero, safe, PathFinder.distance.clone());
             if (!acted) return -1;
             check(hero.curAction instanceof HeroAction.Move, "Expected an approach step");
@@ -332,7 +337,7 @@ public final class BlastAutoShopTest {
         armband.setCharge(0);
         hero.pos = 56;
         PathFinder.buildDistanceMap(hero.pos, safe);
-        check(BlastAutoShop.finishShopping(hero, safe, PathFinder.distance.clone())
+        check(BlastAutoShop.finishShopping(hero, safe, PathFinder.distance.clone()) == BlastAutoShop.Result.ACTION
                         && hero.curAction.dst == 57,
                 "Auto-clear should return for the horn when paying gold is possible");
 
@@ -401,6 +406,84 @@ public final class BlastAutoShopTest {
         check(shop.nextStep(true) == -1, "Final check returned without a shopkeeper");
     }
 
+    private static BlastAutoClear.Action advance(Shop shop) {
+        shop.hero.curAction = null;
+        PathFinder.buildDistanceMap(shop.hero.pos, shop.safe);
+        return BlastAutoClear.chooseAction(shop.hero, shop.safe, PathFinder.distance.clone());
+    }
+
+    private static void requiredStockBeforeDescent() {
+        Shop shop = new Shop();
+        Hero hero = shop.hero;
+        hero.fieldOfView = new boolean[shop.length()];
+        shop.discoverable = new boolean[shop.length()];
+        shop.map[HERO] = Terrain.EXIT;
+        shop.passable[HERO] = true;
+        shop.transitions = new ArrayList<>();
+        shop.transitions.add(new LevelTransition(shop, HERO, LevelTransition.Type.REGULAR_EXIT));
+
+        MagicalHolster bag = new MagicalHolster();
+        StoneOfAugmentation stone = new StoneOfAugmentation();
+        shop.stock(BAG, bag);
+        shop.stock(SUPPLY, stone);
+        int bagPrice = Shopkeeper.sellPrice(bag);
+        int stonePrice = Shopkeeper.sellPrice(stone);
+
+        Armband armband = new Armband();
+        hero.belongings.misc = armband;
+        armband.activate(hero);
+        armband.setCharge(1);
+        Dungeon.gold = bagPrice + stonePrice;
+        BlastSettings.setAutoClear(true);
+        try {
+            check(shop.nextStep() == HERO - 1, "Buy the required bag when theft is uncertain");
+        } finally {
+            BlastSettings.setAutoClear(false);
+        }
+
+        int optionalCell = HERO - 1;
+        SmallRation ration = new SmallRation();
+        shop.stock(optionalCell, ration);
+        Dungeon.gold = stonePrice - 1;
+        check(Dungeon.gold >= Shopkeeper.sellPrice(ration) && advance(shop) == BlastAutoClear.Action.SHOP_BLOCKED
+                        && hero.curAction == null,
+                "Save gold for the unaffordable required stock instead of buying a ration or leaving");
+        shop.heaps.remove(optionalCell);
+
+        Dungeon.gold = bagPrice + stonePrice - 1;
+        shop.safe[BAG] = false;
+        check(advance(shop) == BlastAutoClear.Action.SHOP_BLOCKED && hero.curAction == null,
+                "Reserve the temporarily unreachable bag's gold ahead of augmentation");
+        shop.safe[BAG] = true;
+
+        Dungeon.gold = bagPrice;
+        hero.pos = BAG;
+        check(advance(shop) == BlastAutoClear.Action.SHOP && hero.belongings.getItem(MagicalHolster.class) == bag
+                        && Dungeon.gold == 0, "Buy the bag with gold despite an unfinished armband");
+        hero.pos = HERO;
+        check(advance(shop) == BlastAutoClear.Action.SHOP_BLOCKED && hero.curAction == null,
+                "An uncollected augmentation stone still blocks descent after buying the bag");
+
+        hero.pos = SUPPLY;
+        armband.setCharge(3);
+        ArrayList<Item> fillers = new ArrayList<>();
+        while (hero.belongings.backpack.items.size() < hero.belongings.backpack.capacity()) {
+            Item filler = new Item();
+            fillers.add(filler);
+            hero.belongings.backpack.items.add(filler);
+        }
+        check(advance(shop) == BlastAutoClear.Action.SHOP_BLOCKED && shop.heaps.get(SUPPLY).peek() == stone,
+                "Keep both the floor and the required stock when there is no room for a purchase");
+        hero.belongings.backpack.items.removeAll(fillers);
+        check(advance(shop) == BlastAutoClear.Action.SHOP
+                        && hero.belongings.getItem(StoneOfAugmentation.class) == stone
+                        && Dungeon.gold == 0, "Steal the augmentation stone when theft is guaranteed");
+
+        hero.pos = HERO;
+        check(advance(shop) == BlastAutoClear.Action.MOVE && hero.curAction instanceof HeroAction.LvlTransition,
+                "Use the stairs after both required items have been collected");
+    }
+
     private static void impShops() throws ReflectiveOperationException {
         ImpShopRoom bossShop = new ImpShopRoom();
         CityBossLevel boss = new CityBossLevel();
@@ -432,6 +515,7 @@ public final class BlastAutoShopTest {
         armband();
         impShops();
         finalShopping();
+        requiredStockBeforeDescent();
         System.out.println("BlastAutoShopTest passed");
     }
 }
