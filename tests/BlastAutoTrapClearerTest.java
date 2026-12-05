@@ -1,11 +1,14 @@
 package com.spd.blast;
 
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
 import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClothArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.PlateArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.MeatPie;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Pasty;
@@ -66,14 +69,14 @@ public final class BlastAutoTrapClearerTest {
         Trap[] throwable = {
             new AlarmTrap(), new BlazingTrap(), new BurningTrap(), new ChillingTrap(),
             new ConfusionTrap(), new CorrosionTrap(), new CursingTrap(), new DisarmingTrap(),
-            new DisintegrationTrap(), new DistortionTrap(), new FlockTrap(), new FrostTrap(),
+            new DisintegrationTrap(), new DistortionTrap(), new ExplosiveTrap(), new FlockTrap(), new FrostTrap(),
             new GeyserTrap(), new GrimTrap(), new GuardianTrap(), new OozeTrap(),
             new PitfallTrap(), new PoisonDartTrap(), new RockfallTrap(), new ShockingTrap(),
             new StormTrap(), new SummoningTrap(), new TeleportationTrap(), new ToxicTrap(),
             new WarpingTrap(), new WeakeningTrap(), new WornDartTrap()
         };
         Trap[] nonactivating = {
-            new ExplosiveTrap(), new FlashingTrap(), new GatewayTrap(),
+            new FlashingTrap(), new GatewayTrap(),
             new GnollRockfallTrap(), new GrippingTrap(), new TenguDartTrap()
         };
         // All 33 concrete trap classes in SPD v4.0.2.
@@ -260,7 +263,13 @@ public final class BlastAutoTrapClearerTest {
         equal(2, BlastAutoTrapClearer.minimumThrowDistance(new WarpingTrap()), "warping teleport");
         equal(2, BlastAutoTrapClearer.minimumThrowDistance(new BurningTrap()), "adjacent fire");
         equal(3, BlastAutoTrapClearer.minimumThrowDistance(new BlazingTrap()), "two-step fire");
-        equal(-1, BlastAutoTrapClearer.minimumThrowDistance(new ExplosiveTrap()), "blast");
+        ExplosiveTrap explosive = new ExplosiveTrap();
+        equal(2, BlastAutoTrapClearer.minimumThrowDistance(explosive), "ordinary blast");
+        Dungeon.hero = new Hero();
+        BlastRadius.setTestBoost(Dungeon.hero, 3);
+        equal(5, BlastAutoTrapClearer.minimumThrowDistance(explosive), "expanded blast");
+        Dungeon.hero = null;
+        equal(1, BlastAutoTrapClearer.preferAqua(explosive) ? 1 : 0, "aqua still takes priority");
         PitfallTrap pitfall = new PitfallTrap();
         equal(2, BlastAutoTrapClearer.minimumThrowDistance(pitfall),
                 "pitfall throws start outside the entire collapse area");
@@ -291,8 +300,8 @@ public final class BlastAutoTrapClearerTest {
         hidden.active = false;
         equal(0, BlastAutoTrapClearer.canTrigger(hidden, Terrain.SECRET_TRAP) ? 1 : 0,
                 "disarmed hidden trap");
-        equal(0, BlastAutoTrapClearer.canTrigger(new ExplosiveTrap(), Terrain.SECRET_TRAP) ? 1 : 0,
-                "dangerous hidden trap remains excluded");
+        equal(1, BlastAutoTrapClearer.canTrigger(explosive, Terrain.SECRET_TRAP) ? 1 : 0,
+                "hidden explosive trap has the same equipment fallback");
 
         // Aqua Brew changes trap terrain to water without activating the trap.
         equal(1, BlastAutoTrapClearer.canDouse(new ExplosiveTrap(), Terrain.TRAP) ? 1 : 0,
@@ -468,10 +477,10 @@ public final class BlastAutoTrapClearerTest {
         gasSafe[9 + 7 * gasWidth] = true;
         equal(6 + 7 * gasWidth, BlastAutoTrapClearer.gasEscapeStep(gasTrap, gasStand,
                 gasWidth, gasSafe, 4), "retreat may begin sideways around an elbow");
-        // When only the adjacent throwing cell is visible, retreat straight back first.
+        // From the adjacent throwing cell, the open corner permits a shorter diagonal retreat.
         int closeStand = 5 + 6 * gasWidth;
         gasSafe[closeStand] = true;
-        equal(gasStand, BlastAutoTrapClearer.gasEscapeStep(gasTrap, closeStand,
+        equal(gasStand + 1, BlastAutoTrapClearer.gasEscapeStep(gasTrap, closeStand,
                 gasWidth, gasSafe, 4), "close toxic throw has an immediate escape step");
         // No diagonal escape through two impassable orthogonal neighbors.
         boolean[] blockedCorner = new boolean[gasWidth * gasWidth];
@@ -535,6 +544,18 @@ public final class BlastAutoTrapClearerTest {
         // Reusable ordinary missiles should trigger traps before wasting spare gear.
         ThrowingStone stone = new ThrowingStone();
         Dart dart = new Dart();
+        PlateArmor plate = new PlateArmor();
+        ClothArmor upgradedArmor = new ClothArmor();
+        upgradedArmor.level(1);
+        same(armor, BlastAutoTrapClearer.chooseExplosiveThrowItem(
+                Arrays.asList(dart, upgradedArmor, plate, armor), item -> false),
+                "use the lowest-tier eligible gear before consumables");
+        same(sword, BlastAutoTrapClearer.chooseExplosiveThrowItem(
+                Arrays.asList(armor, sword, large), item -> item == armor),
+                "reserve equipped or quickslotted equipment");
+        same(null, BlastAutoTrapClearer.chooseExplosiveThrowItem(
+                Arrays.asList(dart, upgradedArmor, large), item -> false),
+                "no throwable when only consumables or upgrades are available");
         same(dart, BlastAutoTrapClearer.chooseThrowItem(
                 Arrays.asList(armor, stone, large, dart), item -> false),
                 "plain infinite-durability dart is preferred");

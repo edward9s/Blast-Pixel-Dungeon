@@ -16,11 +16,13 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
 import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
+import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.MeatPie;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ForceCube;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.HeavyBoomerang;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
@@ -163,6 +165,7 @@ final class BlastAutoTrapClearer {
         if (type == BlazingTrap.class) return 3;
         if (type == ToxicTrap.class || type == ConfusionTrap.class) return GAS_MIN_DISTANCE;
         if (type == CorrosionTrap.class) return 3;
+        if (type == ExplosiveTrap.class) return new Bomb().blastExplosionRange() + 1;
         // These native traps select the closest line-of-fire character.
         if (aimedTrap(trap)) return 2;
         return -1;
@@ -172,14 +175,14 @@ final class BlastAutoTrapClearer {
     static boolean requiresAqua(Trap trap) {
         Class<?> type = trap.getClass();
         return type == FlashingTrap.class || type == GrippingTrap.class
-                || type == GatewayTrap.class || type == ExplosiveTrap.class
+                || type == GatewayTrap.class
                 || type == GnollRockfallTrap.class || type == TenguDartTrap.class;
     }
 
     /** Prefer non-activating removal of especially disruptive single-use traps too. */
     static boolean preferAqua(Trap trap) {
         Class<?> type = trap.getClass();
-        return requiresAqua(trap) || type == RockfallTrap.class
+        return requiresAqua(trap) || type == ExplosiveTrap.class || type == RockfallTrap.class
                 || type == SummoningTrap.class || type == DistortionTrap.class;
     }
 
@@ -289,6 +292,26 @@ final class BlastAutoTrapClearer {
                 int cell = trap.pos + offset;
                 if (level.insideMap(cell) && level.plants.get(cell) != null) return false;
             }
+        }
+        return true;
+    }
+
+    private static boolean safeExplosion(Hero hero, Level level, int cell) {
+        Heap landing = level.heaps.get(cell);
+        if (landing != null && landing.type != Heap.Type.HEAP) return false;
+
+        // ExplosiveTrap uses the ordinary Bomb, including Blast's radius upgrades.
+        boolean[] blast = new Bomb().blastWarningCells(cell);
+        boolean demolition = BlastSettings.testDemolition();
+        for (Heap heap : level.heaps.valueList()) {
+            if (blast[heap.pos] && BlastAutoBarricade.risksLoot(heap, demolition)) return false;
+        }
+        for (Char character : Actor.chars()) {
+            if (character == hero || !character.isAlive() || !level.insideMap(character.pos)
+                    || !blast[character.pos]) continue;
+            if (character.alignment != Char.Alignment.ENEMY
+                    || (character instanceof Mob && (!BlastAutoPlay.isAwake((Mob) character)
+                            || BlastAutoPlay.isAutoAttackExcluded((Mob) character)))) return false;
         }
         return true;
     }
@@ -491,6 +514,23 @@ final class BlastAutoTrapClearer {
                 : spareGear != null ? spareGear : BlastAutoFood.mostAbundant(foods);
     }
 
+    /** Ordinary melee weapons and armor survive the native heap explosion. */
+    static Item chooseExplosiveThrowItem(Iterable<Item> inventory, Predicate<Item> reserved) {
+        Item spare = null;
+        int lowestTier = Integer.MAX_VALUE;
+        for (Item item : inventory) {
+            if (!(item instanceof MeleeWeapon || item instanceof Armor)
+                    || item.quantity() <= 0 || item.unique || item.trueLevel() > 0
+                    || BlastAutoEquipment.isProtectedEquipment(item) || reserved.test(item)) continue;
+            int tier = item instanceof Armor ? ((Armor) item).tier : ((MeleeWeapon) item).tier;
+            if (tier < lowestTier) {
+                spare = item;
+                lowestTier = tier;
+            }
+        }
+        return spare;
+    }
+
     /** Toxic gas does not damage these items. Only use them for a direct trap throw. */
     static Item chooseToxicThrowItem(Iterable<Item> inventory, Predicate<Item> equipped) {
         Item artifact = null;
@@ -597,6 +637,22 @@ final class BlastAutoTrapClearer {
                         Math.max(GAS_ESCAPE_DISTANCE, distance + 1)) >= 0;
     }
 
+    private static boolean throwReaches(Level level, Hero hero, Trap trap, int stand, int target) {
+        Ballistica shot = new Ballistica(stand, target, Ballistica.PROJECTILE);
+        if (shot.collisionPos == target) return true;
+        if (trap == null || trap.getClass() != ExplosiveTrap.class || shot.collisionPos != hero.pos) {
+            return false;
+        }
+        // The hero can step backwards along the future projectile's path in a narrow corridor.
+        for (int i = shot.dist; i < shot.path.size(); i++) {
+            int cell = shot.path.get(i);
+            if (level.solid[cell] || (!level.passable[cell] && !level.avoid[cell])) return false;
+            if (cell == target) return true;
+            if (cell != hero.pos && Actor.findChar(cell) != null) return false;
+        }
+        return false;
+    }
+
     /** Find a reachable throwing cell with a true line of fire, even around a bend. */
     private static int nearbyStand(Level level, int trapCell, int target, int minimum,
                                    boolean gas, Trap trap, boolean[] safe, int[] distances,
@@ -617,7 +673,7 @@ final class BlastAutoTrapClearer {
                         || !level.passable[stand] || !safe[stand]
                         || distances[stand] == Integer.MAX_VALUE || distances[stand] >= shortest
                         || (target != trapCell && stand == target)) continue;
-                if (new Ballistica(stand, target, Ballistica.PROJECTILE).collisionPos != target
+                if (!throwReaches(level, hero, trap, stand, target)
                         || !standSafeForEffect(level, trap, stand)
                         || !safeAimedStand(hero, level, trapCell, stand, aimed)
                         || (gas && !hasGasRetreat(level, trapCell, stand, safe))) {
@@ -644,7 +700,7 @@ final class BlastAutoTrapClearer {
                     || !safeAimedStand(hero, level, trapCell, stand, aimed)
                     || (gas && !hasGasRetreat(level, trapCell, stand, safe))) continue;
             // Terrain and characters may stop an item before it presses the trap.
-            if (new Ballistica(stand, trapCell, Ballistica.PROJECTILE).collisionPos != trapCell) {
+            if (!throwReaches(level, hero, trap, stand, trapCell)) {
                 continue;
             }
             best = stand;
@@ -855,6 +911,7 @@ final class BlastAutoTrapClearer {
         Trap rejectedTrap = null;
         String rejectedReason = null;
         int rejectedDistance = MAX_THROW_DISTANCE + 1;
+        Item explosiveItem = null;
         for (Trap trap : traps) {
             if (aimedOnly && !aimedTrap(trap)) continue;
             int cell = trap.pos;
@@ -862,6 +919,7 @@ final class BlastAutoTrapClearer {
                     || !(level.visited[cell] || level.mapped[cell] || hero.fieldOfView[cell])) {
                 continue;
             }
+            boolean explosive = trap.getClass() == ExplosiveTrap.class;
             String reason = null;
             if (!canTrigger(trap, level.map[cell]))
                 reason = requiresAqua(trap) ? "requires-aqua" : "unsupported";
@@ -871,9 +929,17 @@ final class BlastAutoTrapClearer {
             else if (Actor.findChar(cell) != null) reason = "occupied";
             else if (level.plants.get(cell) != null) reason = "plant";
             else {
+                if (explosive && explosiveItem == null && !hero.belongings.lostInventory()) {
+                    explosiveItem = chooseExplosiveThrowItem(hero.belongings.backpack,
+                            item -> item.isEquipped(hero) || Dungeon.quickslot.contains(item));
+                }
                 AimedTargets aimed = aimedTrap(trap)
                         ? predictAimedTargets(hero, level, cell) : null;
-                if (aimed != null && !aimed.safeToFire(
+                if (explosive && explosiveItem == null) {
+                    reason = "no-throwable-item";
+                } else if (explosive && !safeExplosion(hero, level, cell)) {
+                    reason = "unsafe-explosion";
+                } else if (aimed != null && !aimed.safeToFire(
                         Math.max(6, level.viewDistance) + 0.5f,
                         Float.POSITIVE_INFINITY)) {
                     reason = "unsafe-target";
@@ -926,7 +992,7 @@ final class BlastAutoTrapClearer {
                             frost = stand >= 0;
                         }
                     }
-                    if (stand < 0) {
+                    if (stand < 0 && !explosive) {
                         // A near-door trap may have no safe direct throw position.
                         // Place a disposable item on the door first, from outside.
                         int[] preparation = doorPreparation(level, trap, safe, distances);
@@ -976,7 +1042,9 @@ final class BlastAutoTrapClearer {
         }
         Item item = null;
         if (!bestCorrosion) {
-            if (bestFrost) {
+            if (chosen.getClass() == ExplosiveTrap.class) {
+                item = explosiveItem;
+            } else if (bestFrost) {
                 item = hero.belongings.getItem(PotionOfFrost.class);
             } else {
                 Heap heap = level.heaps.get(bestTarget);
