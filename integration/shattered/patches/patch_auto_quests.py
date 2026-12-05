@@ -238,6 +238,15 @@ def patch_escape(s):
     return insert(s, anchor, methods)
 
 
+def patch_vault_final(s):
+    # Keep native warning, summoning and sealing state; skip the modal only
+    # while automatic quest progression owns the hero.
+    anchor = "\t\t\t\tShatteredPixelDungeon.runOnRenderThread(new Callback() {"
+    return replace(s, anchor,
+                   "\t\t\t\tif (!com.spd.blast.BlastAutoQuests.automaticTransition(hero))\n"
+                   + anchor)
+
+
 def patch(root):
     files = {
         "actors/mobs/npcs/Ghost.java": patch_ghost,
@@ -250,6 +259,7 @@ def patch(root):
         "levels/MiningLevel.java": patch_mining,
         "levels/CityLevel.java": patch_city,
         "items/quest/EscapeCrystal.java": patch_escape,
+        "levels/rooms/quest/vault/VaultFinalRoom.java": patch_vault_final,
     }
     updates = {root / p: fn((root / p).read_text(encoding="utf-8")) for p, fn in files.items()}
     for p, s in updates.items():

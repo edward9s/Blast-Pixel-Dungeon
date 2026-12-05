@@ -9,6 +9,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Imp;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Wandmaker;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultTokenDoor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultMirror;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.quest.vault.VaultBossElemental;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -176,6 +177,79 @@ public final class BlastAutoQuests {
     static boolean vaultActive() {
         return Dungeon.hero != null && automaticTransition(Dungeon.hero)
                 && Dungeon.level instanceof VaultLevel;
+    }
+
+    /** Native vault milestones; combat and collection still own their actions. */
+    static final class VaultObjective {
+        final int cell;
+        final int radius;
+
+        VaultObjective(int cell, int radius) {
+            this.cell = cell;
+            this.radius = radius;
+        }
+
+        int goal(Hero hero, Level level, boolean[] safe, int[] distances) {
+            int best = -1;
+            int shortest = Integer.MAX_VALUE;
+            int width = level.width();
+            for (int dy = -radius; dy <= radius; dy++) {
+                for (int dx = -radius; dx <= radius; dx++) {
+                    int x = cell % width + dx;
+                    if (x <= 0 || x >= width - 1) continue;
+                    int candidate = cell + dy * width + dx;
+                    if (!level.insideMap(candidate) || !level.passable[candidate]
+                            || !safe[candidate] || (radius == 3 && candidate == hero.pos)
+                            || (radius == 1 && candidate == cell)
+                            || distances[candidate] >= shortest) continue;
+                    best = candidate;
+                    shortest = distances[candidate];
+                }
+            }
+            return best;
+        }
+    }
+
+    static VaultObjective vaultObjective(Hero hero) {
+        if (!vaultActive() || hero.rooted || hero.flying
+                || hero.belongings.lostInventory() || BlastAutoClear.returning(hero)) return null;
+        VaultLevel level = (VaultLevel) Dungeon.level;
+        if (level.locked) return null;
+        VaultFinalRoom room = (VaultFinalRoom) level.room(VaultFinalRoom.class);
+        if (room == null) throw new IllegalStateException("Vault has no final room");
+
+        for (Mob mob : level.mobs) {
+            if (!mob.isAlive() || !(mob instanceof VaultTokenDoor)) continue;
+            DwarfToken tokens = hero.belongings.getItem(DwarfToken.class);
+            // Before the threshold, ordinary exploration and pickup collect tokens.
+            return tokens != null && tokens.quantity() >= 10
+                    ? new VaultObjective(mob.pos, 1) : null;
+        }
+        for (Mob mob : level.mobs) {
+            if (mob.isAlive() && mob instanceof VaultMirror && ((VaultMirror) mob).reward != null)
+                return new VaultObjective(mob.pos, 1);
+        }
+        // Native processHeroStep summons the elemental within three cells of
+        // the treasure door. Never unlock that door or skip the boss.
+        if (!room.elementalWasSummoned())
+            return new VaultObjective(level.pointToCell(room.lockedDoor), 3);
+
+        if (hero.belongings.getItem(ImpStatue.class) == null) {
+            for (Heap heap : level.heaps.valueList()) {
+                if (!room.inside(level.cellToPoint(heap.pos))) continue;
+                for (Item item : heap.items) {
+                    if (item instanceof ImpStatue) return new VaultObjective(heap.pos, 0);
+                }
+            }
+        } else {
+            // Reveal the final rewards before finishVault chooses one and exits.
+            for (Heap heap : level.heaps.valueList()) {
+                if (heap.type == Heap.Type.HEAP && room.inside(level.cellToPoint(heap.pos))
+                        && !(heap.seen || hero.fieldOfView[heap.pos]))
+                    return new VaultObjective(heap.pos, 0);
+            }
+        }
+        return null;
     }
 
     static int rewardPriority(Item item) {
