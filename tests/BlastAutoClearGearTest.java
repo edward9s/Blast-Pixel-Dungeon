@@ -15,6 +15,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfAccuracy;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfArcana;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
@@ -127,6 +128,20 @@ public final class BlastAutoClearGearTest {
         check(BlastAutoClearGear.cleanse(hero) && scroll.target == ring
                         && scroll.reads == 1 && !hero.belongings.contains(scroll),
                 "One scroll cleanses one preferred ring ahead of a spare wand");
+
+        for (Ring spare : new Ring[]{new RingOfArcana(), new RingOfForce()}) {
+            hero = hero();
+            scroll = new TestScroll();
+            RingOfMight might = new RingOfMight();
+            might.level(3);
+            might.cursed = spare.cursed = true;
+            hero.belongings.backpack.items.add(scroll);
+            hero.belongings.backpack.items.add(might);
+            hero.belongings.backpack.items.add(spare);
+            check(BlastAutoClearGear.cleanse(hero) && scroll.target == spare
+                            && scroll.reads == 1 && !spare.cursed && might.cursed,
+                    "Cleanse Arcana or Force without spending a scroll on an ordinary cursed ring");
+        }
     }
 
     private static void checkArtifactPriority() {
@@ -327,10 +342,11 @@ public final class BlastAutoClearGearTest {
         RingOfMight might = new RingOfMight();
         force.cursed = might.cursed = arcana.cursed = true;
         might.level(3);
-        for (Item item : new Item[]{force, might, arcana}) {
-            check(BlastAutoClearGear.cleansePriority(hero, item) == 0,
-                    "Ordinary rings do not use Remove Curse, even when upgraded or equipped");
-        }
+        check(BlastAutoClearGear.cleansePriority(hero, arcana)
+                        > BlastAutoClearGear.cleansePriority(hero, force)
+                        && BlastAutoClearGear.cleansePriority(hero, force) > 0
+                        && BlastAutoClearGear.cleansePriority(hero, might) == 0,
+                "Cleanse equipped Arcana first, then spare Force, never ordinary Might");
 
         arcana.cursed = false;
         RingOfWealth wealth = new RingOfWealth();

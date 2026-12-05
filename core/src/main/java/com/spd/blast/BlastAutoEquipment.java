@@ -169,7 +169,7 @@ final class BlastAutoEquipment {
             return canSell ? Pickup.SELL : Pickup.SKIP;
         }
         if (roseSpare(hero, item)) return Pickup.KEEP;
-        if (canSell && isObsoleteStarter(hero, item)) return Pickup.SELL;
+        if (canSell && isPlainDowngrade(hero, item)) return Pickup.SELL;
         if (worthPickingWithoutAlchemize(
                 item, hero.belongings, hero.belongings.armor(), hero.STR())) return Pickup.KEEP;
         return canSell && isSaleCandidate(hero, item) ? Pickup.SELL : Pickup.SKIP;
@@ -255,18 +255,22 @@ final class BlastAutoEquipment {
         }
         return item instanceof MeleeWeapon
                 && (isRedundant(item, hero.belongings.weapon(), hero.STR())
-                    || isObsoleteStarter(hero, item));
+                    || isPlainDowngrade(hero, item));
     }
 
-    /** Plain tier-one weapons follow the same comparison that picked their replacement. */
-    private static boolean isObsoleteStarter(Hero hero, Item item) {
+    /** Plain spares can be sold after the same comparison used for equipping. */
+    private static boolean isPlainDowngrade(Hero hero, Item item) {
         if (!(item instanceof MeleeWeapon)) return false;
-        MeleeWeapon starter = (MeleeWeapon) item;
+        MeleeWeapon spare = (MeleeWeapon) item;
         KindOfWeapon equipped = hero.belongings.weapon();
-        return starter.tier == 1 && starter.trueLevel() == 0 && !starter.unique
-                && starter.enchantment == null && starter.augment == Weapon.Augment.NONE
-                && equipped instanceof MeleeWeapon
-                && betterWeapon(hero, (MeleeWeapon) equipped, starter);
+        if (!(equipped instanceof MeleeWeapon) || spare.trueLevel() != 0 || spare.unique
+                || spare.enchantment != null || spare.augment != Weapon.Augment.NONE
+                || spare.masteryPotionBonus) return false;
+        MeleeWeapon worn = (MeleeWeapon) equipped;
+        return spare.tier <= worn.tier
+                && (spare.tier == 1 || (weaponReach(spare) <= weaponReach(worn)
+                    && weaponDelay(spare) >= weaponDelay(worn)))
+                && betterWeapon(hero, worn, spare);
     }
 
     /** Explain the two failed routes for floor gear already rejected by pickup(). */
@@ -481,7 +485,7 @@ final class BlastAutoEquipment {
             if (item.quantity() != 1 || item.isEquipped(hero) || item.unique
                     || Dungeon.quickslot.contains(item)) continue;
             if (autoClear && BlastAutoClearGear.deferRing(item)) {
-                if (canDefer && ringToDefer == null) ringToDefer = item;
+                if (canDefer && (!item.cursed || canDeferCursedGear) && ringToDefer == null) ringToDefer = item;
                 continue;
             }
             if (autoClear && isCursed(item)) {

@@ -54,9 +54,10 @@ final class BlastAutoClearGear {
     }
 
     static int cleansePriority(Hero hero, Item item) {
-        if (!item.cursed || (item instanceof Ring && ringPriority(item) == 0)) return 0;
+        if (!item.cursed || (item instanceof Ring && ringPriority(item) == 0 && !deferRing(item))) return 0;
         if (item instanceof Artifact || item instanceof Ring || item instanceof Wand) {
             if (item.isEquipped(hero)) return 5;
+            if (deferRing(item)) return 2;
             if (needsIdentification(item)) return 4;
             if (item instanceof Artifact || item instanceof Ring) return 3;
             return valuableCursedGear(hero, item) ? 2 : 1;
