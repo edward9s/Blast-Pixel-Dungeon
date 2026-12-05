@@ -1205,7 +1205,7 @@ public final class BlastAutoPlay {
                 && !BlastAutoClear.returning(hero)
                 && hero.belongings.backpack.items.size() >= hero.belongings.backpack.capacity()
                 && BlastAutoEquipment.hasSellableSpares(hero)
-                && BlastAutoShop.finishShopping(hero, idleSafe, idleDistances)) {
+                && BlastAutoShop.finishShopping(hero, idleSafe, idleDistances) == BlastAutoShop.Result.ACTION) {
             debugDecision = "auto-clear-shop";
             progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
             roaming.clearDestination();
@@ -1403,6 +1403,10 @@ public final class BlastAutoPlay {
                 roaming.clearDestination();
                 debugDecision = clearAction == BlastAutoClear.Action.FALL ? "auto-clear-fall" : "auto-clear";
                 progress.intent(BlastAutoProgressGuard.Intent.TRAVEL);
+                if (clearAction == BlastAutoClear.Action.SHOP_BLOCKED) {
+                    debugDecision = "auto-clear-shop-blocked";
+                    return false;
+                }
                 if (clearAction == BlastAutoClear.Action.SHOP) {
                     debugDecision = "auto-clear-shop";
                     return hero.curAction == null;

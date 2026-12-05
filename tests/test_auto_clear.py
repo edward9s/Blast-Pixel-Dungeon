@@ -91,15 +91,16 @@ class AutoClearTests(unittest.TestCase):
     def test_final_shopping_before_any_main_floor_descent(self):
         shop = (JAVA / "BlastAutoShop.java").read_text(encoding="utf-8")
         gear = (JAVA / "BlastAutoEquipment.java").read_text(encoding="utf-8")
-        self.assertIn("!returning && BlastAutoShop.finishShopping(hero, safe, distances)", CLEAR)
+        self.assertIn("BlastAutoShop.finishShopping(hero, safe, distances)", CLEAR)
+        self.assertIn("if (shopping == BlastAutoShop.Result.BLOCKED) return Action.SHOP_BLOCKED;", CLEAR)
         self.assertLess(CLEAR.index("!returning && !explored"),
                         CLEAR.index("BlastAutoShop.finishShopping(hero"))
         self.assertLess(CLEAR.index("BlastAutoShop.finishShopping(hero"),
                         CLEAR.index("return approachWell(hero"))
         self.assertLess(CLEAR.index("BlastAutoShop.finishShopping(hero"),
                         CLEAR.index("for (LevelTransition transition : level.transitions)"))
-        self.assertIn("return chooseAction(hero, safe, distances, false);", shop)
-        self.assertIn("return chooseAction(hero, safe, distances, true);", shop)
+        self.assertIn("return chooseAction(hero, safe, distances, false, autoDescent) == Result.ACTION;", shop)
+        self.assertIn("return chooseAction(hero, safe, distances, true, true);", shop)
         self.assertIn("if (!inside && !revisit)", shop)
         self.assertIn("inside && BlastAutoEquipment.sellSpares(hero, shop)", shop)
         self.assertIn("!inside && BlastAutoEquipment.hasSellableSpares(hero)", shop)
