@@ -247,51 +247,12 @@ def patch_vault_final(s):
                    + anchor)
 
 
-def patch_vault_door(s):
-    effect = span(s, "\t\t\t\t\t\t\t\t\tc.sprite.operate(pos);",
-                  "\t\t\t\t\t\t\t\t\ttokens.detachAll(h.belongings.backpack);")
-    s = replace(s, effect, "\t\t\t\t\t\t\t\t\tunlock(h, tokens);")
-    body = dedent(effect).replace("c.sprite.operate(pos);", "hero.sprite.operate(pos);")
-    body = body.replace("VaultTokenDoor.this.destroy();", "destroy();")
-    body = body.replace("h.belongings.backpack", "hero.belongings.backpack")
-    return insert(s, "\t@Override\n\tpublic boolean interact(Char c) {",
-                  "\tprivate void unlock(Hero hero, Item tokens) {\n" + indent(body, "\t\t")
-                  + "\n\t}\n" + r"""
-    public boolean autoUnlock(Hero hero) {
-        Item tokens = hero.belongings.getItem(DwarfToken.class);
-        if (!canInteract(hero) || tokens == null || tokens.quantity() < 10) return false;
-        unlock(hero, tokens);
-        return true;
-    }
-""")
-
-
-def patch_vault_mirror(s):
-    effect = span(s, "\t\t\t\t\t\t\t\t\tif (reward.doPickUp((Hero) c)) {",
-                  "\t\t\t\t\t\t\t\t\treward = null;")
-    s = replace(s, effect, "\t\t\t\t\t\t\t\t\tcollectReward((Hero) c);")
-    body = dedent(effect).replace("if (reward.doPickUp((Hero) c)) {",
-                                  "boolean picked = reward.doPickUp(hero);\nif (picked) {")
-    body = body.replace("drop(reward, c.pos)", "drop(reward, hero.pos)")
-    return insert(s, "\t@Override\n\tpublic boolean interact(Char c) {",
-                  "\tprivate boolean collectReward(Hero hero) {\n" + indent(body, "\t\t")
-                  + "\n\t\treturn picked;\n\t}\n" + r"""
-    public boolean autoCollect(Hero hero) {
-        if (!canInteract(hero) || reward == null) return false;
-        if (!collectReward(hero)) hero.spendAndNext(TICK);
-        return true;
-    }
-""")
-
-
 def patch(root):
     files = {
         "actors/mobs/npcs/Ghost.java": patch_ghost,
         "actors/mobs/npcs/Wandmaker.java": patch_wandmaker,
         "actors/mobs/npcs/Blacksmith.java": patch_blacksmith,
         "actors/mobs/npcs/Imp.java": patch_imp,
-        "actors/mobs/npcs/VaultTokenDoor.java": patch_vault_door,
-        "actors/mobs/npcs/VaultMirror.java": patch_vault_mirror,
         "windows/WndSadGhost.java": lambda s: patch_reward(s, "ghost"),
         "windows/WndWandmaker.java": lambda s: patch_reward(s, "wandmaker", True),
         "levels/CavesLevel.java": patch_caves,

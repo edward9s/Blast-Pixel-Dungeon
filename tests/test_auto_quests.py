@@ -80,6 +80,14 @@ class AutoQuestTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_vault_final("class VaultFinalRoom {}")
 
+    def test_vault_npc_actions_are_defined_by_overlays(self):
+        npcs = ROOT / "core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/actors/mobs/npcs"
+        for filename, method in (("VaultTokenDoor.java", "autoUnlock"), ("VaultMirror.java", "autoCollect")):
+            with self.subTest(filename=filename):
+                source = (npcs / filename).read_text(encoding="utf-8")
+                self.assertEqual(1, source.count(f"boolean {method}(Hero hero)"))
+                self.assertNotIn(f'"actors/mobs/npcs/{filename}"', PATCH)
+
     def test_missing_native_anchor_fails(self):
         with self.assertRaises(ValueError):
             patch_reward("class WndSadGhost {}", "ghost")

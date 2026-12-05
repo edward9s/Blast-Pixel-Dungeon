@@ -91,7 +91,7 @@ public final class BlastAutoInteract {
             throw new IllegalArgumentException("Invalid auto-interaction distance map");
         }
 
-        // Use the native interaction effects without opening dialogs.
+        // Run the vault interaction effects without opening dialogs.
         // Approach only when the token threshold or an unclaimed reward is present.
         for (Mob mob : level.mobs) {
             boolean ready = mob instanceof VaultTokenDoor
@@ -111,11 +111,11 @@ public final class BlastAutoInteract {
                     if (!((VaultTokenDoor) mob).autoUnlock(hero))
                         throw new IllegalStateException("Vault token door became unavailable");
                     if (BlastAutoQuests.vaultActive()) planDoorEntry(hero, mob.pos);
-                    hero.spendAndNext(Actor.TICK);
                 } else {
                     if (!((VaultMirror) mob).autoCollect(hero))
                         throw new IllegalStateException("Vault mirror reward became unavailable");
                 }
+                hero.spendAndNext(Actor.TICK);
             } else {
                 hero.curAction = new HeroAction.Move(
                         BlastAutoPlay.firstStep(candidate, safe, distances));
