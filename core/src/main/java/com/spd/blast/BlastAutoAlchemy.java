@@ -38,6 +38,7 @@ import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Rotberry;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Starflower;
@@ -431,6 +432,20 @@ final class BlastAutoAlchemy {
         return missing > 0 ? null : fuel;
     }
 
+    /** Reserve the recipe ingredient and the normal levitation stock before using surplus as fuel. */
+    static int surplusLevitation(int quantity) {
+        return Math.max(0, quantity - LEVITATION_RESERVE - 1);
+    }
+
+    private static boolean knownDouseableTrap(Hero hero) {
+        Level level = Dungeon.level;
+        for (Trap trap : level.traps.valueList()) {
+            if (BlastAutoSpecialRooms.knownCell(level, hero, trap.pos)
+                    && BlastAutoTrapClearer.canDouse(trap, level.map[trap.pos])) return true;
+        }
+        return false;
+    }
+
     private static boolean brew(Hero hero, boolean potKnown, AlchemistsToolkit toolkit,
                                 ArrayList<Seed> seeds, Recipe recipe, ArrayList<Item> ingredients,
                                 int nextCost) {
@@ -446,12 +461,35 @@ final class BlastAutoAlchemy {
         // Prefer spending existing energy. Only make up the shortfall from seeds.
         ArrayList<Seed> fuel = energySeeds(cost - Dungeon.energy - portable,
                 seeds, ingredients);
+        // In auto-clear, prevent a known trap from starving Aqua restock when seed fuel
+        // is exhausted. Plan the entire batch first, preserving two levitation potions.
+        PotionOfLevitation levitationFuel = null;
+        int fuelPotions = 0, potionEnergy = 0;
+        if (fuel == null && recipe == CLOUDS && potKnown && BlastSettings.autoClear()
+                && needsRestock(hero.belongings.getItem(AquaBrew.class), LOW_STOCK)
+                && knownDouseableTrap(hero)) {
+            levitationFuel = (PotionOfLevitation) ingredients.get(0);
+            if (!Dungeon.quickslot.contains(levitationFuel)) {
+                potionEnergy = levitationFuel.energyVal() / levitationFuel.quantity();
+                int surplus = surplusLevitation(levitationFuel.quantity());
+                if (potionEnergy > 0) {
+                    for (int n = 1; n <= surplus; n++) {
+                        fuel = energySeeds(cost - Dungeon.energy - portable - n * potionEnergy,
+                                seeds, ingredients);
+                        if (fuel != null) {
+                            fuelPotions = n;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
         if (fuel == null) {
             if (restock != null) restock.blocked("insufficient-energy");
             return false;
         }
 
-        int plannedEnergy = Dungeon.energy;
+        int plannedEnergy = Dungeon.energy + fuelPotions * potionEnergy;
         for (Seed seed : fuel) plannedEnergy += seed.energyVal() / seed.quantity();
         boolean useToolkit = toolkit != null && shouldUseToolkit(potKnown, plannedEnergy, portable, cost);
         if (useToolkit && prepareToolkit(hero, toolkit)) return true;
@@ -472,6 +510,13 @@ final class BlastAutoAlchemy {
         for (Seed seed : fuel) {
             Item consumed = seed.detach(hero.belongings.backpack);
             Dungeon.energy += consumed.energyVal();
+        }
+        for (int n = 0; n < fuelPotions; n++) {
+            Item consumed = levitationFuel.detach(hero.belongings.backpack);
+            Dungeon.energy += consumed.energyVal();
+        }
+        if (fuelPotions > 0) {
+            BlastLog.debug("auto-alchemy action=energize-levitation quantity=" + fuelPotions);
         }
         spendEnergy(cost, useToolkit ? toolkit : null);
         if (!result.collect()) {

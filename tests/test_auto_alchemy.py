@@ -58,6 +58,19 @@ class AutoAlchemyTests(unittest.TestCase):
         self.assertIn("Item.updateQuickslot()", source)
         self.assertIn("hero.spendAndNext(Actor.TICK)", source)
 
+    def test_aqua_surplus_fuel_is_scoped_and_planned(self):
+        source = ALCHEMY.read_text(encoding="utf-8")
+        self.assertIn("quantity - LEVITATION_RESERVE - 1", source)
+        self.assertIn("fuel == null && recipe == CLOUDS && potKnown && BlastSettings.autoClear()", source)
+        self.assertIn("needsRestock(hero.belongings.getItem(AquaBrew.class), LOW_STOCK)", source)
+        self.assertIn("knownDouseableTrap(hero)", source)
+        self.assertIn("!Dungeon.quickslot.contains(levitationFuel)", source)
+        self.assertIn("n <= surplus", source)
+        self.assertIn("Dungeon.energy + fuelPotions * potionEnergy", source)
+        self.assertLess(source.index("if (fuel == null) {"), source.index("recipe.brew(ingredients)"))
+        self.assertLess(source.index("levitationFuel.detach(hero.belongings.backpack)"),
+                        source.index("spendEnergy(cost, useToolkit ? toolkit : null)"))
+
     def test_native_toolkit_warmup_gate_patch(self):
         fixture = ("class AlchemistsToolkit {\n"
                    "\t\t\t\t\t\t\tDungeon.energy -= 6;\n"
