@@ -12,6 +12,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
@@ -181,7 +182,7 @@ final class BlastAutoClearGear {
 
         Artifact best = null;
         for (Item item : hero.belongings.backpack.items) {
-            if (!(item instanceof Artifact) || item.cursed
+            if (!(item instanceof Artifact) || item instanceof DriedRose || item.cursed
                     || (Dungeon.level instanceof VaultLevel && !item.unique)
                     || (equipped != null && item.getClass() == equipped.getClass())
                     || (misc != null && item.getClass() == misc.getClass())) continue;
