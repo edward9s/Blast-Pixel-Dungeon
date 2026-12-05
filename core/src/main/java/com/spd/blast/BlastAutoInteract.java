@@ -98,14 +98,19 @@ public final class BlastAutoInteract {
                     && hero.belongings.getItem(DwarfToken.class) != null
                     && hero.belongings.getItem(DwarfToken.class).quantity() >= 10;
             ready |= mob instanceof VaultMirror && ((VaultMirror) mob).reward != null;
-            if (!ready || !mob.isAlive() || !hero.fieldOfView[mob.pos]
-) continue;
+            if (!ready || !mob.isAlive()) continue;
+            boolean discovered = hero.fieldOfView[mob.pos]
+                    || (BlastAutoQuests.vaultActive()
+                        && (level.visited[mob.pos] || level.mapped[mob.pos]
+                            || level.adjacent(hero.pos, mob.pos)));
+            if (!discovered) continue;
             int candidate = nearestStand(level, mob.pos, false, safe, distances);
             if (candidate < 0) continue;
             if (hero.pos == candidate) {
                 if (mob instanceof VaultTokenDoor) {
                     if (!((VaultTokenDoor) mob).autoUnlock(hero))
                         throw new IllegalStateException("Vault token door became unavailable");
+                    if (BlastAutoQuests.vaultActive()) planDoorEntry(hero, mob.pos);
                 } else {
                     if (!((VaultMirror) mob).autoCollect(hero))
                         throw new IllegalStateException("Vault mirror reward became unavailable");

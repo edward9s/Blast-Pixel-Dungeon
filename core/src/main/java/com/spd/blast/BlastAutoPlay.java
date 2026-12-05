@@ -1272,6 +1272,10 @@ public final class BlastAutoPlay {
             return hero.curAction == null;
         }
 
+        // Advance explicit vault milestones before incidental exploration.
+        if (chooseVaultProgress(hero, safe, distances, specialBarriers))
+            return hero.curAction == null;
+
         // Open discovered tombs; spawned wraiths go to the existing combat AI.
         debugDecision = "grave";
         BlastAutoSpecialRooms.Action grave =
@@ -2004,6 +2008,43 @@ public final class BlastAutoPlay {
                     && !isAutoAttackExcluded(mob)) return true;
         }
         return false;
+    }
+
+    private static boolean chooseVaultProgress(Hero hero, boolean[] safe, int[] distances,
+                                               boolean[] specialBarriers) {
+        BlastAutoQuests.VaultObjective objective = BlastAutoQuests.vaultObjective(hero);
+        if (objective == null) return false;
+        Level level = Dungeon.level;
+        boolean[] route = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.VAULT);
+        int[] routeDistances = navigationDistances(hero.pos, safe, distances, route);
+        int goal = objective.goal(hero, level, route, routeDistances);
+        if (goal == hero.pos) return false;
+        if (goal >= 0) {
+            roaming.clearDestination();
+            debugDecision = "vault-objective";
+            progress.intent(BlastAutoProgressGuard.Intent.VAULT);
+            hero.curAction = new HeroAction.Move(firstStep(goal, route, routeDistances));
+            return true;
+        }
+
+        // Only the active quest may plan through unexplored floor. Reuse the
+        // existing hazard forecast and execute only the next checked step.
+        boolean[] planned = safeCells(hero, BlastAutoEnvironment.activeHazards(level, true),
+                specialBarriers, false, false, true, cell -> level.passable[cell]);
+        for (int cell = 0; cell < planned.length; cell++) {
+            if (cell != hero.pos && !level.passable[cell]) planned[cell] = false;
+        }
+        planned = progress.safeFor(planned, hero.pos, BlastAutoProgressGuard.Intent.VAULT);
+        PathFinder.buildDistanceMap(hero.pos, planned);
+        goal = objective.goal(hero, level, planned, PathFinder.distance);
+        if (goal < 0 || goal == hero.pos) return false;
+        BlastAutoVault.TimedRoutes routes = BlastAutoVault.timedRoutes(hero, level, planned);
+        int step = BlastAutoVault.sentryApproachStep(hero, level, planned, routes);
+        if (step < 0) step = routes.toward(hero.pos, goal, planned);
+        if (step < 0) return false;
+        roaming.clearDestination();
+        queueTimedVaultStep(hero, step);
+        return true;
     }
 
     private static int vaultTimedStep(Hero hero, int goal) {

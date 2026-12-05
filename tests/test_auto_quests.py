@@ -1,7 +1,7 @@
 from pathlib import Path
 import unittest
 
-from integration.shattered.patches.patch_auto_quests import patch_reward, patch_mining, patch_caves
+from integration.shattered.patches.patch_auto_quests import patch_reward, patch_mining, patch_caves, patch_vault_final
 
 ROOT = Path(__file__).resolve().parents[1]
 JAVA = ROOT / "core/src/main/java/com/spd/blast"
@@ -54,6 +54,31 @@ class AutoQuestTests(unittest.TestCase):
         self.assertIn("BlastAutoQuests.reserveVaultSpace(hero, item)", PICKUP)
         self.assertIn("item instanceof ImpStatue) return 8", PICKUP)
         self.assertIn("item instanceof DwarfToken) return 7", PICKUP)
+
+    def test_vault_progress_has_explicit_objectives(self):
+        interact = (JAVA / "BlastAutoInteract.java").read_text(encoding="utf-8")
+        self.assertIn("level.visited[mob.pos] || level.mapped[mob.pos]", interact)
+        self.assertIn("planDoorEntry(hero, mob.pos)", interact)
+        objective = QUESTS.split("static VaultObjective vaultObjective(Hero hero)", 1)[1].split(
+            "static int rewardPriority", 1)[0]
+        self.assertIn("tokens.quantity() >= 10", objective)
+        self.assertIn("mob instanceof VaultMirror", objective)
+        self.assertIn("level.pointToCell(room.lockedDoor), 3", objective)
+        self.assertIn("if (level.locked) return null", objective)
+        self.assertIn("item instanceof ImpStatue", objective)
+        self.assertLess(PLAY.index("BlastAutoInteract.chooseAction(hero"),
+                        PLAY.index("chooseVaultProgress(hero, safe, distances, specialBarriers)"))
+        self.assertLess(PLAY.index("chooseVaultProgress(hero, safe, distances, specialBarriers)"),
+                        PLAY.index("chooseTimedVaultAction(hero)"))
+        self.assertIn("routes.toward(hero.pos, goal, planned)", PLAY)
+
+    def test_vault_warning_only_blocks_manual_play(self):
+        anchor = "\t\t\t\tShatteredPixelDungeon.runOnRenderThread(new Callback() {"
+        result = patch_vault_final(anchor)
+        self.assertIn("!com.spd.blast.BlastAutoQuests.automaticTransition(hero)", result)
+        self.assertIn(anchor, result)
+        with self.assertRaises(ValueError):
+            patch_vault_final("class VaultFinalRoom {}")
 
     def test_missing_native_anchor_fails(self):
         with self.assertRaises(ValueError):
