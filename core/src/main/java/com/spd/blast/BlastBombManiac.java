@@ -295,6 +295,16 @@ public final class BlastBombManiac extends Buff {
         return true;
     }
 
+    boolean blastAutoDemolishSentry(int destination, BlastDemolition.SentryBomb bomb) {
+        if (!BlastAutoQuests.vaultActive() || BlastRemoteBomb.isTimedMode()) return false;
+        if (BlastSettings.testRemoteThrow()) return throwAt(destination, true, bomb, false);
+        if (!bomb.canDemolish(Dungeon.hero.pos)) return false;
+        if (placeBomb(true, bomb) == null) return false;
+        detonateAutoBomb(bomb);
+        Dungeon.hero.spendAndNext(1f);
+        return true;
+    }
+
     boolean blastAutoThrowAndDetonate(int destination, int bombIndex) {
         if (!BlastSettings.testAutoPlay() || !BlastSettings.testRemoteThrow()
                 || BlastRemoteBomb.isTimedMode()) {
@@ -317,6 +327,11 @@ public final class BlastBombManiac extends Buff {
 
     private boolean throwAt(int destination, boolean autoDetonate, int bombIndex,
                             boolean demolishChest) {
+        return throwAt(destination, autoDetonate, bombAt(bombIndex), demolishChest);
+    }
+
+    private boolean throwAt(int destination, boolean autoDetonate, final Bomb bomb,
+                            boolean demolishChest) {
         final Hero hero = Dungeon.hero;
         final boolean timed = BlastRemoteBomb.isTimedMode();
         if (!aimedThrowEnabled() || hero == null
@@ -327,10 +342,12 @@ public final class BlastBombManiac extends Buff {
             GLog.w(BlastMessages.get("remote_bomb.capacity_required"));
             return false;
         }
-        final Bomb bomb = bombAt(bombIndex);
         bomb.blastSetManiacCharge(true);
         final int cell = bomb.throwPos(hero, destination);
         if (!Dungeon.level.insideMap(cell)) return false;
+        final BlastDemolition.SentryBomb sentryBomb = bomb instanceof BlastDemolition.SentryBomb
+                ? (BlastDemolition.SentryBomb) bomb : null;
+        if (sentryBomb != null && !sentryBomb.canDemolish(cell)) return false;
 
         hero.sprite.zap(cell);
         hero.busy();
@@ -339,6 +356,10 @@ public final class BlastBombManiac extends Buff {
         Callback finish = new Callback() {
             @Override
             public void call() {
+                if (sentryBomb != null && (Dungeon.hero != hero || !sentryBomb.canDemolish(cell))) {
+                    if (Dungeon.hero == hero) hero.spendAndNext(1f);
+                    return;
+                }
                 if (activeBombs == Integer.MAX_VALUE) {
                     throw new IllegalStateException("Active bomb overflow");
                 }
@@ -422,6 +443,10 @@ public final class BlastBombManiac extends Buff {
     }
 
     private Bomb placeBomb(boolean automatic, int bombIndex) {
+        return placeBomb(automatic, bombAt(bombIndex));
+    }
+
+    private Bomb placeBomb(boolean automatic, Bomb bomb) {
         Hero hero = Dungeon.hero;
         if ((!automatic && aimedThrowEnabled()) || target != hero || hero == null
                 || (!hero.ready && !BlastSettings.testAutoPlay())
@@ -438,7 +463,6 @@ public final class BlastBombManiac extends Buff {
         if (activeBombs == Integer.MAX_VALUE) {
             throw new IllegalStateException("Active bomb overflow");
         }
-        Bomb bomb = bombAt(bombIndex);
         bomb.blastSetManiacCharge(true);
         activeBombs++;
         bomb.blastThrowLit(cell);
