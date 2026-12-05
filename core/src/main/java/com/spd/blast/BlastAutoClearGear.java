@@ -54,7 +54,8 @@ final class BlastAutoClearGear {
     static int cleansePriority(Hero hero, Item item) {
         if (!item.cursed || (item instanceof Ring && ringPriority(item) == 0)) return 0;
         if (item instanceof Artifact || item instanceof Ring || item instanceof Wand) {
-            if (item.isEquipped(hero)) return 4;
+            if (item.isEquipped(hero)) return 5;
+            if (item instanceof TimekeepersHourglass) return 4;
             if (item instanceof Artifact || item instanceof Ring) return 3;
             return valuableCursedGear(hero, item) ? 2 : 1;
         }
@@ -187,6 +188,11 @@ final class BlastAutoClearGear {
                     || (equipped != null && item.getClass() == equipped.getClass())
                     || (misc != null && item.getClass() == misc.getClass())) continue;
             Artifact candidate = (Artifact) item;
+            // Future shops check identification when they generate sandbags.
+            if (candidate instanceof TimekeepersHourglass && !candidate.isIdentified()
+                    && !(replace instanceof DriedRose)) {
+                return equip(hero, candidate, replace);
+            }
             int priority = artifactPriority(hero, candidate);
             if (priority > threshold) {
                 best = candidate;

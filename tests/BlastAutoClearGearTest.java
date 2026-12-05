@@ -104,6 +104,8 @@ public final class BlastAutoClearGearTest {
 
         @Override protected void onItemSelected(Item item) {
             target = item;
+            item.cursed = false;
+            item.cursedKnown = true;
         }
 
         @Override public void readAnimation() {
@@ -152,6 +154,40 @@ public final class BlastAutoClearGearTest {
                 "The relevant talents allow replacement");
     }
 
+    private static void checkHourglassIdentification() {
+        for (boolean cursed : new boolean[]{false, true}) {
+            Hero hero = hero();
+            AlchemistsToolkit toolkit = new AlchemistsToolkit();
+            EtherealChains chains = new EtherealChains();
+            hero.belongings.artifact = toolkit;
+            hero.belongings.misc = chains;
+            hero.belongings.ring = new RingOfHaste();
+
+            TimekeepersHourglass hourglass = new TimekeepersHourglass();
+            hourglass.cursed = cursed;
+            hero.belongings.backpack.items.add(hourglass);
+            if (cursed) {
+                HornOfPlenty horn = new HornOfPlenty();
+                horn.cursed = true;
+                hero.belongings.backpack.items.add(0, horn);
+                check(!BlastAutoClearGear.equipAccessories(hero) && !hourglass.isIdentified(),
+                        "Do not equip a cursed hourglass before cleansing");
+                TestScroll scroll = new TestScroll();
+                hero.belongings.backpack.items.add(scroll);
+                check(BlastAutoClearGear.cleanse(hero) && scroll.target == hourglass
+                                && !hourglass.cursed && !hourglass.isIdentified(),
+                        "Cleanse the hourglass before spare artifacts and leave identification to native equip");
+            }
+            check(BlastAutoClearGear.equipAccessories(hero) && hourglass.isEquipped(hero)
+                            && hourglass.isIdentified(),
+                    "Equip and identify the hourglass even when its normal priority is lower");
+            check(BlastAutoClearGear.equipAccessories(hero) && chains.isEquipped(hero)
+                            && !hourglass.isEquipped(hero) && hourglass.isIdentified(),
+                    "Restore normal accessory priority once the hourglass is identified");
+            check(!BlastAutoClearGear.equipAccessories(hero), "Do not repeatedly equip the identified hourglass");
+        }
+    }
+
     private static void checkDriedRoseRequiresManualEquip() {
         Hero hero = hero();
         DriedRose rose = new DriedRose() {
@@ -172,6 +208,14 @@ public final class BlastAutoClearGearTest {
         check(BlastAutoClearGear.equipAccessories(hero) && horn.isEquipped(hero)
                         && hero.belongings.backpack.items.contains(rose),
                 "Other artifacts can still replace an accessory");
+
+        hero = hero();
+        hero.belongings.artifact = rose;
+        hero.belongings.misc = new CloakOfShadows();
+        hero.belongings.ring = new RingOfHaste();
+        hero.belongings.backpack.items.add(new TimekeepersHourglass());
+        check(!BlastAutoClearGear.equipAccessories(hero) && rose.isEquipped(hero),
+                "Keep a manually equipped rose in place when identifying the hourglass");
     }
 
     private static void checkFullBackpackSwap() {
@@ -238,6 +282,7 @@ public final class BlastAutoClearGearTest {
             checkPickupAndCleansing();
             checkScrollTargetsOneItem();
             checkArtifactPriority();
+            checkHourglassIdentification();
             checkDriedRoseRequiresManualEquip();
             checkFullBackpackSwap();
             checkRingFallbacks();
