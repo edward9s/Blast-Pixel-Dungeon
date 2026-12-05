@@ -12,7 +12,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
@@ -35,6 +37,7 @@ import com.watabou.utils.SparseArray;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 
 public final class BlastAutoShopTest {
@@ -70,11 +73,7 @@ public final class BlastAutoShopTest {
         }
 
         void stock(int cell, Item item) {
-            Heap heap = new Heap();
-            heap.pos = cell;
-            heap.type = Heap.Type.FOR_SALE;
-            heap.items.add(item);
-            heaps.put(cell, heap);
+            BlastAutoShopTest.stock(this, cell, item);
         }
 
         void outsideShop() {
@@ -107,6 +106,14 @@ public final class BlastAutoShopTest {
 
     private static void check(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
+    }
+
+    private static void stock(Level level, int cell, Item item) {
+        Heap heap = new Heap();
+        heap.pos = cell;
+        heap.type = Heap.Type.FOR_SALE;
+        heap.items.add(item);
+        level.heaps.put(cell, heap);
     }
 
     private static void supplies() {
@@ -289,19 +296,17 @@ public final class BlastAutoShopTest {
         level.setSize(11, 11);
         room.set(1, 1, 9, 9);
         level.heaps = new SparseArray<>();
+        level.blobs = new HashMap<>();
         level.mobs = new HashSet<>();
 
         ImpShopkeeper keeper = new ImpShopkeeper();
         keeper.pos = 60;
         level.mobs.add(keeper);
-        Heap stock = new Heap();
-        stock.pos = 59;
-        stock.type = Heap.Type.FOR_SALE;
-        stock.items.add(new Alchemize().quantity(3));
-        level.heaps.put(stock.pos, stock);
+        int offer = 59;
+        stock(level, offer, new Alchemize().quantity(3));
 
         boolean[] safe = new boolean[level.length()];
-        for (int cell = 56; cell <= stock.pos; cell++) safe[cell] = true;
+        for (int cell = 56; cell <= offer; cell++) safe[cell] = true;
         hero.pos = 56;
         PathFinder.buildDistanceMap(hero.pos, safe);
         check(!BlastAutoShop.chooseAction(hero, safe, PathFinder.distance.clone()),
@@ -310,8 +315,63 @@ public final class BlastAutoShopTest {
         hero.pos = 58;
         PathFinder.buildDistanceMap(hero.pos, safe);
         check(BlastAutoShop.chooseAction(hero, safe, PathFinder.distance.clone())
-                && hero.curAction instanceof HeroAction.Move && hero.curAction.dst == stock.pos,
+                && hero.curAction instanceof HeroAction.Move && hero.curAction.dst == offer,
                 "Imp shop stock was ignored at depth " + depth);
+
+        HornOfPlenty horn = new HornOfPlenty();
+        stock(level, offer, horn);
+        stock(level, 57, new Alchemize());
+        Dungeon.gold = Shopkeeper.sellPrice(horn) + Shopkeeper.sellPrice(new Alchemize());
+        check(BlastAutoShop.chooseAction(hero, safe, PathFinder.distance.clone())
+                        && hero.curAction.dst == offer,
+                "The Imp's horn should take priority over ordinary stock");
+
+        Armband armband = new Armband();
+        hero.belongings.misc = armband;
+        armband.activate(hero);
+        armband.setCharge(0);
+        hero.pos = 56;
+        PathFinder.buildDistanceMap(hero.pos, safe);
+        check(BlastAutoShop.finishShopping(hero, safe, PathFinder.distance.clone())
+                        && hero.curAction.dst == 57,
+                "Auto-clear should return for the horn when paying gold is possible");
+
+        hero.pos = offer;
+        hero.curAction = null;
+        PathFinder.buildDistanceMap(hero.pos, safe);
+        int[] distances = PathFinder.distance.clone();
+        int hornPrice = Shopkeeper.sellPrice(horn);
+        Dungeon.gold = hornPrice - 1;
+        check(!BlastAutoShop.chooseAction(hero, safe, distances) && Dungeon.gold == hornPrice - 1,
+                "An unaffordable horn must remain in stock");
+        Dungeon.gold = hornPrice;
+        check(BlastAutoShop.chooseAction(hero, safe, distances) && Dungeon.gold == 0
+                        && hero.belongings.getItem(HornOfPlenty.class) == horn,
+                "Buy the horn with gold when the armband cannot steal it");
+        stock(level, offer, new HornOfPlenty());
+        Dungeon.gold = hornPrice;
+        check(!BlastAutoShop.chooseAction(hero, safe, distances),
+                "The hero already owns the horn");
+
+        TimekeepersHourglass.sandBag sand = new TimekeepersHourglass.sandBag();
+        stock(level, offer, sand);
+        Dungeon.gold = Shopkeeper.sellPrice(sand);
+        check(!BlastAutoShop.chooseAction(hero, safe, distances), "No hourglass for the sand");
+        TimekeepersHourglass hourglass = new TimekeepersHourglass();
+        hourglass.level(4);
+        hero.belongings.backpack.items.add(hourglass);
+        hourglass.cursed = true;
+        check(!BlastAutoShop.chooseAction(hero, safe, distances), "A cursed hourglass cannot use sand");
+        hourglass.cursed = false;
+        while (hero.belongings.backpack.items.size() < hero.belongings.backpack.capacity()) {
+            hero.belongings.backpack.items.add(new Item());
+        }
+        check(BlastAutoShop.chooseAction(hero, safe, distances) && Dungeon.gold == 0
+                        && hourglass.level() == 5 && !hero.belongings.contains(sand),
+                "Pay gold for sand and upgrade a stowed hourglass with a full backpack");
+        stock(level, offer, new TimekeepersHourglass.sandBag());
+        Dungeon.gold = Shopkeeper.sellPrice(sand);
+        check(!BlastAutoShop.chooseAction(hero, safe, distances), "A maxed hourglass needs no more sand");
     }
 
     private static void finalShopping() {
