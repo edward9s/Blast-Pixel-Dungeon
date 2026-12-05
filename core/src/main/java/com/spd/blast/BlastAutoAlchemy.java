@@ -164,6 +164,8 @@ final class BlastAutoAlchemy {
             return false;
         }
 
+        if (allowToolkitSwap && BlastAutoTrinkets.brew(hero, potKnown, toolkit)) return true;
+
         if ((potKnown || toolkitReady) && (energize(hero, hero.belongings.getItem(BlastPhasePotion.class))
                 || energize(hero, hero.belongings.getItem(BlastBombproofScroll.class)))) return true;
 
@@ -402,12 +404,7 @@ final class BlastAutoAlchemy {
         int plannedEnergy = Dungeon.energy;
         for (Seed seed : fuel) plannedEnergy += seed.energyVal() / seed.quantity();
         boolean useToolkit = toolkit != null && shouldUseToolkit(potKnown, plannedEnergy, portable, cost);
-        if (useToolkit && !toolkit.canBrewNow(hero)) {
-            if (!toolkit.isEquipped(hero)) return BlastAutoClearGear.equipToolkit(hero, toolkit);
-            // The native toolkit buff clears a max-level toolkit's warm-up on its next turn.
-            hero.spendAndNext(Actor.TICK);
-            return true;
-        }
+        if (useToolkit && prepareToolkit(hero, toolkit)) return true;
 
         Item result = recipe.brew(ingredients);
         if (result == null) throw new IllegalStateException("Validated alchemy recipe produced no item");
@@ -426,9 +423,7 @@ final class BlastAutoAlchemy {
             Item consumed = seed.detach(hero.belongings.backpack);
             Dungeon.energy += consumed.energyVal();
         }
-        if (useToolkit) cost = toolkit.consumeEnergy(cost);
-        Dungeon.energy -= cost;
-        Catalog.countUses(EnergyCrystal.class, cost);
+        spendEnergy(cost, useToolkit ? toolkit : null);
         if (!result.collect()) {
             Dungeon.level.drop(result, hero.pos);
             if (restock != null) {
@@ -437,10 +432,28 @@ final class BlastAutoAlchemy {
             }
         }
         if (restock != null) restock.crafted(result);
-        Statistics.itemsCrafted += recipe == CLOUDS ? 2 : 1;
+        finishBrew(hero, recipe == CLOUDS ? 2 : 1);
+        return true;
+    }
+
+    static boolean prepareToolkit(Hero hero, AlchemistsToolkit toolkit) {
+        if (toolkit.canBrewNow(hero)) return false;
+        if (!toolkit.isEquipped(hero)) return BlastAutoClearGear.equipToolkit(hero, toolkit);
+        // The native toolkit buff clears a max-level toolkit's warm-up on its next turn.
+        hero.spendAndNext(Actor.TICK);
+        return true;
+    }
+
+    static void spendEnergy(int cost, AlchemistsToolkit toolkit) {
+        if (toolkit != null) cost = toolkit.consumeEnergy(cost);
+        Dungeon.energy -= cost;
+        Catalog.countUses(EnergyCrystal.class, cost);
+    }
+
+    static void finishBrew(Hero hero, int recipes) {
+        Statistics.itemsCrafted += recipes;
         Badges.validateItemsCrafted();
         Item.updateQuickslot();
         hero.spendAndNext(Actor.TICK);
-        return true;
     }
 }

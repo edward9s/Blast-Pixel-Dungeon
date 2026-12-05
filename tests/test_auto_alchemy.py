@@ -43,9 +43,9 @@ class AutoAlchemyTests(unittest.TestCase):
         self.assertIn("availableToolkit(hero, allowToolkitSwap)", source)
         self.assertIn("toolkit.canBrewNow(hero)", source)
         self.assertIn("shouldUseToolkit(potKnown, plannedEnergy, portable, cost)", source)
-        self.assertLess(source.index("BlastAutoClearGear.equipToolkit(hero, toolkit)"),
+        self.assertLess(source.index("if (useToolkit && prepareToolkit(hero, toolkit))"),
                         source.index("recipe.brew(ingredients)"))
-        self.assertIn("if (useToolkit) cost = toolkit.consumeEnergy(cost)", source)
+        self.assertIn("spendEnergy(cost, useToolkit ? toolkit : null)", source)
         self.assertLess(source.index("if (fuel == null)"),
                         source.index("recipe.brew(ingredients)"))
         self.assertIn("ingredient.detachAll(hero.belongings.backpack)", source)
