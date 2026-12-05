@@ -42,10 +42,10 @@ final class BlastAutoShop {
 
     enum Result { NONE, ACTION, BLOCKED }
     private enum Priority {
-        BAG, AUGMENTATION, ARTIFACT, ALCHEMIZE, BOMB, TORCH, SUPPLY, STYLUS;
+        BAG, AUGMENTATION, ACCESSORY, ARTIFACT, ALCHEMIZE, BOMB, TORCH, SUPPLY, STYLUS;
 
         boolean required() {
-            return this == BAG || this == AUGMENTATION;
+            return this == BAG || this == AUGMENTATION || this == ACCESSORY;
         }
     }
     private enum Payment {
@@ -131,7 +131,7 @@ final class BlastAutoShop {
         boolean impShop = room instanceof ImpShopRoom;
         Heap unaffordableBag = null;
         boolean requiredStock = false;
-        int bagReserve = 0;
+        int[] requiredReserve = new int[Priority.values().length];
         Heap target = null;
         Payment payment = null;
         Priority targetPriority = null;
@@ -147,8 +147,8 @@ final class BlastAutoShop {
             if (required) {
                 requiredStock = true;
                 offered = paymentFor(item, armband, thievery);
-                if (priority == Priority.BAG && offered != Payment.STEAL) {
-                    bagReserve += Shopkeeper.sellPrice(item);
+                if (offered != Payment.STEAL) {
+                    requiredReserve[priority.ordinal()] += Shopkeeper.sellPrice(item);
                 }
             }
             if (heap.size() != 1) {
@@ -214,8 +214,9 @@ final class BlastAutoShop {
             }
         }
         if (requiredStock && (targetPriority == null || !targetPriority.required()
-                || (targetPriority == Priority.AUGMENTATION && payment == Payment.GOLD
-                    && Dungeon.gold - Shopkeeper.sellPrice(target.peek()) < bagReserve))) {
+                || (payment == Payment.GOLD
+                    && Dungeon.gold - Shopkeeper.sellPrice(target.peek())
+                        < higherPriorityReserve(requiredReserve, targetPriority)))) {
             logDecision(hero, trace, "required-stock-pending", null);
             return Result.BLOCKED;
         }
@@ -235,6 +236,12 @@ final class BlastAutoShop {
         logDecision(hero, trace, "trade", target);
         if (trade(hero, level, target, payment, thievery)) return Result.ACTION;
         return autoDescent && targetPriority.required() ? Result.BLOCKED : Result.NONE;
+    }
+
+    private static int higherPriorityReserve(int[] reserves, Priority priority) {
+        int total = 0;
+        for (int index = 0; index < priority.ordinal(); index++) total += reserves[index];
+        return total;
     }
 
     private static boolean trade(Hero hero, Level level, Heap target, Payment payment, Thievery thievery) {
@@ -315,7 +322,11 @@ final class BlastAutoShop {
         if (autoDescent && item instanceof StoneOfAugmentation) return Priority.AUGMENTATION;
         if (item instanceof Artifact
                 && (autoDescent || (impShop && item instanceof HornOfPlenty && !item.cursed))
-                && hero.belongings.getItem(item.getClass()) == null) return Priority.ARTIFACT;
+                && hero.belongings.getItem(item.getClass()) == null) {
+            return autoDescent && BlastAutoClearGear.artifactTypePriority((Artifact) item) > 1
+                    ? Priority.ACCESSORY : Priority.ARTIFACT;
+        }
+        if (autoDescent && BlastAutoClearGear.ringPriority(item) > 0) return Priority.ACCESSORY;
         if (item instanceof Alchemize) return Priority.ALCHEMIZE;
         if (item instanceof Bomb) return Priority.BOMB;
         if (item instanceof Torch) return Priority.TORCH;
