@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
@@ -744,6 +745,13 @@ public final class BlastAutoPlay {
                 progress.hazardousRetreat(hero.pos);
                 return true;
             }
+        }
+
+        // Vault devices must be destroyed before their warnings trigger a retreat
+        // or the timed crossing planner tries to find a safe window.
+        if (!collapsing && BlastAutoVault.demolishVisibleSentry(hero, Dungeon.level)) {
+            debugDecision = "vault-sentry-demolition";
+            return true;
         }
 
         // Finish toxic-room loot even without protection; generic gas retreat
@@ -1781,7 +1789,8 @@ public final class BlastAutoPlay {
         com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretChestChasmRoom chasmRoom =
                 BlastAutoChasmRoom.flightRoom(level, hero);
 
-        boolean[] vaultDanger = BlastAutoVault.imminent(hero, level, planTimedHazards);
+        boolean[] vaultDanger = level instanceof VaultLevel
+                ? BlastAutoVault.imminent(hero, level, planTimedHazards) : null;
         boolean[] electricity = BlastAutoEnvironment.electricityDanger(level, hazards);
         int crystalExit = crystalRoute ? BlastAutoCrystalRooms.retreatExit() : -1;
         int crystalDoor = crystalRoute ? BlastAutoCrystalRooms.retreatDoor() : -1;
@@ -1805,7 +1814,7 @@ public final class BlastAutoPlay {
                         || (allowGas && BlastAutoEnvironment.gasOnlyAt(cell, hazards)))
                     && (electricity == null || !electricity[cell])
                     && !specialBarriers[cell]
-                    && !vaultDanger[cell];
+                    && (vaultDanger == null || !vaultDanger[cell]);
         }
 
         // Inspect occupied cells only; per-cell Actor.findChar() is unnecessary.
@@ -1820,7 +1829,7 @@ public final class BlastAutoPlay {
                     && (!BlastAutoEnvironment.hazardousAt(cell, hazards)
                         || (allowGas && BlastAutoEnvironment.gasOnlyAt(cell, hazards)))
                     && (electricity == null || !electricity[cell])
-                    && !specialBarriers[cell] && !vaultDanger[cell]) {
+                    && !specialBarriers[cell] && (vaultDanger == null || !vaultDanger[cell])) {
                 safe[cell] = true;
             } else {
                 safe[cell] = false;
@@ -2013,15 +2022,11 @@ public final class BlastAutoPlay {
         if (passable == null) return false;
         Level level = Dungeon.level;
         BlastAutoVault.TimedRoutes routes = BlastAutoVault.timedRoutes(hero, level, passable);
-        int goal = BlastAutoVault.timedTreasureGoal(hero, level, passable);
-        boolean autoClear = BlastAutoQuests.vaultActive();
-        if (goal < 0 && autoClear) goal = BlastAutoVault.blockedFrontier(hero, level, passable, routes);
-        int step = goal < 0 || goal == hero.pos ? -1 : routes.toward(hero.pos, goal, passable);
-        if (step < 0 && goal >= 0 && goal != hero.pos && autoClear) {
-            debugDecision = "vault-sentry-demolition";
-            if (BlastAutoVault.demolishBlocker(hero, level, passable, routes, goal)) return true;
+        int step = BlastAutoVault.sentryApproachStep(hero, level, passable, routes);
+        if (step < 0) {
+            int goal = BlastAutoVault.timedTreasureGoal(hero, level, passable);
+            if (goal >= 0 && goal != hero.pos) step = routes.toward(hero.pos, goal, passable);
         }
-
         if (step < 0) step = vaultTimedRoamStep(hero, passable, routes);
         if (step < 0) return false;
         queueTimedVaultStep(hero, step);
