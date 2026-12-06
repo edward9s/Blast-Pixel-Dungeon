@@ -123,6 +123,19 @@ class AutoTrapClearanceTest(unittest.TestCase):
         self.assertIn("throwReaches(level, hero, trap, stand, trapCell)", CLEAR)
         self.assertIn("int minimum = minimumThrowDistance(trap);", CLEAR)
 
+    def test_corridor_crossing_fallback_order(self):
+        fallback = PLAY.split("Before abandoning unexplored ground", 1)[1]
+        self.assertLess(fallback.index("hazards, specialBarriers, true"),
+                        fallback.index("BlastAutoBarricade.openBlockedRoute"))
+        self.assertLess(fallback.index("BlastAutoBarricade.openBlockedRoute"),
+                        fallback.index("hazards, specialBarriers, false"))
+        self.assertLess(fallback.index("hazards, specialBarriers, false"),
+                        fallback.index("BlastAutoClear.chooseAction"))
+        self.assertIn("Levitation.DURATION", CLEAR)
+        self.assertIn("continueCorridorFlight(hero, hazards, specialBarriers)", PLAY)
+        self.assertIn("new HeroAction.Move(bestTrap)", CLEAR)
+        self.assertIn("lastResortTrap(trap)", CLEAR)
+
     def test_purity_fallback_uses_native_drink_and_step(self):
         self.assertIn("trapAction == BlastAutoTrapClearer.Action.NONE && safeToUseItem", PLAY)
         self.assertIn("BlastAutoTrapClearer.choosePurityAction(hero", PLAY)
