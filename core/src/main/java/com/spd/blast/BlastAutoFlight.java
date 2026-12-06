@@ -22,11 +22,11 @@ public final class BlastAutoFlight {
     private static boolean available(Hero hero) {
         return BlastSettings.autoClear() && Dungeon.branch == 0
                 && Dungeon.level instanceof RegularLevel && !Dungeon.level.locked
-                && !hero.rooted && !hero.flying;
+                && !hero.rooted && !hero.flying && !hero.belongings.lostInventory();
     }
 
     static boolean ground(Level level, int cell) {
-        return level.insideMap(cell) && level.passable[cell] && !level.solid[cell]
+        return level.insideMap(cell) && level.passable[cell] && (!level.solid[cell] || level.map[cell] == Terrain.DOOR)
                 && !level.pit[cell] && level.map[cell] != Terrain.SECRET_TRAP
                 && BlastAutoPlay.isTrapSafe(level.traps.get(cell))
                 && !AutoPlayPlantSafety.isHarmful(level.plants.get(cell));
@@ -38,7 +38,8 @@ public final class BlastAutoFlight {
         boolean[] electricity = BlastAutoEnvironment.electricityDanger(level, hazards);
         for (int cell = 0; cell < flight.length; cell++) {
             // Do not turn wall phasing, unopened locks or unknown ground into flight.
-            if (flight[cell] && !level.solid[cell] && !level.pit[cell]
+            if (flight[cell] && (!level.solid[cell] || level.map[cell] == Terrain.DOOR)
+                    && !level.pit[cell]
                     && (level.passable[cell] || level.avoid[cell])) continue;
             flight[cell] = false;
             if (!level.insideMap(cell) || level.solid[cell]
