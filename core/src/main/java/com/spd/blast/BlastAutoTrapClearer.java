@@ -97,7 +97,7 @@ final class BlastAutoTrapClearer {
     private static int heldDoor = -1;
     private static int heldDoorTrap = -1;
 
-    enum Action { NONE, MOVE, THROW }
+    enum Action { NONE, MOVE, THROW, DRINK }
 
     private BlastAutoTrapClearer() {}
 
@@ -915,7 +915,8 @@ final class BlastAutoTrapClearer {
         Level level = Dungeon.level;
         BlobImmunity immunity = hero.buff(BlobImmunity.class);
         PotionOfPurity purity = hero.belongings.getItem(PotionOfPurity.class);
-        if (immunity == null && (purity == null || purity.quantity() <= 0)) return Action.NONE;
+        if ((immunity == null || immunity.cooldown() <= 2f)
+                && (purity == null || purity.quantity() <= 0)) return Action.NONE;
 
         boolean[] looted = BlastAutoSpecialRooms.lootedRoomCells(level, hero, distances);
         int bestStand = -1;
@@ -961,7 +962,7 @@ final class BlastAutoTrapClearer {
             if (purity == null || purity.quantity() <= 0) return Action.NONE;
             BlastLog.debug("auto-trap action=drink-purity trap=" + bestTrap.pos);
             purity.execute(hero, Potion.AC_DRINK);
-            return Action.THROW;
+            return Action.DRINK;
         }
         if (!hero.isImmune(purityEffect(bestTrap))) return Action.NONE;
         hero.curAction = new HeroAction.Move(bestTrap.pos);
