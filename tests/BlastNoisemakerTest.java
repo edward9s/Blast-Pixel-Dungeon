@@ -10,6 +10,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.spd.blast.BlastBombVisuals;
+import com.spd.blast.BlastBombWarnings;
 import com.watabou.utils.GameSettings;
 import com.watabou.utils.SparseArray;
 
@@ -294,7 +295,46 @@ public final class BlastNoisemakerTest {
         check(bomb.fuse == null && !heap.items.contains(bomb), "ordinary remote detonation unchanged");
     }
 
+    private static void refreshWarnings() throws Exception {
+        TestLevel level = setup();
+        new BlastBombWarnings();
+        Field snapshot = BlastBombWarnings.class.getDeclaredField("snapshot");
+        snapshot.setAccessible(true);
+        Object empty = snapshot.get(null);
+        BlastBombWarnings.refresh(level);
+        check(snapshot.get(null) == empty, "empty warnings keep the same render snapshot");
+
+        int pos = cell(4, 4);
+        Bomb bomb = new Bomb();
+        class Timer extends Bomb.Fuse {
+            void advance(float ticks) { spend(ticks); }
+        }
+        Timer timer = new Timer();
+        timer.advance(2f);
+        bomb.fuse = timer.ignite(bomb);
+        heap(level, pos).items.add(bomb);
+        BlastBombWarnings.refreshForHeap(level, pos);
+        Object armed = snapshot.get(null);
+        check(BlastBombWarnings.litCount() == 1 && "2".equals(BlastBombWarnings.nextTimedCountdown()),
+                "lighting a bomb publishes its warning and timer");
+        Field union = armed.getClass().getDeclaredField("union");
+        union.setAccessible(true);
+        timer.advance(1f);
+        BlastBombWarnings.refresh(level);
+        check("3".equals(BlastBombWarnings.nextTimedCountdown())
+                        && union.get(snapshot.get(null)) == union.get(armed),
+                "countdown updates reuse an unchanged warning footprint");
+
+        bomb.fuse = null;
+        BlastBombWarnings.refreshForHeap(level, pos);
+        check(BlastBombWarnings.litCount() == 0 && "-".equals(BlastBombWarnings.nextTimedCountdown())
+                        && ((java.util.BitSet) union.get(snapshot.get(null))).isEmpty(),
+                "extinguishing the last bomb clears the warning and countdown");
+        BlastBombWarnings.resetSnapshot();
+    }
+
     public static void main(String[] args) throws Exception {
+        refreshWarnings();
         remoteAlarm();
         freezeAndKick();
         ordinaryBomb();

@@ -13,19 +13,20 @@ import com.watabou.noosa.Image;
 import com.watabou.utils.PathFinder;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.HashMap;
 
 /** Persistent DM-300-style reticles over the blast ranges of armed bombs. */
 public final class BlastBombWarnings extends Group {
     private static final class Snapshot {
         final Level level;
-        final boolean[] union;
-        final boolean[] bombCells;
+        final BitSet union;
+        final BitSet bombCells;
         final int remoteCount;
         final int litCount;
         final int nextTimedFuse;
 
-        Snapshot(Level level, boolean[] union, boolean[] bombCells,
+        Snapshot(Level level, BitSet union, BitSet bombCells,
                  int remoteCount, int litCount, int nextTimedFuse) {
             this.level = level;
             this.union = union;
@@ -61,14 +62,15 @@ public final class BlastBombWarnings extends Group {
     public static void refreshForHeap(Level level, int cell) {
         Snapshot previous = snapshot;
         if (previous != null && previous.level == level
-                && (previous.bombCells[cell] || BlastBombCollision.hasLitBomb(level, cell))) {
+                && (previous.bombCells.get(cell) || BlastBombCollision.hasLitBomb(level, cell))) {
             publish(level);
         }
     }
 
     private static void publish(Level level) {
-        boolean[] union = new boolean[level.length()];
-        boolean[] bombCells = new boolean[level.length()];
+        Snapshot previous = snapshot;
+        BitSet union = new BitSet();
+        BitSet bombCells = new BitSet();
         int remoteCount = 0;
         int litCount = 0;
         int nextTimedFuse = Integer.MAX_VALUE;
@@ -80,7 +82,7 @@ public final class BlastBombWarnings extends Group {
                     // they must not change mode switching or the Tag countdown.
                     cells = ((BlastDeathBomb)item).blastWarningCells(heap.pos);
                 } else if (item instanceof Bomb && ((Bomb)item).fuse != null) {
-                    bombCells[heap.pos] = true;
+                    bombCells.set(heap.pos);
                     litCount++;
                     Bomb bomb = (Bomb)item;
                     if (bomb.fuse instanceof BlastRemoteBomb.RemoteFuse) {
@@ -93,16 +95,22 @@ public final class BlastBombWarnings extends Group {
                 } else {
                     continue;
                 }
-                if (cells.length != union.length) {
+                if (cells.length != level.length()) {
                     throw new IllegalStateException("Invalid bomb warning footprint size");
                 }
                 for (int cell = 0; cell < cells.length; cell++) {
-                    if (cells[cell]) union[cell] = true;
+                    if (cells[cell]) union.set(cell);
                 }
             }
         }
-        snapshot = new Snapshot(level, union, bombCells, remoteCount, litCount,
-                nextTimedFuse == Integer.MAX_VALUE ? -1 : nextTimedFuse);
+        if (nextTimedFuse == Integer.MAX_VALUE) nextTimedFuse = -1;
+        if (previous != null && previous.level == level && previous.union.equals(union)) {
+            // Countdown changes don't require a redraw of an unchanged footprint.
+            union = previous.union;
+            if (previous.bombCells.equals(bombCells) && previous.remoteCount == remoteCount
+                    && previous.litCount == litCount && previous.nextTimedFuse == nextTimedFuse) return;
+        }
+        snapshot = new Snapshot(level, union, bombCells, remoteCount, litCount, nextTimedFuse);
     }
 
     /** Populate the effect distance map from the same cells as blast warnings. */
@@ -162,15 +170,15 @@ public final class BlastBombWarnings extends Group {
             return;
         }
 
-        if (current != rendered) {
+        if (rendered == null || current.union != rendered.union) {
             ArrayList<Integer> expired = new ArrayList<>();
             for (Integer cell : marks.keySet()) {
-                if (!current.union[cell]) expired.add(cell);
+                if (!current.union.get(cell)) expired.add(cell);
             }
             for (Integer cell : expired) marks.remove(cell).killAndErase();
 
-            for (int cell = 0; cell < current.union.length; cell++) {
-                if (!current.union[cell] || marks.containsKey(cell)) continue;
+            for (int cell = current.union.nextSetBit(0); cell >= 0; cell = current.union.nextSetBit(cell + 1)) {
+                if (marks.containsKey(cell)) continue;
                 Image mark = new Image();
                 mark.copy(Icons.get(Icons.TARGET));
                 mark.origin.set(mark.width / 2f);
@@ -180,15 +188,17 @@ public final class BlastBombWarnings extends Group {
                 add(mark);
                 marks.put(cell, mark);
             }
-            rendered = current;
         }
+        rendered = current;
 
         // Keep every danger tile visible after its source leaves the Hero's FOV.
         pulse += Game.elapsed;
-        float alpha = 0.58f + 0.13f * (float)Math.sin(pulse * 5f);
-        for (Image mark : marks.values()) {
-            mark.visible = true;
-            mark.alpha(alpha);
+        if (!marks.isEmpty()) {
+            float alpha = 0.58f + 0.13f * (float)Math.sin(pulse * 5f);
+            for (Image mark : marks.values()) {
+                mark.visible = true;
+                mark.alpha(alpha);
+            }
         }
         super.update();
     }

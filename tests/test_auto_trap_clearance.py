@@ -250,7 +250,7 @@ class AutoTrapClearanceTest(unittest.TestCase):
         self.assertIn("aqua.quantity() <= 0", CLEAR)
         self.assertIn("!canFlood(level, cell)", AQUA)
         self.assertIn("tile.allowWater(tileX, tileY)", AQUA)
-        self.assertIn("!safeGeyser(level, center, hero)", AQUA)
+        self.assertIn("!safeGeyser(level, center, protectedPositions)", AQUA)
         self.assertIn("BlastAutoPlay.isAutoAttackExcluded((Mob) ch)", AQUA)
         self.assertIn("throwingStand(hero, level, center, safe, distances)", AQUA)
         self.assertIn("if (aqua.throwPos(hero, bestCenter) != bestCenter)", AQUA)

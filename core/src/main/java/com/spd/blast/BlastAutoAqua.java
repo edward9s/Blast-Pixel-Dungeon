@@ -20,6 +20,8 @@ import com.shatteredpixel.shatteredpixeldungeon.tiles.CustomTilemap;
 import com.watabou.utils.PathFinder;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.function.Predicate;
 
 /** Choose Aqua Brew landing points using the actual GeyserTrap water footprint. */
@@ -45,6 +47,22 @@ final class BlastAutoAqua {
             this.newlyReachable = newlyReachable;
             this.possible = possible;
             this.approach = approach;
+        }
+    }
+
+    private static final class Access {
+        final boolean opensGoal;
+        final int goalProgress;
+        final int newlyReachable;
+
+        Access(boolean opensGoal, int goalProgress, int newlyReachable) {
+            this.opensGoal = opensGoal;
+            this.goalProgress = goalProgress;
+            this.newlyReachable = newlyReachable;
+        }
+
+        Score score(int certain, int possible, int approach) {
+            return new Score(certain, opensGoal, goalProgress, newlyReachable, possible, approach);
         }
     }
 
@@ -104,13 +122,20 @@ final class BlastAutoAqua {
         return true;
     }
 
-    /** A geyser can shove every adjacent character up to two steps. */
-    private static boolean safeGeyser(Level level, int center, Hero hero) {
+    /** Characters a geyser must never shove, captured once for this decision. */
+    private static ArrayList<Integer> protectedPositions(Hero hero) {
+        ArrayList<Integer> positions = new ArrayList<>();
         for (Char ch : Actor.chars()) {
-            if (ch == hero || !ch.isAlive()
-                    || level.distance(center, ch.pos) > SPLASH_RANGE) continue;
-            if (ch.alignment == Char.Alignment.ALLY || !(ch instanceof Mob)
-                    || BlastAutoPlay.isAutoAttackExcluded((Mob) ch)) return false;
+            if (ch != hero && ch.isAlive() && (ch.alignment == Char.Alignment.ALLY
+                    || !(ch instanceof Mob) || BlastAutoPlay.isAutoAttackExcluded((Mob) ch)))
+                positions.add(ch.pos);
+        }
+        return positions;
+    }
+
+    private static boolean safeGeyser(Level level, int center, List<Integer> protectedPositions) {
+        for (int pos : protectedPositions) {
+            if (level.distance(center, pos) <= SPLASH_RANGE) return false;
         }
         return true;
     }
@@ -132,7 +157,7 @@ final class BlastAutoAqua {
                         || !safe[stand] || distances[stand] == Integer.MAX_VALUE
                         || distances[stand] >= steps
                         || (hero.rooted && stand != hero.pos)
-                        || new Ballistica(stand, center, Ballistica.PROJECTILE).collisionPos != center)
+                        || new Ballistica(stand, center, Ballistica.PROJECTILE, true).collisionPos != center)
                     continue;
                 nearest = stand;
                 steps = distances[stand];
@@ -141,24 +166,27 @@ final class BlastAutoAqua {
         return nearest;
     }
 
-    /** Score newly reachable terrain after a guaranteed removal, without random assumptions. */
-    private static Score score(Hero hero, Level level, int[] sprayDistance,
-                               ArrayList<Integer> trapCells, boolean[] safe, int[] distances,
-                               int goal, int beforeGoalDistance, int stand, Room room,
-                               Blob[] hazards, boolean[] specialBarriers,
-                               int certain, boolean[] opened) {
-        int possible = countTargets(sprayDistance, trapCells, false);
-        System.arraycopy(safe, 0, opened, 0, safe.length);
+    /** Centers that open the same squares share the result of the path search. */
+    private static Access access(Hero hero, Level level, int[] sprayDistance,
+                                 ArrayList<Integer> trapCells, boolean[] safe, int[] distances,
+                                 int goal, int beforeGoalDistance, Room room, Blob[] hazards,
+                                 boolean[] specialBarriers, boolean[] opened,
+                                 HashMap<List<Integer>, Access> byOpenCells) {
+        ArrayList<Integer> openCells = new ArrayList<>(9);
         for (int cell : trapCells) {
-            if (sprayDistance[cell] < 2
+            if (sprayDistance[cell] < 2 && !safe[cell]
                     && !BlastAutoEnvironment.hazardousAt(cell, hazards)
                     && (!specialBarriers[cell] || (room instanceof SentryRoom
                             && level.map[cell] == Terrain.EMPTY_SP))
                     && Actor.findChar(cell) == null
                     && !AutoPlayPlantSafety.isHarmful(level.plants.get(cell))) {
-                opened[cell] = true;
+                openCells.add(cell);
             }
         }
+        Access cached = byOpenCells.get(openCells);
+        if (cached != null) return cached;
+        System.arraycopy(safe, 0, opened, 0, safe.length);
+        for (int cell : openCells) opened[cell] = true;
         PathFinder.buildDistanceMap(hero.pos, opened);
         int gained = 0, nearest = Integer.MAX_VALUE;
         for (int cell = 0; cell < opened.length; cell++) {
@@ -168,8 +196,9 @@ final class BlastAutoAqua {
         }
         boolean opensGoal = goal >= 0 && distances[goal] == Integer.MAX_VALUE
                 && PathFinder.distance[goal] != Integer.MAX_VALUE;
-        int progress = goal >= 0 ? beforeGoalDistance - nearest : 0;
-        return new Score(certain, opensGoal, progress, gained, possible, distances[stand]);
+        Access result = new Access(opensGoal, goal >= 0 ? beforeGoalDistance - nearest : 0, gained);
+        byOpenCells.put(openCells, result);
+        return result;
     }
 
     /**
@@ -289,6 +318,8 @@ final class BlastAutoAqua {
 
         // Scratch grids belong to this search, never to a later actor turn.
         boolean[] opened = new boolean[safe.length];
+        HashMap<List<Integer>, Access> byOpenCells = new HashMap<>();
+        ArrayList<Integer> protectedPositions = protectedPositions(hero);
         int bestCenter = -1, bestStand = -1;
         Score best = null;
         for (int center = 0; center < centers.length; center++) {
@@ -296,19 +327,22 @@ final class BlastAutoAqua {
                     || level.solid[center] || !canFlood(level, center)
                     || Actor.findChar(center) != null || level.heaps.get(center) != null
                     || level.plants.get(center) != null
-                    || !safeGeyser(level, center, hero)) continue;
+                    || !safeGeyser(level, center, protectedPositions)) continue;
             // Exactly matches GeyserTrap.activate(): traverses non-solid cells,
             // with all eight neighboring directions and a maximum of two steps.
             PathFinder.buildDistanceMap(center, sprayPassable, SPLASH_RANGE);
             int certain = countTargets(PathFinder.distance, trapCells, true);
             if (!competitiveCoverage(certain, best)) continue;
 
+            int possible = countTargets(PathFinder.distance, trapCells, false);
+            Access access = access(hero, level, PathFinder.distance, trapCells, safe, distances,
+                    goal, beforeGoalDistance, room, hazards, specialBarriers, opened, byOpenCells);
+            // An approach at zero distance is the best a center could achieve.
+            if ((requireRoute && !access.opensGoal) || !better(access.score(certain, possible, 0), best))
+                continue;
             int stand = throwingStand(hero, level, center, safe, distances);
             if (stand < 0) continue;
-            // Score reads the footprint before rebuilding PathFinder.distance.
-            Score candidate = score(hero, level, PathFinder.distance, trapCells, safe, distances,
-                    goal, beforeGoalDistance, stand, room, hazards, specialBarriers, certain, opened);
-            if (requireRoute && !candidate.opensGoal) continue;
+            Score candidate = access.score(certain, possible, distances[stand]);
             if (better(candidate, best)) {
                 best = candidate;
                 bestCenter = center;

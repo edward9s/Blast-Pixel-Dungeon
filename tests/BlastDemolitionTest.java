@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
+import com.spd.blast.BlastBombGeometry;
 import com.spd.blast.BlastBombVisuals;
 import com.spd.blast.BlastDemolition;
 import com.spd.blast.BlastIndestructible;
