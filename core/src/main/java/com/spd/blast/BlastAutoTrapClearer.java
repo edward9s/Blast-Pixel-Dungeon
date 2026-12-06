@@ -10,8 +10,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BlobImmunity;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Levitation;
-import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfPurity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -98,8 +96,6 @@ final class BlastAutoTrapClearer {
     private static Class<? extends Blob> gasType;
     private static int heldDoor = -1;
     private static int heldDoorTrap = -1;
-    private static int[] flightPath;
-    private static int flightIndex;
 
     enum Action { NONE, MOVE, THROW, DRINK }
 
@@ -112,8 +108,6 @@ final class BlastAutoTrapClearer {
         gasType = null;
         heldDoor = -1;
         heldDoorTrap = -1;
-        flightPath = null;
-        flightIndex = 0;
     }
 
     /** Prevent automatic pickup from undoing a door-opening throw mid-clearance. */
@@ -1000,101 +994,51 @@ final class BlastAutoTrapClearer {
                 && level.passable[cell] && (trap == null || !trap.active);
     }
 
-    /** Find a short flight across one or more active traps to ordinary ground. */
-    private static int[] flightRoute(Hero hero, Level level, int trapCell, int stand,
-                                     int[] distances, Blob[] hazards, boolean[] barriers,
-                                     int maxSteps) {
-        if (maxSteps < 2) return null;
-        int[] previous = new int[level.length()];
-        int[] depth = new int[level.length()];
+    /** Test whether the trapped route leads to currently inaccessible ground. */
+    private static boolean opensBlockedGround(Hero hero, Level level, int trapCell, int stand,
+                                               int[] distances, Blob[] hazards, boolean[] barriers) {
+        boolean[] seen = new boolean[level.length()];
         int[] queue = new int[level.length()];
-        Arrays.fill(previous, -1);
         int head = 0, tail = 1;
         queue[0] = trapCell;
-        previous[trapCell] = stand;
-        previous[stand] = stand;
-        depth[trapCell] = 1;
+        seen[trapCell] = true;
+        seen[stand] = true;
         while (head < tail) {
             int cell = queue[head++];
-            if (depth[cell] >= maxSteps) continue;
             for (int offset : PathFinder.NEIGHBOURS8) {
                 int next = cell + offset;
-                if (!level.insideMap(next) || previous[next] >= 0
+                if (!level.insideMap(next) || seen[next]
                         || !crossingCell(hero, level, next, hazards, barriers)) continue;
-                previous[next] = cell;
-                depth[next] = depth[cell] + 1;
+                seen[next] = true;
                 if (landingCell(hero, level, next, hazards, barriers)) {
-                    if (distances[next] != Integer.MAX_VALUE) continue;
-                    int[] route = new int[depth[next]];
-                    for (int i = route.length - 1, at = next; i >= 0; i--, at = previous[at]) {
-                        route[i] = at;
-                    }
-                    return route;
+                    if (distances[next] == Integer.MAX_VALUE) return true;
+                    continue;
                 }
                 Trap trap = level.traps.get(next);
-                if (trap != null && trap.active && canDouse(trap, level.map[next])) queue[tail++] = next;
+                if (lastResortTrap(trap) && canDouse(trap, level.map[next])) queue[tail++] = next;
             }
         }
-        return null;
+        return false;
     }
 
-    /** Continue a planned crossing before idle tasks consume its levitation duration. */
-    static Action continueCorridorFlight(Hero hero, Blob[] hazards, boolean[] barriers) {
-        if (flightPath == null) return Action.NONE;
-        if (flightIndex > 0 && hero.pos != flightPath[flightIndex - 1]) {
-            flightPath = null;
-            return Action.NONE;
-        }
-        if (flightIndex == flightPath.length) {
-            flightPath = null;
-            return Action.NONE;
-        }
-        Levitation floating = hero.buff(Levitation.class);
+    /** Run only when ordinary exploration and safe route recovery are exhausted. */
+    static Action chooseLastResortStep(Hero hero, boolean[] safe, int[] distances,
+                                       Blob[] hazards, boolean[] barriers) {
+        if (!BlastSettings.autoClear() || hero.rooted || hero.flying) return Action.NONE;
         Level level = Dungeon.level;
-        int next = flightPath[flightIndex];
-        if (!hero.flying || floating == null || hero.rooted
-                || floating.cooldown() <= Math.max(1f, 1f / hero.speed())
-                || !level.adjacent(hero.pos, next)
-                || !crossingCell(hero, level, next, hazards, barriers)) {
-            flightPath = null;
-            return Action.NONE;
-        }
-        flightIndex++;
-        hero.curAction = new HeroAction.Move(next);
-        BlastLog.debug("auto-trap action=flight-cross cell=" + next);
-        return Action.MOVE;
-    }
-
-    /** Run only when ordinary exploration has no reachable frontier. */
-    static Action chooseCorridorCrossing(Hero hero, boolean[] safe, int[] distances,
-                                         Blob[] hazards, boolean[] barriers, boolean flight) {
-        if (!BlastSettings.autoClear() || hero.rooted) return Action.NONE;
-        Level level = Dungeon.level;
-        Levitation floating = hero.buff(Levitation.class);
-        PotionOfLevitation potion = hero.belongings.getItem(PotionOfLevitation.class);
-        if (flight && floating == null && (hero.belongings.lostInventory()
-                || potion == null || potion.quantity() <= 0)) return Action.NONE;
-        if (!flight && hero.flying) return Action.NONE;
-        float stepTime = Math.max(1f, 1f / hero.speed());
-        int maxSteps = (int) ((floating == null ? Levitation.DURATION : floating.cooldown()) / stepTime) - 3;
         int bestStand = -1, bestTrap = -1, shortest = Integer.MAX_VALUE;
-        int[] bestRoute = null;
         for (Trap trap : level.traps.valueList()) {
             int cell = trap.pos;
-            if (!canDouse(trap, level.map[cell]) || (!flight && !lastResortTrap(trap))
+            if (!lastResortTrap(trap) || !canDouse(trap, level.map[cell])
                     || !(level.visited[cell] || level.mapped[cell] || hero.fieldOfView[cell])
                     || !crossingCell(hero, level, cell, hazards, barriers)) continue;
             for (int offset : PathFinder.NEIGHBOURS8) {
                 int stand = cell + offset;
                 if (!level.insideMap(stand) || !safe[stand] || distances[stand] >= shortest
                         || !landingCell(hero, level, stand, hazards, barriers)) continue;
-                if (floating != null && stand != hero.pos) continue;
-                int[] route = flightRoute(hero, level, cell, stand, distances, hazards, barriers,
-                        flight ? maxSteps : level.length());
-                if (route == null) continue;
+                if (!opensBlockedGround(hero, level, cell, stand, distances, hazards, barriers)) continue;
                 bestStand = stand;
                 bestTrap = cell;
-                bestRoute = route;
                 shortest = distances[stand];
             }
         }
@@ -1103,17 +1047,9 @@ final class BlastAutoTrapClearer {
             hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(bestStand, safe, distances));
             return Action.MOVE;
         }
-        if (!flight) {
-            hero.curAction = new HeroAction.Move(bestTrap);
-            BlastLog.debug("auto-trap action=last-resort-step cell=" + bestTrap);
-            return Action.MOVE;
-        }
-        flightPath = bestRoute;
-        flightIndex = 0;
-        if (floating != null) return continueCorridorFlight(hero, hazards, barriers);
-        BlastLog.debug("auto-trap action=drink-levitation cell=" + bestTrap);
-        potion.execute(hero, Potion.AC_DRINK);
-        return Action.DRINK;
+        hero.curAction = new HeroAction.Move(bestTrap);
+        BlastLog.debug("auto-trap action=last-resort-step cell=" + bestTrap);
+        return Action.MOVE;
     }
 
     static Action chooseAction(Hero hero, boolean[] safe, int[] distances) {
