@@ -77,6 +77,23 @@ class AutoClearTests(unittest.TestCase):
         self.assertIn("exempt[cell] = true", helper)
         self.assertNotIn("level.visited[cell] =", helper)
 
+    def test_looted_trap_room_exemption_is_scoped(self):
+        helper = CLEAR.split("private static boolean[] lootedTrapExemptions(", 1)[1].split(
+            "private static boolean[] explorationExemptions(", 1
+        )[0]
+        self.assertIn("room(TrapsRoom.class)", helper)
+        self.assertIn("knownEntrance(level, hero, room)", helper)
+        self.assertIn("room.inside(level.cellToPoint(hero.pos))", helper)
+        self.assertIn("for (Heap heap : level.heaps.valueList())", helper)
+        self.assertIn("if (room.inside(level.cellToPoint(heap.pos))) return exempt;", helper)
+        self.assertIn("y = room.top + 1; y < room.bottom", helper)
+        self.assertIn("x = room.left + 1; x < room.right", helper)
+        self.assertIn("trap == null || !BlastAutoTrapClearer.canDouse(trap, level.map[cell])", helper)
+        self.assertIn("exempt[cell] = true;", helper)
+        self.assertNotIn("level.visited[cell] =", helper)
+        self.assertIn("exempt = lootedTrapExemptions(hero, level, exempt);", CLEAR)
+        self.assertIn("auto-clear blocked reason=unexplored cell=", CLEAR)
+
     def test_well_room_has_priority_over_stairs(self):
         self.assertIn("((RegularLevel) level).room(WeakFloorRoom.class)", CLEAR)
         self.assertNotIn("WeakFloorRoom.WellID.class", CLEAR)
