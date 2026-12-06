@@ -467,6 +467,17 @@ final class BlastAutoEquipment {
         return false;
     }
 
+    /** Gear still unused after equipment maintenance can be recovered on the next floor. */
+    static Item earlySpareForChasm(Hero hero) {
+        for (Item item : hero.belongings.backpack.items) {
+            if (isEquipment(item) && item.quantity() == 1 && !item.unique
+                    && !item.isEquipped(hero) && !Dungeon.quickslot.contains(item)
+                    && !roseWeapon(hero, item) && !isUpgrade(hero, item)
+                    && !keepForCleansing(hero, item)) return item;
+        }
+        return null;
+    }
+
     static Item spareForChasm(Hero hero) {
         KindOfWeapon worn = hero.belongings.weapon();
         Armor wornArmor = hero.belongings.armor();
