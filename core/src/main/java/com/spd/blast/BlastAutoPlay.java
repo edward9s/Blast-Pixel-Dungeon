@@ -977,6 +977,7 @@ public final class BlastAutoPlay {
             return combat == BlastAutoCombat.Action.STARTED;
         }
 
+        BlastPerformance.phase("combat-fallback");
         if (pursueCavesBoss(hero, hazards, specialBarriers)) return false;
 
         Mob invulnerable = null;

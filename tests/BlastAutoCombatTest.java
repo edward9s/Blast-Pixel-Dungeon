@@ -55,6 +55,31 @@ public final class BlastAutoCombatTest {
         if (expected != actual) throw new AssertionError(label + ": " + actual);
     }
 
+    private static void autoAimGeometry() {
+        java.util.Random random = new java.util.Random(287);
+        for (int run = 0; run < 500; run++) {
+            int width = 5 + random.nextInt(60), height = 5 + random.nextInt(60);
+            int target = random.nextInt(width * height);
+            com.watabou.utils.PathFinder.setMapSize(width, height);
+            boolean[] all = new boolean[width * height];
+            Arrays.fill(all, true);
+            com.watabou.utils.PathFinder.buildDistanceMap(target, all, 2);
+            java.util.ArrayList<Integer> expected = new java.util.ArrayList<>();
+            expected.add(target);
+            for (int cell = 0; cell < all.length; cell++)
+                if (com.watabou.utils.PathFinder.distance[cell] < Integer.MAX_VALUE) expected.add(cell);
+            java.util.ArrayList<Integer> actual = new java.util.ArrayList<>();
+            rank(-1, BlastAutoAim.findCell(width, height, target, cell -> {
+                actual.add(cell);
+                return -1;
+            }), "no possible aim");
+            check(true, expected.equals(actual), "native candidate order at map edge");
+            int success = expected.get(random.nextInt(expected.size()));
+            rank(success, BlastAutoAim.findCell(width, height, target,
+                    cell -> cell == success ? target : -1), "native first valid aim");
+        }
+    }
+
     private static void closeCombatWands() {
         Actor.clear();
         Level floor = Dungeon.level = new SewerLevel();
@@ -297,6 +322,7 @@ public final class BlastAutoCombatTest {
     }
 
     public static void main(String[] args) {
+        autoAimGeometry();
         Game.version = "test";
         Level floor = new SewerLevel();
         floor.setSize(7, 7);

@@ -404,11 +404,15 @@ public final class BlastSettingsTab extends Component {
 
         float spawnTop = Math.max(spawnLabel.bottom(), spawnValue.bottom()) + GAP;
         spawnSlider.setRect(0, spawnTop, width, SLIDER_HEIGHT);
-        debugLog.setRect(0, spawnSlider.bottom() + GAP, width, BUTTON_HEIGHT);
-
         float columnWidth = (width - GAP) / 2f;
-        performanceProfile.setRect(0, debugLog.bottom() + GAP, width, BUTTON_HEIGHT);
-        float bottom = performanceProfile.bottom();
+        float diagnosticTop = spawnSlider.bottom() + GAP;
+        debugLog.setRect(0, diagnosticTop, columnWidth, BUTTON_HEIGHT);
+        performanceProfile.setRect(columnWidth + GAP, diagnosticTop, columnWidth, BUTTON_HEIGHT);
+        float diagnosticHeight = Math.max(BUTTON_HEIGHT,
+                Math.max(debugLog.reqHeight(), performanceProfile.reqHeight()));
+        debugLog.setRect(0, diagnosticTop, columnWidth, diagnosticHeight);
+        performanceProfile.setRect(columnWidth + GAP, diagnosticTop, columnWidth, diagnosticHeight);
+        float bottom = diagnosticTop + diagnosticHeight;
         if (BlastSettings.showTests()) {
             for (int i = 0; i < testOptions.length; i += 2) {
                 CheckBox left = testOptions[i];

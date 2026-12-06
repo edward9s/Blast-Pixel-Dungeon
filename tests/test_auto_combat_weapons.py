@@ -10,8 +10,8 @@ PATCH = ROOT / "integration/shattered/patches/patch_auto_play_wand.py"
 class AutoCombatWeaponTests(unittest.TestCase):
     def test_native_aim_is_used_for_ordinary_and_spirit_missiles(self):
         source = SOURCE.read_text(encoding="utf-8")
-        for check in ("QuickSlotButton.autoAim(target, weapon)",
-                      "QuickSlotButton.autoAim(target, arrow)",
+        for check in ("aimSearch.find(weapon)",
+                      "aimSearch.find(equipment.arrow)",
                       "bow.knockArrow()", "weapon.cast(hero, choice.aim)"):
             self.assertIn(check, source)
         self.assertNotIn("Ballistica.PROJECTILE", source)
@@ -24,14 +24,14 @@ class AutoCombatWeaponTests(unittest.TestCase):
         for restriction in ("durabilityLeft()", "durabilityPerUse()", "extraThrownLeft",
                             "hasGoodEnchant()", "masteryPotionBonus", "enchantHardened"):
             self.assertNotIn(restriction, candidates)
-        self.assertIn("item.quantity() <= 0", candidates)
-        self.assertIn("float damage = physicalDamage(hero, target, weapon, weapon);", candidates)
+        self.assertIn("weapon.quantity() <= 0", candidates)
+        self.assertIn("physicalDamage(hero, target, weapon, weapon)", candidates)
 
     def test_auto_weapon_collateral_safety(self):
         source = SOURCE.read_text(encoding="utf-8")
         self.assertIn("weaponCollateralSafe(hero, target, hero.belongings.attackingWeapon(), false)", source)
         self.assertIn("hero.canAttack(target) && meleeCollateralSafe(hero, target)", source)
-        self.assertIn("weaponCollateralSafe(hero, target, arrow, true)", source)
+        self.assertIn("weaponCollateralSafe(hero, target, equipment.arrow, true)", source)
         self.assertIn("weaponCollateralSafe(hero, target, weapon, true)", source)
         self.assertIn("weapon.hasEnchant(Shocking.class, hero)", source)
         self.assertIn("weapon.hasEnchant(Unstable.class, hero)", source)
@@ -53,7 +53,7 @@ class AutoCombatWeaponTests(unittest.TestCase):
     def test_wand_safety_and_aim(self):
         source = SOURCE.read_text(encoding="utf-8")
         for check in ("wand.blastAutoCanZap(hero)",
-                      "QuickSlotButton.autoAim(target, wand)",
+                      "aimSearch.find(wand)",
                       "choice.wand.blastAutoZap(hero, choice.aim)",
                       "wand instanceof WandOfLightning",
                       "wand instanceof WandOfDisintegration",
