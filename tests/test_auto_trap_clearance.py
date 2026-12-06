@@ -125,14 +125,13 @@ class AutoTrapClearanceTest(unittest.TestCase):
 
     def test_corridor_crossing_fallback_order(self):
         fallback = PLAY.split("Before abandoning unexplored ground", 1)[1]
-        self.assertLess(fallback.index("hazards, specialBarriers, true"),
-                        fallback.index("BlastAutoBarricade.openBlockedRoute"))
         self.assertLess(fallback.index("BlastAutoBarricade.openBlockedRoute"),
-                        fallback.index("hazards, specialBarriers, false"))
-        self.assertLess(fallback.index("hazards, specialBarriers, false"),
+                        fallback.index("BlastAutoTrapClearer.chooseLastResortStep"))
+        self.assertLess(fallback.index("BlastAutoTrapClearer.chooseLastResortStep"),
                         fallback.index("BlastAutoClear.chooseAction"))
-        self.assertIn("Levitation.DURATION", CLEAR)
-        self.assertIn("continueCorridorFlight(hero, hazards, specialBarriers)", PLAY)
+        self.assertNotIn("PotionOfLevitation", CLEAR)
+        self.assertNotIn("continueCorridorFlight", PLAY)
+        self.assertIn("opensBlockedGround", CLEAR)
         self.assertIn("new HeroAction.Move(bestTrap)", CLEAR)
         self.assertIn("lastResortTrap(trap)", CLEAR)
 
