@@ -341,6 +341,54 @@ public final class BlastAutoShopTest {
         shop.safe[BAG] = true;
     }
 
+    private static void buySandBeforeSupplies() {
+        Shop shop = new Shop();
+        TimekeepersHourglass hourglass = new TimekeepersHourglass();
+        shop.hero.belongings.backpack.items.add(hourglass);
+        TimekeepersHourglass.sandBag sand = new TimekeepersHourglass.sandBag();
+        shop.stock(BAG, sand);
+        Scroll scroll = new Scroll() {
+            @Override public void doRead() {}
+        };
+        for (Item supply : new Item[]{new Potion(), scroll}) {
+            shop.stock(SUPPLY, supply);
+            Dungeon.gold = Shopkeeper.sellPrice(sand) + Shopkeeper.sellPrice(supply);
+            check(shop.nextStep() == HERO - 1, "Sand must precede nearby potions and scrolls");
+            check(shop.nextStep(true) == HERO - 1, "Final shopping must also prioritize sand");
+            Dungeon.gold = Shopkeeper.sellPrice(supply);
+            if (Dungeon.gold < Shopkeeper.sellPrice(sand)) {
+                check(shop.nextStep(true) == SUPPLY, "Unaffordable sand must not block supplies");
+            }
+        }
+    }
+
+    private static void sellRedundantRings() {
+        Shop shop = new Shop();
+        RingOfForce known = new RingOfForce();
+        known.identify();
+        RingOfForce unknown = new RingOfForce();
+        shop.hero.belongings.ring = new RingOfEnergy();
+        shop.hero.belongings.misc = new RingOfSharpshooting();
+        shop.hero.belongings.backpack.items.add(known);
+        shop.hero.belongings.backpack.items.add(unknown);
+        BlastSettings.setAutoClear(true);
+        try {
+            check(BlastAutoClearGear.redundantRing(shop.hero, known)
+                            && BlastAutoClearGear.redundantRing(shop.hero, unknown),
+                    "Both lower-tier rings are redundant regardless of identification");
+            check(BlastAutoEquipment.hasSellableSpares(shop.hero), "Shop sale preview must include spare rings");
+            Dungeon.quickslot.setSlot(0, known);
+            check(!BlastAutoClearGear.redundantRing(shop.hero, known), "Preserve quickslotted rings");
+            shop.hero.belongings.misc = null;
+            check(!BlastAutoClearGear.redundantRing(shop.hero, unknown)
+                            && !BlastAutoEquipment.hasSellableSpares(shop.hero),
+                    "Keep spare rings when a slot is open");
+        } finally {
+            Dungeon.quickslot.clearSlot(0);
+            BlastSettings.setAutoClear(false);
+        }
+    }
+
     private static void buyStylusLast() {
         Shop shop = new Shop();
         Stylus stylus = new Stylus();
@@ -712,6 +760,8 @@ public final class BlastAutoShopTest {
         requiredAccessories();
         buyBombs();
         buyTorches();
+        buySandBeforeSupplies();
+        sellRedundantRings();
         buyStylusLast();
         armband();
         impShops();

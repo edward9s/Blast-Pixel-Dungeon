@@ -618,6 +618,11 @@ final class BlastAutoEquipment {
         ArrayList<Item> batch = saleBatch(hero, null);
         if (BlastSettings.autoClear()) {
             boolean hasScroll = BlastAutoClearGear.removeCurseScroll(hero) != null;
+            for (Item item : hero.belongings.backpack.items) {
+                if (item != chasmSpare && item instanceof Ring
+                        && BlastAutoClearGear.redundantRing(hero, (Ring) item)
+                        && Shopkeeper.canSell(item)) batch.add(item);
+            }
             for (Item item : hero.belongings) {
                 if (item == chasmSpare || item.isEquipped(hero) || Dungeon.quickslot.contains(item)
                         || !isCursed(item) || batch.contains(item)) continue;
