@@ -29,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfTenacity;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfRegrowth;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Friendly;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
@@ -134,6 +135,21 @@ public final class BlastAutoClearGearTest {
         check(BlastAutoClearGear.cleanse(hero) && scroll.target == ring
                         && scroll.reads == 1 && !hero.belongings.contains(scroll),
                 "One scroll cleanses one preferred ring ahead of a spare wand");
+
+        WandOfRegrowth utility = new WandOfRegrowth();
+        utility.cursed = true;
+        utility.level(0);
+        check(BlastAutoClearGear.valuableCursedGear(hero, utility),
+                "Keep cursed utility wands even without upgrades or a scroll");
+        check(BlastAutoClearGear.cleansePriority(hero, utility)
+                        == BlastAutoClearGear.cleansePriority(hero, wand),
+                "All unequipped cursed wands share a cleansing priority");
+        scroll = new TestScroll();
+        hero.belongings.backpack.items.clear();
+        hero.belongings.backpack.items.add(scroll);
+        hero.belongings.backpack.items.add(utility);
+        check(BlastAutoClearGear.cleanse(hero) && scroll.target == utility && !utility.cursed,
+                "Cleanse a zero-level utility wand");
 
         RingOfMight might = new RingOfMight();
         RingOfArcana arcana = new RingOfArcana();
