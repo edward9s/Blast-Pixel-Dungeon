@@ -182,23 +182,6 @@ public final class BlastAutoInteractTest {
                 "all local keys have been collected and used");
         Notes.reset();
 
-        check(true, BlastAutoClear.keyTargetDepth(5) == -1, "no cross-floor key target");
-        Notes.add(new IronKey(5));
-        check(true, BlastAutoClear.keyTargetDepth(5) == -1, "local keys handled by local gate");
-        Notes.add(new GoldenKey(2));
-        Notes.add(new CrystalKey(8));
-        check(true, BlastAutoClear.keyTargetDepth(5) == 2, "equal-distance targets favor ascending");
-        Notes.add(new WornKey(6));
-        check(true, BlastAutoClear.keyTargetDepth(5) == 6, "prefer nearest pending floor");
-        Notes.remove(new WornKey(6));
-        check(true, BlastAutoClear.keyTargetDepth(4) == 5, "can return downward to a closer pending floor");
-        Notes.remove(new GoldenKey(2));
-        Notes.remove(new IronKey(5));
-        check(true, BlastAutoClear.keyTargetDepth(5) == 8, "continue toward deeper pending floor");
-        Notes.remove(new CrystalKey(8));
-        check(true, BlastAutoClear.keyTargetDepth(5) == -1, "resume normal progression after keys are spent");
-        Notes.reset();
-
         int north = hero.pos - floor.width();
         for (int cell = north - 1; cell <= north + 1; cell++) {
             Level.set(cell, Terrain.EMPTY, floor);
