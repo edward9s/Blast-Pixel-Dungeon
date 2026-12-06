@@ -307,7 +307,11 @@ final class BlastAutoClearGear {
     private static boolean canTemporarilyUnequip(Hero hero, KindofMisc item) {
         if (item == null || item.cursed) return false;
         if (item instanceof Ring) return canReplaceRing(hero, (Ring) item);
-        if (item instanceof CloakOfShadows) return hero.buff(CloakOfShadows.cloakStealth.class) == null;
+        if (item instanceof CloakOfShadows) {
+            return canReplaceArtifact(hero, (Artifact) item)
+                    && hero.buff(CloakOfShadows.cloakStealth.class) == null;
+        }
+        if (item instanceof HolyTome) return canReplaceArtifact(hero, (Artifact) item);
         if (item instanceof TimekeepersHourglass) {
             return hero.buff(TimekeepersHourglass.timeFreeze.class) == null
                     && hero.buff(TimekeepersHourglass.timeStasis.class) == null;
