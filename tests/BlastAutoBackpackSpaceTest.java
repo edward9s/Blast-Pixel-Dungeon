@@ -120,12 +120,13 @@ public final class BlastAutoBackpackSpaceTest {
         ScrollOfIdentify scroll = new ScrollOfIdentify();
         scroll.quantity(2);
         ScrollOfUpgrade upgrade = new ScrollOfUpgrade();
-        floor.fill(pouch, scroll, upgrade);
+        ScrollOfRemoveCurse cleanse = new ScrollOfRemoveCurse();
+        floor.fill(pouch, scroll, upgrade, cleanse);
         Dungeon.energy = 6;
         check(BlastAutoAlchemy.brewIfPossible(hero, true, false)
                         && !hero.belongings.contains(scroll)
                         && hero.belongings.getItem(StoneOfIntuition.class).quantity() == 4
-                        && hero.belongings.contains(upgrade)
+                        && hero.belongings.contains(upgrade) && hero.belongings.contains(cleanse)
                         && hero.belongings.backpack.items.size() == hero.belongings.backpack.capacity() - 1,
                 "Ordinary auto-play compresses a stack without a scroll holder");
         check(!BlastAutoAlchemy.brewIfPossible(hero, true, false) && Dungeon.energy == 6,
@@ -134,9 +135,10 @@ public final class BlastAutoBackpackSpaceTest {
         floor = new Floor(true);
         scroll = new ScrollOfIdentify();
         floor.fill(scroll);
-        check(!BlastAutoAlchemy.brewIfPossible(floor.hero, true, false)
-                        && floor.hero.belongings.contains(scroll),
-                "Do not convert a scroll when stones occupy the same slot");
+        check(BlastAutoAlchemy.brewIfPossible(floor.hero, true, false)
+                        && !floor.hero.belongings.contains(scroll)
+                        && floor.hero.belongings.getItem(StoneOfIntuition.class).quantity() == 2,
+                "Before the scroll holder, convert even when stones replace the same slot");
 
         floor = new Floor(true);
         hero = floor.hero;
@@ -229,11 +231,12 @@ public final class BlastAutoBackpackSpaceTest {
                         && !hero.belongings.contains(potion)
                         && hero.belongings.contains(scroll),
                 "Energize a loose potion before compressing ordinary scrolls");
-        floor.fill();
+        check(hero.belongings.backpack.items.size() < hero.belongings.backpack.capacity(),
+                "Potion conversion freed space");
         check(BlastAutoAlchemy.brewIfPossible(hero, true, true)
                         && !hero.belongings.contains(scroll)
                         && hero.belongings.getItem(StoneOfIntuition.class).quantity() == 2,
-                "Convert a scroll to two runestones without a scroll holder");
+                "Scroll conversion continues after potion energizing frees space");
 
         floor = new Floor(false);
         hero = floor.hero;
@@ -309,6 +312,48 @@ public final class BlastAutoBackpackSpaceTest {
                 "Food reaches the next floor even after both bags are obtained");
     }
 
+    private static void forwardFloorOverflow() {
+        Floor floor = new Floor(false);
+        Hero hero = floor.hero;
+        Dungeon.depth = 5;
+        Arrays.fill(floor.map, Terrain.EMPTY);
+        floor.fill();
+        Heap heap = new Heap();
+        heap.pos = hero.pos;
+        heap.seen = true;
+        PlateArmor armor = new PlateArmor();
+        armor.level(2);
+        Food food = new Food();
+        food.quantity(3);
+        ScrollOfRemoveCurse cleanse = new ScrollOfRemoveCurse();
+        heap.items.add(armor);
+        heap.items.add(food);
+        heap.items.add(cleanse);
+        floor.heaps.put(heap.pos, heap);
+        boolean[] safe = new boolean[floor.length()];
+        int[] distances = new int[floor.length()];
+        Arrays.fill(distances, Integer.MAX_VALUE);
+        safe[hero.pos] = true;
+        distances[hero.pos] = 0;
+        BlastAutoChasmDisposal disposal = new BlastAutoChasmDisposal();
+
+        BlastSettings.setAutoClear(false);
+        check(disposal.chooseFloorTransfer(hero, safe, distances) == BlastAutoChasmDisposal.Action.NONE,
+                "Ordinary auto-play cannot forward ground loot directly");
+        BlastSettings.setAutoClear(true);
+        check(disposal.chooseFloorTransfer(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
+                        && Dungeon.droppedItems.get(6).get(0) == armor
+                        && armor.trueLevel() == 2 && !heap.items.contains(armor)
+                        && !hero.belongings.contains(armor),
+                "A full backpack does not strand gear on the chasm-free fifth floor");
+        check(disposal.chooseFloorTransfer(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
+                        && Dungeon.droppedItems.get(6).get(1) == food && food.quantity() == 3,
+                "A blocked food stack is forwarded without pickup");
+        check(disposal.chooseFloorTransfer(hero, safe, distances) == BlastAutoChasmDisposal.Action.NONE
+                        && heap.items.contains(cleanse),
+                "The fallback does not transfer Remove Curse scrolls");
+    }
+
     public static void main(String[] args) {
         new Game(GameScene.class, null);
         FileUtils.setDefaultFileProperties(Files.FileType.Local, "");
@@ -321,6 +366,7 @@ public final class BlastAutoBackpackSpaceTest {
             useOnlyMainPackPotions();
             inventoryPriority();
             transferWithoutChasm();
+            forwardFloorOverflow();
         } finally {
             BlastSettings.setAutoClear(false);
             Dungeon.customSeedText = "";
