@@ -14,14 +14,18 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
-import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfAccuracy;
-import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfElements;
-import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEvasion;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfAccuracy;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfArcana;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfElements;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEnergy;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEvasion;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfFuror;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfMight;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfSharpshooting;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfTenacity;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
@@ -80,8 +84,8 @@ public final class BlastAutoClearGearTest {
             check(BlastAutoPickup.isPickupType(item, i -> false)
                             && BlastAutoPickup.canCollectFromHeap(hero, item, i -> false),
                     "Auto-clear collects cursed accessories and wands");
-            check((BlastAutoClearGear.cleansePriority(hero, item) > 0) == (item != ring),
-                    "Keep scrolls for valuable gear");
+            check(BlastAutoClearGear.cleansePriority(hero, item) > 0,
+                    "A spare ring can use a scroll when the ring slot is open");
         }
         check(BlastAutoEquipment.canPickup(hero, upgrade) && BlastAutoEquipment.useLastSlot(hero, upgrade)
                         && BlastAutoClearGear.cleansePriority(hero, upgrade) > 0
@@ -131,20 +135,51 @@ public final class BlastAutoClearGearTest {
                         && scroll.reads == 1 && !hero.belongings.contains(scroll),
                 "One scroll cleanses one preferred ring ahead of a spare wand");
 
-        for (Ring spare : new Ring[]{new RingOfArcana(), new RingOfForce(),
-                new RingOfAccuracy(), new RingOfEvasion(), new RingOfElements()}) {
-            hero = hero();
-            scroll = new TestScroll();
-            RingOfMight might = new RingOfMight();
-            might.level(3);
-            might.cursed = spare.cursed = true;
-            hero.belongings.backpack.items.add(scroll);
-            hero.belongings.backpack.items.add(might);
-            hero.belongings.backpack.items.add(spare);
-            check(BlastAutoClearGear.cleanse(hero) && scroll.target == spare
-                            && scroll.reads == 1 && !spare.cursed && might.cursed,
-                    "Cleanse an eligible ring without taking the scroll for an ordinary cursed ring");
+        RingOfMight might = new RingOfMight();
+        RingOfArcana arcana = new RingOfArcana();
+        might.cursed = arcana.cursed = true;
+        scroll = new TestScroll();
+        hero.belongings.backpack.items.clear();
+        hero.belongings.backpack.items.add(scroll);
+        hero.belongings.backpack.items.add(might);
+        hero.belongings.backpack.items.add(arcana);
+        check(BlastAutoClearGear.cleanse(hero) && scroll.target == arcana
+                        && scroll.reads == 1 && !arcana.cursed && might.cursed,
+                "Use a single available scroll on the higher tier first");
+    }
+
+    private static void checkRingCleansingTiers() {
+        Hero hero = hero();
+        Ring[][] tiers = {
+                {new RingOfAccuracy(), new RingOfElements(), new RingOfEvasion(),
+                        new RingOfFuror(), new RingOfMight(), new RingOfTenacity()},
+                {new RingOfArcana(), new RingOfForce()},
+                {new RingOfWealth(), new RingOfSharpshooting(), new RingOfHaste(), new RingOfEnergy()}
+        };
+        Ring[] equipped = {new RingOfMight(), new RingOfForce(), new RingOfWealth()};
+        for (int tier = 0; tier < tiers.length; tier++) {
+            for (Ring spare : tiers[tier]) {
+                spare.cursed = true;
+                hero.belongings.artifact = new TimekeepersHourglass();
+                hero.belongings.misc = null;
+                hero.belongings.ring = equipped[2];
+                check(BlastAutoClearGear.cleansePriority(hero, spare) > 0
+                                && BlastAutoClearGear.valuableCursedGear(hero, spare),
+                        "Any cursed ring may fill an open shared slot");
+
+                hero.belongings.misc = new HornOfPlenty();
+                for (int current = 0; current < equipped.length; current++) {
+                    hero.belongings.ring = equipped[current];
+                    check((BlastAutoClearGear.cleansePriority(hero, spare) > 0) == (tier >= current),
+                            "Compare the ring tier rather than level or preference within the tier");
+                }
+            }
         }
+        hero.belongings.ring = equipped[2];
+        hero.belongings.misc = equipped[1];
+        check(BlastAutoClearGear.cleansePriority(hero, tiers[1][0]) > 0
+                        && BlastAutoClearGear.cleansePriority(hero, tiers[0][0]) == 0,
+                "When two rings are worn, compare with the lower of their tiers");
     }
 
     private static void checkArtifactPriority() {
@@ -354,7 +389,7 @@ public final class BlastAutoClearGearTest {
                         > BlastAutoClearGear.cleansePriority(hero, force)
                         && BlastAutoClearGear.cleansePriority(hero, force) > 0
                         && BlastAutoClearGear.cleansePriority(hero, might) == 0,
-                "Cleanse equipped Arcana first, then spare Force, never ordinary Might");
+                "Cleanse the equipped Arcana and accept same-tier Force over lower-tier Might");
 
         arcana.cursed = false;
         RingOfWealth wealth = new RingOfWealth();
@@ -368,6 +403,7 @@ public final class BlastAutoClearGearTest {
         try {
             checkPickupAndCleansing();
             checkScrollTargetsOneItem();
+            checkRingCleansingTiers();
             checkArtifactPriority();
             checkHourglassIdentification();
             checkOtherAccessoryChoices();

@@ -56,13 +56,21 @@ final class BlastAutoClearGear {
         return item instanceof RingOfForce || item instanceof RingOfArcana;
     }
 
-    private static boolean cleanseRing(Item item) {
+    private static boolean keepRing(Item item) {
         return ringPriority(item) > 0 || deferRing(item)
                 || item instanceof RingOfAccuracy || item instanceof RingOfEvasion || item instanceof RingOfElements;
     }
 
+    private static boolean canCleanseRing(Hero hero, Ring ring) {
+        Belongings gear = hero.belongings;
+        if (openRingSlot(gear)) return true;
+        int tier = ringTier(ring);
+        return tier >= ringTier(gear.ring())
+                || (gear.misc() instanceof Ring && tier >= ringTier((Ring) gear.misc()));
+    }
+
     static int cleansePriority(Hero hero, Item item) {
-        if (!item.cursed || (item instanceof Ring && !cleanseRing(item))) return 0;
+        if (!item.cursed || (item instanceof Ring && !canCleanseRing(hero, (Ring) item))) return 0;
         if (item instanceof Artifact || item instanceof Ring || item instanceof Wand) {
             if (item.isEquipped(hero)) return 5;
             if (item instanceof Ring && ringPriority(item) == 0) return 2;
@@ -79,7 +87,8 @@ final class BlastAutoClearGear {
     }
 
     static boolean valuableCursedGear(Hero hero, Item item) {
-        return item instanceof Artifact || cleanseRing(item)
+        return item instanceof Artifact
+                || (item instanceof Ring && (keepRing(item) || canCleanseRing(hero, (Ring) item)))
                 || (item instanceof Wand
                     && (item.trueLevel() > 0 || BlastAutoCombat.supportsWand((Wand) item)))
                 || BlastAutoEquipment.canCleanseUpgrade(hero, item);
@@ -95,7 +104,9 @@ final class BlastAutoClearGear {
         int bestPriority = 0;
         for (Item item : hero.belongings) {
             int priority = cleansePriority(hero, item);
-            if (priority > bestPriority) {
+            if (priority > bestPriority || (priority > 0 && priority == bestPriority
+                    && item instanceof Ring && target instanceof Ring
+                    && ringTier((Ring) item) > ringTier((Ring) target))) {
                 target = item;
                 bestPriority = priority;
             }
@@ -303,6 +314,11 @@ final class BlastAutoClearGear {
         return deferRing(ring) ? 1 : 0;
     }
 
+    /** Collapse the four preferred types into one tier for scroll eligibility. */
+    private static int ringTier(Ring ring) {
+        return Math.min(2, ringEquipPriority(ring));
+    }
+
     private static boolean betterRing(Ring candidate, Ring current) {
         int a = ringEquipPriority(candidate);
         int b = ringEquipPriority(current);
@@ -325,11 +341,16 @@ final class BlastAutoClearGear {
         return required > strength || required <= withoutRing;
     }
 
+    private static boolean openRingSlot(Belongings gear) {
+        KindofMisc misc = gear.misc();
+        return gear.ring() == null || misc == null
+                || (misc instanceof Artifact && gear.artifact() == null);
+    }
+
     private static boolean equipRing(Hero hero) {
         Ring equipped = hero.belongings.ring();
         KindofMisc misc = hero.belongings.misc();
-        boolean open = equipped == null || misc == null
-                || (misc instanceof Artifact && hero.belongings.artifact() == null);
+        boolean open = openRingSlot(hero.belongings);
         Ring replace = null;
         if (!open) {
             if (canReplaceRing(hero, equipped)) replace = equipped;

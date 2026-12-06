@@ -15,6 +15,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.ScaleArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Brimstone;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Swiftness;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
@@ -427,6 +429,9 @@ public final class BlastAutoChasmDisposalTest {
 
     private static void checkCursedGearSaleFreesSlot() {
         Floor floor = new Floor();
+        floor.hero.belongings.ring = new RingOfHaste();
+        floor.hero.belongings.artifact = new TimekeepersHourglass();
+        floor.hero.belongings.misc = new HornOfPlenty();
         floor.visited[CHASM] = true;
         floor.hero.pos = STAND;
         floor.installThrowAnimation();
@@ -448,6 +453,9 @@ public final class BlastAutoChasmDisposalTest {
     private static void checkRingCleanup() {
         for (Item ring : new Item[]{new RingOfForce(), new RingOfArcana()}) {
             Floor floor = new Floor();
+            floor.hero.belongings.ring = new RingOfHaste();
+            floor.hero.belongings.artifact = new TimekeepersHourglass();
+            floor.hero.belongings.misc = new HornOfPlenty();
             Statistics.goldCollected = 0;
             floor.visited[CHASM] = true;
             floor.hero.pos = STAND;
