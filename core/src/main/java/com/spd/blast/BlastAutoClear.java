@@ -225,7 +225,6 @@ final class BlastAutoClear {
         // Native Chasm.heroFall uses the room type, not the visual WellID blob.
         // Prefer a reachable well. Only exhausted exploration permits skipping an inaccessible well.
         if (!returning && keyTarget < 0 && Dungeon.depth < 25
-                && !Dungeon.levelHasBeenGenerated(Dungeon.depth + 1, 0)
                 && level instanceof RegularLevel) {
             WeakFloorRoom well = (WeakFloorRoom) ((RegularLevel) level).room(WeakFloorRoom.class);
             if (well != null) {
