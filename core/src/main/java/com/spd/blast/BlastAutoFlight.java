@@ -1,0 +1,221 @@
+package com.spd.blast;
+
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Levitation;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
+import com.watabou.utils.Bundle;
+import com.watabou.utils.PathFinder;
+
+/** Auto-clear-only recovery across known chasms and ground traps. */
+public final class BlastAutoFlight {
+    private BlastAutoFlight() {}
+
+    private static boolean available(Hero hero) {
+        return BlastSettings.autoClear() && Dungeon.branch == 0
+                && Dungeon.level instanceof RegularLevel && !Dungeon.level.locked
+                && !hero.rooted && !hero.flying;
+    }
+
+    static boolean ground(Level level, int cell) {
+        return level.insideMap(cell) && level.passable[cell] && !level.solid[cell]
+                && !level.pit[cell] && level.map[cell] != Terrain.SECRET_TRAP
+                && BlastAutoPlay.isTrapSafe(level.traps.get(cell))
+                && !AutoPlayPlantSafety.isHarmful(level.plants.get(cell));
+    }
+
+    private static boolean[] flightMap(Hero hero, boolean[] safe, Blob[] hazards, boolean[] barriers) {
+        Level level = Dungeon.level;
+        boolean[] flight = safe.clone();
+        boolean[] electricity = BlastAutoEnvironment.electricityDanger(level, hazards);
+        for (int cell = 0; cell < flight.length; cell++) {
+            // Do not turn wall phasing, unopened locks or unknown ground into flight.
+            if (flight[cell] && !level.solid[cell] && !level.pit[cell]
+                    && (level.passable[cell] || level.avoid[cell])) continue;
+            flight[cell] = false;
+            if (!level.insideMap(cell) || level.solid[cell]
+                    || !BlastAutoSpecialRooms.knownCell(level, hero, cell)
+                    || !BlastAutoSpecialRooms.flightTerrain(level.map[cell])
+                    || barriers[cell] || (electricity != null && electricity[cell])
+                    || BlastAutoEnvironment.hazardousAt(cell, hazards)
+                    || BlastAutoPlay.attackWarningAt(cell)
+                    || AutoPlayPlantSafety.isHarmful(level.plants.get(cell))) continue;
+            Char occupant = Actor.findChar(cell);
+            flight[cell] = occupant == null || occupant == hero;
+        }
+        flight[hero.pos] = true;
+        return flight;
+    }
+
+    private static int[] reach(Hero hero, boolean[] flight) {
+        PathFinder.buildDistanceMap(hero.pos, flight);
+        return PathFinder.distance.clone();
+    }
+
+    private static boolean landing(Level level, boolean[] safe, int cell) {
+        return ground(level, cell) && safe[cell];
+    }
+
+    static boolean start(Hero hero, int goal, boolean[] safe, int[] walking,
+                         Blob[] hazards, boolean[] barriers) {
+        if (!available(hero) || !landing(Dungeon.level, safe, goal)
+                || walking[goal] != Integer.MAX_VALUE) return false;
+        boolean[] flight = flightMap(hero, safe, hazards, barriers);
+        return begin(hero, goal, flight, reach(hero, flight));
+    }
+
+    private static boolean begin(Hero hero, int goal, boolean[] flight, int[] distances) {
+        if (goal < 0 || distances[goal] == Integer.MAX_VALUE || distances[goal] == 0) return false;
+        Crossing crossing = Buff.affect(hero, Crossing.class);
+        crossing.goal = goal;
+        crossing.depth = Dungeon.depth;
+        crossing.branch = Dungeon.branch;
+        Buff.prolong(hero, Levitation.class, Levitation.DURATION);
+        BlastLog.debug("auto-flight start from=" + hero.pos + " goal=" + goal);
+        hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(goal, flight, distances));
+        return true;
+    }
+
+    static boolean explore(Hero hero, boolean[] safe, int[] walking,
+                           Blob[] hazards, boolean[] barriers, BlastAutoRoaming roaming) {
+        if (!available(hero)) return false;
+        Level level = Dungeon.level;
+        boolean[] flight = flightMap(hero, safe, hazards, barriers);
+        int[] distances = reach(hero, flight);
+        boolean[] goals = new boolean[safe.length];
+        for (int cell = 0; cell < goals.length; cell++)
+            goals[cell] = walking[cell] == Integer.MAX_VALUE && landing(level, safe, cell);
+        int goal = roaming.chooseFrontier(hero.pos, level.width(), goals, distances,
+                level.visited, level.visited, hero.fieldOfView, level.solid);
+        return begin(hero, goal, flight, distances);
+    }
+
+    static boolean stairs(Hero hero, boolean[] safe, int[] walking,
+                          Blob[] hazards, boolean[] barriers, boolean returning) {
+        if (!available(hero)) return false;
+        Level level = Dungeon.level;
+        int goal = -1, shortest = Integer.MAX_VALUE;
+        boolean[] flight = null;
+        int[] distances = null;
+        for (LevelTransition transition : level.transitions) {
+            if (!BlastAutoClear.matches(transition, Dungeon.depth, returning)) continue;
+            for (int cell = 0; cell < safe.length; cell++) {
+                if (!transition.inside(cell) || !landing(level, safe, cell)) continue;
+                int terrain = level.map[cell];
+                if (terrain != Terrain.EXIT && terrain != Terrain.UNLOCKED_EXIT
+                        && terrain != Terrain.ENTRANCE && terrain != Terrain.ENTRANCE_SP) continue;
+                if (walking[cell] != Integer.MAX_VALUE) return false;
+                if (flight == null) {
+                    flight = flightMap(hero, safe, hazards, barriers);
+                    distances = reach(hero, flight);
+                }
+                if (distances[cell] < shortest) {
+                    goal = cell;
+                    shortest = distances[cell];
+                }
+            }
+        }
+        return goal >= 0 && begin(hero, goal, flight, distances);
+    }
+
+    static BlastAutoSpecialRooms.Action continueCrossing(Hero hero, boolean[] safe,
+                                                         Blob[] hazards, boolean[] barriers) {
+        Crossing crossing = hero.buff(Crossing.class);
+        if (crossing == null) return BlastAutoSpecialRooms.Action.NONE;
+        Level level = Dungeon.level;
+        boolean onGround = ground(level, hero.pos);
+        if (onGround && (hero.pos == crossing.goal || !crossing.sameLevel()
+                || !BlastSettings.autoClear())) {
+            crossing.finish();
+            return BlastAutoSpecialRooms.Action.NONE;
+        }
+
+        boolean[] flight = flightMap(hero, safe, hazards, barriers);
+        int[] distances = reach(hero, flight);
+        int goal = crossing.goal;
+        if (!crossing.sameLevel() || goal < 0 || goal >= safe.length
+                || !landing(level, safe, goal) || distances[goal] == Integer.MAX_VALUE) {
+            if (onGround) {
+                crossing.finish();
+                return BlastAutoSpecialRooms.Action.NONE;
+            }
+            goal = -1;
+            int shortest = Integer.MAX_VALUE;
+            for (int cell = 0; cell < safe.length; cell++) {
+                if (landing(level, safe, cell) && distances[cell] < shortest) {
+                    goal = cell;
+                    shortest = distances[cell];
+                }
+            }
+            crossing.goal = goal;
+            crossing.depth = Dungeon.depth;
+            crossing.branch = Dungeon.branch;
+        }
+        Buff.prolong(hero, Levitation.class, Levitation.DURATION);
+        if (goal < 0 || hero.rooted) {
+            // No safe landing this turn. Keep the hero airborne while hazards clear.
+            hero.spendAndNext(Actor.TICK);
+            return BlastAutoSpecialRooms.Action.USE;
+        }
+        hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(goal, flight, distances));
+        return BlastAutoSpecialRooms.Action.MOVE;
+    }
+
+    /** Separate saved ownership marker so normal potion buffs are never cancelled. */
+    public static final class Crossing extends Buff {
+        private int goal = -1;
+        private int depth = -1;
+        private int branch = -1;
+
+        private boolean sameLevel() {
+            return depth == Dungeon.depth && branch == Dungeon.branch;
+        }
+
+        @Override
+        public boolean act() {
+            if (target instanceof Hero && Dungeon.level != null) {
+                // Pausing or reloading midair must not expire the crossing over a pit.
+                if (ground(Dungeon.level, target.pos)
+                        && (!sameLevel() || target.pos == goal || !BlastSettings.autoClear()
+                            || !BlastSettings.testAutoPlay() || BlastAutoPlay.isPaused())) {
+                    finish();
+                    return true;
+                }
+                Buff.prolong(target, Levitation.class, Levitation.DURATION);
+            }
+            spend(TICK);
+            return true;
+        }
+
+        private void finish() {
+            Levitation levitation = target.buff(Levitation.class);
+            detach();
+            if (levitation != null) levitation.detach();
+            BlastLog.debug("auto-flight landed");
+        }
+
+        @Override
+        public void storeInBundle(Bundle bundle) {
+            super.storeInBundle(bundle);
+            bundle.put("goal", goal);
+            bundle.put("depth", depth);
+            bundle.put("branch", branch);
+        }
+
+        @Override
+        public void restoreFromBundle(Bundle bundle) {
+            super.restoreFromBundle(bundle);
+            goal = bundle.getInt("goal");
+            depth = bundle.getInt("depth");
+            branch = bundle.getInt("branch");
+        }
+    }
+}
