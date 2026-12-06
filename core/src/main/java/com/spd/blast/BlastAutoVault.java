@@ -76,6 +76,8 @@ final class BlastAutoVault {
     }
 
     static boolean nearTimedHazard(Hero hero, Level level) {
+        long profileStart = BlastPerformance.start();
+        try {
         if (!(level instanceof VaultLevel)) return false;
         VaultFlameTraps flames = (VaultFlameTraps) level.blobs.get(VaultFlameTraps.class);
         if (flames != null && !hero.isImmune(VaultFlameTraps.class)) {
@@ -103,6 +105,9 @@ final class BlastAutoVault {
             }
         }
         return false;
+    } finally {
+            BlastPerformance.end("vault-near-hazard", profileStart);
+        }
     }
 
     /** A cardinal beam stays on its initial row or column. Other bearings use the native ray. */
@@ -144,6 +149,8 @@ final class BlastAutoVault {
     }
 
     static boolean imminentAttackAt(Hero hero, Level level) {
+        long profileStart = BlastPerformance.start();
+        try {
         if (!(level instanceof VaultLevel)) return false;
         for (Mob mob : level.mobs) {
             if (!mob.isAlive()) continue;
@@ -166,6 +173,9 @@ final class BlastAutoVault {
             }
         }
         return false;
+    } finally {
+            BlastPerformance.end("vault-imminent-attack", profileStart);
+        }
     }
 
     static VaultTreasureRoom timedTreasureRoom(Hero hero, Level level) {
@@ -275,6 +285,8 @@ final class BlastAutoVault {
 
     /** Each move or wait is checked against the hazards for the turns it takes. */
     static TimedRoutes timedRoutes(Hero hero, Level level, boolean[] passable) {
+        long profileStart = BlastPerformance.start();
+        try {
         VaultFlameTraps flames = (VaultFlameTraps) level.blobs.get(VaultFlameTraps.class);
         int length = passable.length;
         int moveTicks = Math.max(1, (int) Math.ceil(1f / hero.speed()));
@@ -321,6 +333,9 @@ final class BlastAutoVault {
             arriving.clear();
         }
         return routes;
+    } finally {
+            BlastPerformance.end("vault-timed-routes", profileStart);
+        }
     }
 
     private static boolean visibleSentry(Hero hero, Mob mob) {

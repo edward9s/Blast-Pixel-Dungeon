@@ -68,6 +68,8 @@ public final class BlastBombWarnings extends Group {
     }
 
     private static void publish(Level level) {
+        long profileStart = BlastPerformance.start();
+        try {
         Snapshot previous = snapshot;
         BitSet union = new BitSet();
         BitSet bombCells = new BitSet();
@@ -111,6 +113,9 @@ public final class BlastBombWarnings extends Group {
                     && previous.litCount == litCount && previous.nextTimedFuse == nextTimedFuse) return;
         }
         snapshot = new Snapshot(level, union, bombCells, remoteCount, litCount, nextTimedFuse);
+    } finally {
+            BlastPerformance.end("bomb-warning-publish", profileStart);
+        }
     }
 
     /** Populate the effect distance map from the same cells as blast warnings. */
@@ -163,6 +168,8 @@ public final class BlastBombWarnings extends Group {
 
     @Override
     public void update() {
+        long profileStart = BlastPerformance.start();
+        try {
         Snapshot current = snapshot;
         if (current == null || current.level != level || Dungeon.level != level) {
             for (Image mark : marks.values()) mark.visible = false;
@@ -201,5 +208,8 @@ public final class BlastBombWarnings extends Group {
             }
         }
         super.update();
+    } finally {
+            BlastPerformance.end("bomb-warning-update", profileStart);
+        }
     }
 }

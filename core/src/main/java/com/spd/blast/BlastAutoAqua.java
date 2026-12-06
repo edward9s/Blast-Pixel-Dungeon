@@ -247,6 +247,8 @@ final class BlastAutoAqua {
                                boolean[] specialBarriers, boolean requireRoute,
                                Predicate<Trap> targets, boolean[] looted,
                                Iterable<Trap> traps, AquaBrew aqua) {
+        long profileStart = BlastPerformance.start();
+        try {
         Level level = Dungeon.level;
         validateNavigation(level, safe, distances, specialBarriers, goal);
         if (looted != null && looted.length != level.length()) {
@@ -365,5 +367,8 @@ final class BlastAutoAqua {
         aqua.setCurrent(hero);
         aqua.cast(hero, bestCenter);
         return Action.THROW;
+    } finally {
+            BlastPerformance.end("aqua-planning", profileStart);
+        }
     }
 }

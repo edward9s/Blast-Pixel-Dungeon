@@ -879,12 +879,17 @@ final class BlastAutoTrapClearer {
 
     /** Retreat before gas expands onto the hero's current tile. */
     static int gasRetreatStep(Hero hero, boolean[] safe) {
+        long profileStart = BlastPerformance.start();
+        try {
         Level level = Dungeon.level;
         Blob gas = activeTriggeredGas(level);
         if (gas == null || hero.rooted) return -1;
         int distance = level.distance(hero.pos, gasOrigin);
         if (distance >= MAX_THROW_DISTANCE && !gasNear(level, gas, hero.pos)) return -1;
         return gasEscapeStep(gasOrigin, hero.pos, level.width(), safe, distance + 1);
+    } finally {
+            BlastPerformance.end("gas-retreat", profileStart);
+        }
     }
 
     /** Keep later auto-play tasks from immediately returning toward active gas. */
@@ -1080,11 +1085,18 @@ final class BlastAutoTrapClearer {
 
     /** Use opportunistic offensive traps without detouring away from combat. */
     static Action chooseAimedAction(Hero hero, boolean[] safe, int[] distances) {
+        long profileStart = BlastPerformance.start();
+        try {
         return chooseAction(hero, safe, distances, true);
+    } finally {
+            BlastPerformance.end("aimed-trap", profileStart);
+        }
     }
 
     private static Action chooseAction(Hero hero, boolean[] safe, int[] distances,
                                        boolean aimedOnly) {
+        long profileStart = BlastPerformance.start();
+        try {
         Level level = Dungeon.level;
         if (safe.length != level.length() || distances.length != level.length()) {
             throw new IllegalArgumentException("Invalid trap clearance navigation map");
@@ -1355,5 +1367,8 @@ final class BlastAutoTrapClearer {
         item.setCurrent(hero);
         item.cast(hero, bestTarget);
         return Action.THROW;
+    } finally {
+            BlastPerformance.end("trap-planning", profileStart);
+        }
     }
 }
