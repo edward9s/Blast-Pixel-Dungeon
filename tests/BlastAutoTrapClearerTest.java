@@ -63,7 +63,7 @@ public final class BlastAutoTrapClearerTest {
         if (expected != actual) throw new AssertionError(name + ": " + expected + " != " + actual);
     }
 
-    private static void same(Item expected, Item actual, String name) {
+    private static void same(Object expected, Object actual, String name) {
         if (expected != actual) throw new AssertionError(name);
     }
 
