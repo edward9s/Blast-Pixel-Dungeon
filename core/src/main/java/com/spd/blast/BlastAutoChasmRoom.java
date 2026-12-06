@@ -229,10 +229,15 @@ final class BlastAutoChasmRoom {
         boolean inside = room.inside(level.cellToPoint(hero.pos));
         if (!inside && (distances[entrance] == Integer.MAX_VALUE || !safe[entrance]))
             return BlastAutoSpecialRooms.Action.NONE;
+        if (hero.buff(Levitation.class) != null || hero.rooted)
+            return BlastAutoSpecialRooms.Action.NONE;
+        boolean stranded = inside && distances[entrance] == Integer.MAX_VALUE;
+        if (stranded && BlastSettings.autoClear()
+                && BlastAutoFlight.start(hero, entrance, safe, distances, hazards, specialBarriers))
+            return BlastAutoSpecialRooms.Action.MOVE;
+
         PotionOfLevitation potion = hero.belongings.getItem(PotionOfLevitation.class);
         if (potion == null || potion.quantity() <= 0)
-            return BlastAutoSpecialRooms.Action.NONE;
-        if (hero.buff(Levitation.class) != null)
             return BlastAutoSpecialRooms.Action.NONE;
 
         boolean[] flight = flightMap(hero, room, safe, hazards, specialBarriers);
@@ -242,8 +247,10 @@ final class BlastAutoChasmRoom {
         boolean lastPotion = potion.quantity() == 1;
         int goal = target(hero, room, flight, reach, entrance,
                 Levitation.DURATION - 1f, lastPotion, perStep);
-        // Having entered the room does not justify spending another potion
-        // when no key, unopened chest, or collectible loot remains.
+        // A stranded hero must be able to leave even after all loot is gone.
+        if (goal < 0 && stranded
+                && enoughFlight(Levitation.DURATION - 1f, reach[entrance], 0, 0,
+                        false, perStep)) goal = entrance;
         if (goal < 0) return BlastAutoSpecialRooms.Action.NONE;
         if (hero.pos != origin)
             return BlastAutoSpecialRooms.approachEntrance(

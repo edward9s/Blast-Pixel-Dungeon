@@ -912,6 +912,14 @@ public final class BlastAutoPlay {
         if (spirit != BlastAutoSpecialRooms.Action.NONE)
             return spirit == BlastAutoSpecialRooms.Action.USE;
 
+        // Finish a dedicated automatic crossing before the room or idle planners.
+        BlastAutoSpecialRooms.Action recovery =
+                BlastAutoFlight.continueCrossing(hero, safe, hazards, specialBarriers);
+        if (recovery != BlastAutoSpecialRooms.Action.NONE) {
+            debugDecision = "auto-flight";
+            return recovery == BlastAutoSpecialRooms.Action.USE;
+        }
+
         // Finish a levitating crossing before ordinary idle tasks consume its duration.
         BlastPerformance.phase("special-flight");
         debugDecision = "special-flight";
@@ -1593,6 +1601,12 @@ public final class BlastAutoPlay {
                         progress.intent(BlastAutoProgressGuard.Intent.ROAM);
                         return breach == BlastAutoBarricade.Action.DETONATE;
                     }
+                    if (BlastAutoFlight.explore(hero, tacticalSafe, tacticalDistances,
+                            hazards, specialBarriers, roaming)) {
+                        debugDecision = "auto-flight-explore";
+                        roaming.clearDestination();
+                        return false;
+                    }
                     BlastAutoTrapClearer.Action crossing = BlastAutoTrapClearer.chooseLastResortStep(
                             hero, safe, distances, hazards, specialBarriers);
                     if (crossing != BlastAutoTrapClearer.Action.NONE) {
@@ -1616,9 +1630,23 @@ public final class BlastAutoPlay {
                                 || (action == BlastAutoClear.Action.SHOP && hero.curAction == null);
                     }
                 }
+                if (rawFrontier < 0 && !activeHazard && !progress.cycleActive(hero.pos)
+                        && BlastAutoFlight.stairs(hero, tacticalSafe, tacticalDistances,
+                                hazards, specialBarriers, false)) {
+                    debugDecision = "auto-flight-stairs";
+                    roaming.clearDestination();
+                    return false;
+                }
                 step = roamStep(hero, idleSafe, idleDistances);
             }
         } else {
+            if (safeToUseItem && BlastSettings.autoClear() && BlastAutoClear.returning(hero)
+                    && BlastAutoFlight.stairs(hero, tacticalSafe, tacticalDistances,
+                            hazards, specialBarriers, true)) {
+                debugDecision = "auto-flight-return";
+                roaming.clearDestination();
+                return false;
+            }
             step = roamStep(hero, idleSafe, idleDistances);
         }
         if (safeToUseItem && step >= 0
