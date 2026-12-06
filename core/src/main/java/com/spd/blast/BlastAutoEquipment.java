@@ -468,7 +468,6 @@ final class BlastAutoEquipment {
     }
 
     static Item spareForChasm(Hero hero) {
-        KindOfWeapon worn = hero.belongings.weapon();
         Armor wornArmor = hero.belongings.armor();
         BrokenSeal seal = wornArmor == null ? null : wornArmor.checkSeal();
         Item accessory = null;
