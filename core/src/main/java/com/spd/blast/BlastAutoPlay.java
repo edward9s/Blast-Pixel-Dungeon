@@ -1226,16 +1226,26 @@ public final class BlastAutoPlay {
         debugDecision = "artifact-feed";
         if (safeToUseItem && BlastAutoArtifacts.feed(hero)) return true;
 
-        // Before consuming supplies, send unused early-game gear down a known safe chasm.
-        if (safeToUseItem && chasmDisposal.needsEarlyGear(hero)) {
+        // Clear spare equipment before consuming supplies, regardless of specialized bags.
+        if (safeToUseItem && chasmDisposal.needsGearCleanup(hero)) {
             boolean[] gearSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.INTERACT);
             int[] gearDistances = navigationDistances(hero.pos, safe, distances, gearSafe);
-            BlastAutoChasmDisposal.Action disposal = chasmDisposal.chooseEarlyGear(hero, gearSafe, gearDistances);
+            // Preserve the existing auto-clear preference for a reachable shop.
+            if (BlastSettings.autoClear()
+                    && hero.belongings.backpack.items.size() >= hero.belongings.backpack.capacity()
+                    && BlastAutoEquipment.hasSellableSpares(hero)
+                    && BlastAutoShop.finishShopping(hero, gearSafe, gearDistances) == BlastAutoShop.Result.ACTION) {
+                debugDecision = "auto-clear-shop";
+                progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
+                roaming.clearDestination();
+                return hero.curAction == null;
+            }
+            BlastAutoChasmDisposal.Action disposal = chasmDisposal.chooseAction(hero, gearSafe, gearDistances);
             if (disposal != BlastAutoChasmDisposal.Action.NONE) {
-                debugDecision = "early-gear-chasm";
+                debugDecision = disposal == BlastAutoChasmDisposal.Action.SELL ? "sell-gear" : "throw-spare-chasm";
                 roaming.clearDestination();
                 progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
-                return disposal == BlastAutoChasmDisposal.Action.THROW;
+                return disposal != BlastAutoChasmDisposal.Action.MOVE;
             }
         }
 
@@ -1283,22 +1293,10 @@ public final class BlastAutoPlay {
             return hero.curAction == null;
         }
 
-        // A full backpack should use a reachable shop before throwing saleable gear.
-        if (safeToUseItem && BlastSettings.autoClear() && Dungeon.branch == 0
-                && !BlastAutoClear.returning(hero)
-                && hero.belongings.backpack.items.size() >= hero.belongings.backpack.capacity()
-                && BlastAutoEquipment.hasSellableSpares(hero)
-                && BlastAutoShop.finishShopping(hero, idleSafe, idleDistances) == BlastAutoShop.Result.ACTION) {
-            debugDecision = "auto-clear-shop";
-            progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
-            roaming.clearDestination();
-            return hero.curAction == null;
-        }
-
-        // Clear spares before ordinary loot can lead the hero away from the chasm.
-        if (safeToUseItem) {
+        // Defer upgrade scrolls or food only if auto-clear still needs space after alchemy.
+        if (safeToUseItem && BlastSettings.autoClear()) {
             BlastAutoChasmDisposal.Action disposal =
-                    chasmDisposal.chooseAction(hero, idleSafe, idleDistances);
+                    chasmDisposal.chooseConsumables(hero, idleSafe, idleDistances);
             if (disposal == BlastAutoChasmDisposal.Action.SELL) {
                 debugDecision = "sell-gear";
                 return true;
