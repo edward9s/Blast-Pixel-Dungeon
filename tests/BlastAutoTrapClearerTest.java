@@ -230,6 +230,16 @@ public final class BlastAutoTrapClearerTest {
         verifyReusableToxicItems();
         Waterskin skin = new Waterskin();
         ChillingTrap cold = new ChillingTrap();
+        equal(1, BlastAutoTrapClearer.allowCloseColdThrow(cold, true, true) ? 1 : 0,
+                "protected auto-clear may clear a cold trap from an adjacent corner");
+        equal(1, BlastAutoTrapClearer.allowCloseColdThrow(new FrostTrap(), true, true) ? 1 : 0,
+                "protected auto-clear may clear a frost trap from an adjacent corner");
+        equal(0, BlastAutoTrapClearer.allowCloseColdThrow(cold, false, true) ? 1 : 0,
+                "ordinary auto-play keeps the standoff");
+        equal(0, BlastAutoTrapClearer.allowCloseColdThrow(cold, true, false) ? 1 : 0,
+                "unprotected auto-clear keeps the standoff");
+        equal(0, BlastAutoTrapClearer.allowCloseColdThrow(new ExplosiveTrap(), true, true) ? 1 : 0,
+                "explosive trap must retain its standoff");
         same(skin, BlastAutoTrapClearer.chooseColdThrowItem(cold, skin, item -> false),
                 "cold trap can use a waterskin when food is reserved");
         same(null, BlastAutoTrapClearer.chooseColdThrowItem(cold, skin, item -> true),
