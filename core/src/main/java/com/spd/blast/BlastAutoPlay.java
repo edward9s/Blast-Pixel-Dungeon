@@ -1382,8 +1382,15 @@ public final class BlastAutoPlay {
 
         // Clear reachable traps using the same ROAM navigation as the special-room check.
         debugDecision = "trap";
-        BlastAutoTrapClearer.Action trapAction =
-                BlastAutoTrapClearer.chooseAction(hero, idleSafe, idleDistances);
+        BlastAutoTrapClearer.Action trapAction = BlastAutoTrapClearer.Action.NONE;
+        // Once protected, finish the deliberate step before planning another throw.
+        if (safeToUseItem && hero.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BlobImmunity.class) != null) {
+            trapAction = BlastAutoTrapClearer.choosePurityAction(hero, idleSafe, idleDistances,
+                    hazards, specialBarriers);
+        }
+        if (trapAction == BlastAutoTrapClearer.Action.NONE) {
+            trapAction = BlastAutoTrapClearer.chooseAction(hero, idleSafe, idleDistances);
+        }
         if (trapAction == BlastAutoTrapClearer.Action.NONE && safeToUseItem) {
             trapAction = BlastAutoTrapClearer.choosePurityAction(hero, idleSafe, idleDistances,
                     hazards, specialBarriers);
@@ -1393,7 +1400,8 @@ public final class BlastAutoPlay {
             if (trapAction == BlastAutoTrapClearer.Action.MOVE) {
                 progress.intent(BlastAutoProgressGuard.Intent.ROAM);
             }
-            return trapAction == BlastAutoTrapClearer.Action.THROW;
+            return trapAction == BlastAutoTrapClearer.Action.THROW
+                    || trapAction == BlastAutoTrapClearer.Action.DRINK;
         }
 
         // Barricades and webs block navigation but can be destroyed by ordinary bombs.
