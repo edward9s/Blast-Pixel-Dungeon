@@ -16,6 +16,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StormCloud;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.VaultFlameTraps;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Web;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BlobImmunity;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
@@ -59,15 +60,17 @@ public final class BlastAutoEnvironment {
 
     static Blob[] activeHazards(Level level, boolean planFlames) {
         Blob[] active = new Blob[HAZARD_TYPES.size()];
+        Hero hero = Dungeon.hero;
+        boolean permanentPurity = hero != null && hero.buff(BlastTestBuffs.Purity.class) != null;
+        boolean temporaryPurity = hero != null && BlastSettings.autoClear()
+                && hero.buff(BlobImmunity.class) != null;
         int count = 0;
         for (Class<? extends Blob> type : HAZARD_TYPES) {
-            if (type == VaultFlameTraps.class && (planFlames || (Dungeon.hero != null
-                    && Dungeon.hero.isImmune(VaultFlameTraps.class)))) continue;
-            if (BlastSettings.autoClear() && Dungeon.hero != null && purityHazard(type)
-                    && Dungeon.hero.buff(BlobImmunity.class) != null
-                    && Dungeon.hero.isImmune(type)) continue;
             Blob blob = level.blobs.get(type);
             if (blob == null || blob.volume <= 0) continue;
+            if (type == VaultFlameTraps.class && planFlames) continue;
+            if (hero != null && (type == VaultFlameTraps.class || permanentPurity
+                    || (temporaryPurity && purityHazard(type))) && hero.isImmune(type)) continue;
             if (blob.cur == null || blob.cur.length != level.length()) {
                 throw new IllegalStateException("Invalid environmental blob: " + type.getName());
             }

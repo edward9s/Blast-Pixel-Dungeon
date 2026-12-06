@@ -20,9 +20,14 @@ class AutoToxicLootTest(unittest.TestCase):
         self.assertNotIn("TrinketCatalyst", TOXIC)
 
     def test_aqua_purity_then_direct_entry(self):
-        aqua = TOXIC.index("BlastAutoAqua.chooseAction(")
-        purity = TOXIC.index("purity.execute(hero, Potion.AC_DRINK);")
-        entry = TOXIC.index("BlastAutoSpecialRooms.Action collect = collectRoom(")
+        action = TOXIC.split("static BlastAutoSpecialRooms.Action chooseAction(", 1)[1]
+        permanent = action.index("hero.buff(BlastTestBuffs.Purity.class) != null")
+        protected_entry = action.index("return collectRoom(")
+        aqua = action.index("BlastAutoAqua.chooseAction(")
+        purity = action.index("return drinkPurity(hero, purity);")
+        entry = action.index("BlastAutoSpecialRooms.Action collect = collectRoom(")
+        self.assertLess(permanent, protected_entry)
+        self.assertLess(protected_entry, aqua)
         self.assertLess(aqua, purity)
         self.assertLess(purity, entry)
         self.assertNotIn("purity.isKnown() &&", TOXIC)

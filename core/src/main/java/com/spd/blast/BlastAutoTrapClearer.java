@@ -907,11 +907,21 @@ final class BlastAutoTrapClearer {
         return spreadingGas(trap);
     }
 
+    /** Only traps whose hero effects are fully covered by the active protections. */
+    static boolean protectedTrap(Trap trap, boolean purified, boolean cleansed) {
+        if (trap == null || !trap.active) return false;
+        if (purified && (purityEffect(trap) != null || electricTrap(trap))) return true;
+        Class<?> type = trap.getClass();
+        return cleansed && (type == OozeTrap.class || type == WeakeningTrap.class
+                || type == FlashingTrap.class || type == GrippingTrap.class);
+    }
+
     /** Approach on ordinary safe terrain, drink next to the trap, then use native movement. */
     static Action choosePurityAction(Hero hero, boolean[] safe, int[] distances,
                                      Blob[] hazards, boolean[] barriers) {
         if (!BlastSettings.autoClear() || hero.rooted || hero.flying
-                || hero.belongings.lostInventory()) return Action.NONE;
+                || hero.belongings.lostInventory()
+                || hero.buff(BlastTestBuffs.Purity.class) != null) return Action.NONE;
         Level level = Dungeon.level;
         BlobImmunity immunity = hero.buff(BlobImmunity.class);
         PotionOfPurity purity = hero.belongings.getItem(PotionOfPurity.class);

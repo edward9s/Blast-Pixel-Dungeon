@@ -244,6 +244,7 @@ public final class BlastAutoPlay {
         BlastAutoFood.stopFeeding();
 
         Hero hero = Dungeon.hero;
+        BlastTestBuffs.syncHero();
         if (hero == null || Dungeon.level == null) return;
         if (BlastSettings.testAutoPlay()) {
             if (hero.ready) hero.next();
@@ -1871,6 +1872,8 @@ public final class BlastAutoPlay {
         Level level = Dungeon.level;
         boolean[] safe = Dungeon.findPassable(hero, level.passable, hero.fieldOfView, false, true).clone();
         boolean phaseEnabled = BlastMovement.enabled();
+        boolean purified = hero.buff(BlastTestBuffs.Purity.class) != null;
+        boolean cleansed = hero.buff(BlastTestBuffs.Cleansing.class) != null;
         com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.TrapsRoom flightRoom =
                 BlastAutoSpecialRooms.flightRoom(level, hero);
         com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretChestChasmRoom chasmRoom =
@@ -1893,9 +1896,18 @@ public final class BlastAutoPlay {
                     || (phaseEnabled && (known || planned) && BlastMovement.canPhase(cell))
                     || (crystalRoute && BlastAutoCrystalRooms.mayPhaseDoor(cell))
                     || airborne;
-            safe[cell] = (known || airborne || planned) && level.insideMap(cell) && traversable
+            boolean protectedAvoid = (purified || cleansed) && level.avoid[cell];
+            if (!(known || airborne || planned) || !level.insideMap(cell)
+                    || (!traversable && !protectedAvoid)) {
+                safe[cell] = false;
+                continue;
+            }
+            Trap trap = level.traps.get(cell);
+            boolean protectedTrap = (purified || cleansed)
+                    && BlastAutoTrapClearer.protectedTrap(trap, purified, cleansed);
+            safe[cell] = (traversable || (protectedTrap && protectedAvoid))
                     && (!level.pit[cell] || airborne)
-                    && (isTrapSafe(level.traps.get(cell)) || airborne)
+                    && (isTrapSafe(trap) || protectedTrap || airborne)
                     && !AutoPlayPlantSafety.isHarmful(level.plants.get(cell))
                     && (!BlastAutoEnvironment.hazardousAt(cell, hazards)
                         || (allowGas && BlastAutoEnvironment.gasOnlyAt(cell, hazards)))

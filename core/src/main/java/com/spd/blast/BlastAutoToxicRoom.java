@@ -305,6 +305,7 @@ final class BlastAutoToxicRoom {
         if (room == null || cell != level.pointToCell(room.entrance())
                 || level.map[cell] != Terrain.OPEN_DOOR || level.heaps.get(cell) == null)
             return false;
+        if (Dungeon.hero.buff(BlastTestBuffs.Purity.class) != null) return false;
         AquaBrew aqua = Dungeon.hero.belongings.getItem(AquaBrew.class);
         return holdDoor(anySource(level, room), aqua != null && aqua.quantity() > 0,
                 gasInside(level, room));
@@ -418,6 +419,8 @@ final class BlastAutoToxicRoom {
         if (safe.length != level.length() || distances.length != level.length())
             throw new IllegalArgumentException("Invalid toxic room navigation map");
         if (hero.belongings.lostInventory()) return BlastAutoSpecialRooms.Action.NONE;
+        if (hero.buff(BlastTestBuffs.Purity.class) != null)
+            return collectRoom(hero, level, room, safe, hazards, specialBarriers, false);
 
         boolean sourceActive = anySource(level, room);
         boolean gas = gasInside(level, room);

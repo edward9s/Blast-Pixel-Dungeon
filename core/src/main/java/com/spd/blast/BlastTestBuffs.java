@@ -1,8 +1,11 @@
 package com.spd.blast;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BlobImmunity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.watabou.noosa.Image;
 
@@ -16,6 +19,13 @@ public final class BlastTestBuffs {
         sync(hero, Indestructible.class, BlastSettings.testIndestructible());
         sync(hero, FreeMovement.class, BlastSettings.testFreeMovement());
         sync(hero, RemoteThrow.class, BlastSettings.testRemoteThrow());
+        boolean autoClear = autoClearPurification();
+        sync(hero, Purity.class, autoClear);
+        sync(hero, Cleansing.class, autoClear);
+    }
+
+    public static boolean autoClearPurification() {
+        return BlastSettings.testAutoPlay() && BlastSettings.autoClear();
     }
 
     private static void sync(Hero hero, Class<? extends TestBuff> buffClass, boolean enabled) {
@@ -41,6 +51,49 @@ public final class BlastTestBuffs {
         @Override
         public String iconTextDisplay() {
             return "∞";
+        }
+    }
+
+    public static final class Purity extends TestBuff {
+        public Purity() {
+            immunities.addAll(new BlobImmunity().immunities());
+        }
+
+        @Override
+        public int icon() {
+            return BuffIndicator.IMMUNITY;
+        }
+
+        @Override
+        public String name() {
+            return Messages.get(BlobImmunity.class, "name");
+        }
+
+        @Override
+        public String desc() {
+            return Messages.get(BlobImmunity.class, "desc", iconTextDisplay());
+        }
+    }
+
+    public static final class Cleansing extends TestBuff {
+        @Override
+        public int icon() {
+            return BuffIndicator.IMMUNITY;
+        }
+
+        @Override
+        public void tintIcon(Image icon) {
+            icon.hardlight(1f, 0f, 2f);
+        }
+
+        @Override
+        public String name() {
+            return Messages.get(PotionOfCleansing.Cleanse.class, "name");
+        }
+
+        @Override
+        public String desc() {
+            return Messages.get(PotionOfCleansing.Cleanse.class, "desc", iconTextDisplay());
         }
     }
 
