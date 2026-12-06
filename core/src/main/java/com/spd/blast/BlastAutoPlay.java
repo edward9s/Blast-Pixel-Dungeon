@@ -1502,7 +1502,7 @@ public final class BlastAutoPlay {
                     hero.spendAndNext(Actor.TICK);
                     return true;
                 }
-                if (rawFrontier < 0 && !activeHazard) {
+                if (rawFrontier < 0) {
                     // Before abandoning unexplored ground, exhaust the physical crossing options.
                     BlastAutoTrapClearer.Action crossing = BlastAutoTrapClearer.chooseCorridorCrossing(
                             hero, safe, distances, hazards, specialBarriers, true);
@@ -1528,6 +1528,8 @@ public final class BlastAutoPlay {
                         progress.intent(BlastAutoProgressGuard.Intent.ROAM);
                         return false;
                     }
+                }
+                if (rawFrontier < 0 && !activeHazard) {
                     boolean[] travelSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.TRAVEL);
                     int[] travelDistances = navigationDistances(hero.pos, safe, distances, travelSafe);
                     BlastAutoClear.Action action = BlastAutoClear.chooseAction(hero,
