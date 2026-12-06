@@ -1226,16 +1226,16 @@ public final class BlastAutoPlay {
         debugDecision = "artifact-feed";
         if (safeToUseItem && BlastAutoArtifacts.feed(hero)) return true;
 
-        // Before consuming supplies, send unused early-game gear down a known safe chasm.
-        if (safeToUseItem && chasmDisposal.needsEarlyGear(hero)) {
+        // Clear spare equipment before consuming supplies, regardless of specialized bags.
+        if (safeToUseItem && chasmDisposal.needsGearCleanup(hero)) {
             boolean[] gearSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.INTERACT);
             int[] gearDistances = navigationDistances(hero.pos, safe, distances, gearSafe);
-            BlastAutoChasmDisposal.Action disposal = chasmDisposal.chooseEarlyGear(hero, gearSafe, gearDistances);
+            BlastAutoChasmDisposal.Action disposal = chasmDisposal.chooseAction(hero, gearSafe, gearDistances);
             if (disposal != BlastAutoChasmDisposal.Action.NONE) {
-                debugDecision = "early-gear-chasm";
+                debugDecision = disposal == BlastAutoChasmDisposal.Action.SELL ? "sell-gear" : "throw-spare-chasm";
                 roaming.clearDestination();
                 progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
-                return disposal == BlastAutoChasmDisposal.Action.THROW;
+                return disposal != BlastAutoChasmDisposal.Action.MOVE;
             }
         }
 
@@ -1295,10 +1295,10 @@ public final class BlastAutoPlay {
             return hero.curAction == null;
         }
 
-        // Clear spares before ordinary loot can lead the hero away from the chasm.
-        if (safeToUseItem) {
+        // Defer upgrade scrolls or food only if auto-clear still needs space after alchemy.
+        if (safeToUseItem && BlastSettings.autoClear()) {
             BlastAutoChasmDisposal.Action disposal =
-                    chasmDisposal.chooseAction(hero, idleSafe, idleDistances);
+                    chasmDisposal.chooseConsumables(hero, idleSafe, idleDistances);
             if (disposal == BlastAutoChasmDisposal.Action.SELL) {
                 debugDecision = "sell-gear";
                 return true;
