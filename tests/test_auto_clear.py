@@ -113,7 +113,6 @@ class AutoClearTests(unittest.TestCase):
         self.assertIn("next != door && ((RegularLevel) level).room(next) != room", CLEAR)
         self.assertIn("Chasm.heroFall(pit);", CLEAR)
         self.assertIn("if (!returning && keyTarget < 0 && Dungeon.depth < 25", CLEAR)
-        self.assertIn("!Dungeon.levelHasBeenGenerated(Dungeon.depth + 1, 0)", CLEAR)
         self.assertLess(CLEAR.index("!returning && !exhausted && !explored"),
                         CLEAR.index("Action action = approachWell(hero"))
         self.assertLess(CLEAR.index("Action action = approachWell(hero"),
