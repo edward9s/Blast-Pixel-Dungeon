@@ -218,6 +218,16 @@ public final class BlastAutoQuests {
         VaultFinalRoom room = (VaultFinalRoom) level.room(VaultFinalRoom.class);
         if (room == null) throw new IllegalStateException("Vault has no final room");
 
+        if (hero.belongings.getItem(ImpStatue.class) != null) {
+            // Reveal the final rewards before finishVault chooses one and exits.
+            for (Heap heap : level.heaps.valueList()) {
+                if (heap.type == Heap.Type.HEAP && room.inside(level.cellToPoint(heap.pos))
+                        && !(heap.seen || hero.fieldOfView[heap.pos]))
+                    return new VaultObjective(heap.pos, 0);
+            }
+            return null;
+        }
+
         for (Mob mob : level.mobs) {
             if (!mob.isAlive() || !(mob instanceof VaultTokenDoor)) continue;
             DwarfToken tokens = hero.belongings.getItem(DwarfToken.class);
@@ -234,19 +244,10 @@ public final class BlastAutoQuests {
         if (!room.elementalWasSummoned())
             return new VaultObjective(level.pointToCell(room.lockedDoor), 3);
 
-        if (hero.belongings.getItem(ImpStatue.class) == null) {
-            for (Heap heap : level.heaps.valueList()) {
-                if (!room.inside(level.cellToPoint(heap.pos))) continue;
-                for (Item item : heap.items) {
-                    if (item instanceof ImpStatue) return new VaultObjective(heap.pos, 0);
-                }
-            }
-        } else {
-            // Reveal the final rewards before finishVault chooses one and exits.
-            for (Heap heap : level.heaps.valueList()) {
-                if (heap.type == Heap.Type.HEAP && room.inside(level.cellToPoint(heap.pos))
-                        && !(heap.seen || hero.fieldOfView[heap.pos]))
-                    return new VaultObjective(heap.pos, 0);
+        for (Heap heap : level.heaps.valueList()) {
+            if (!room.inside(level.cellToPoint(heap.pos))) continue;
+            for (Item item : heap.items) {
+                if (item instanceof ImpStatue) return new VaultObjective(heap.pos, 0);
             }
         }
         return null;
@@ -289,8 +290,7 @@ public final class BlastAutoQuests {
         VaultFinalRoom room = (VaultFinalRoom) ((VaultLevel) level).room(VaultFinalRoom.class);
         if (room == null || !room.elementalWasSummoned()) return Action.NONE;
         for (Mob mob : level.mobs) {
-            if (mob.isAlive() && (mob instanceof VaultTokenDoor || mob instanceof VaultBossElemental))
-                return Action.NONE;
+            if (mob.isAlive() && mob instanceof VaultBossElemental) return Action.NONE;
         }
         EscapeCrystal crystal = hero.belongings.getItem(EscapeCrystal.class);
         if (crystal == null) return Action.NONE;
