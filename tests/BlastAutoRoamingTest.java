@@ -142,6 +142,18 @@ public final class BlastAutoRoamingTest {
     }
 
     public static void main(String[] args) {
+        Map exhausted = new Map();
+        Arrays.fill(exhausted.visited, true);
+        BlastAutoRoaming patrol = new BlastAutoRoaming();
+        int idleGoal = exhausted.select(patrol, 24);
+        if (idleGoal < 0) throw new AssertionError("ordinary roaming still patrols");
+        equal(-1, patrol.chooseFrontier(24, exhausted.width, exhausted.safe, exhausted.distances,
+                exhausted.visited, exhausted.mapped, exhausted.visible, exhausted.solid),
+                "auto-clear does not mistake a retained patrol for a frontier");
+        exhausted.visited[15] = false;
+        equal(16, patrol.chooseFrontier(24, exhausted.width, exhausted.safe, exhausted.distances,
+                exhausted.visited, exhausted.mapped, exhausted.visible, exhausted.solid),
+                "reachable unexplored frontier still has priority");
         Map stableMap = new Map();
         BlastAutoRoaming stable = new BlastAutoRoaming();
         equal(16, stableMap.select(stable, 24), "initial reachable frontier");
