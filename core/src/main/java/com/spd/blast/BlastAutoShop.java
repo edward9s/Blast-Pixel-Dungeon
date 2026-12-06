@@ -360,7 +360,7 @@ final class BlastAutoShop {
         if (item instanceof Bomb) return Priority.BOMB;
         if (item instanceof Torch) return Priority.TORCH;
         if (item instanceof TimekeepersHourglass.sandBag && BlastAutoArtifacts.canUseSand(hero)) {
-            return impShop ? Priority.ARTIFACT_UPGRADE : Priority.SUPPLY;
+            return Priority.ARTIFACT_UPGRADE;
         }
         if (item instanceof Stylus) return Priority.STYLUS;
         return isSupply(item, hasHolster) ? Priority.SUPPLY : null;

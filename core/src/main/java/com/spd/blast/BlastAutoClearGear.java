@@ -96,6 +96,17 @@ final class BlastAutoClearGear {
                 || item instanceof RingOfAccuracy || item instanceof RingOfEvasion || item instanceof RingOfElements;
     }
 
+    /** Keep filler rings until both ring positions hold higher-tier rings. */
+    static boolean redundantRing(Hero hero, Ring ring) {
+        Belongings gear = hero.belongings;
+        if (ring.cursed || ring instanceof RingOfMight || ringPriority(ring) > 0
+                || ring.isEquipped(hero) || ring.unique || Dungeon.quickslot.contains(ring)) return false;
+        return gear.ring() != null && !gear.ring().cursed && gear.misc() instanceof Ring
+                && !gear.misc().cursed
+                && ringTier(gear.ring()) > ringTier(ring)
+                && ringTier((Ring) gear.misc()) > ringTier(ring);
+    }
+
     private static boolean canCleanseRing(Hero hero, Ring ring) {
         Belongings gear = hero.belongings;
         if (openRingSlot(gear)) return true;
