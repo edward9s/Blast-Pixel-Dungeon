@@ -12,6 +12,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.PlateArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.TengusMask;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
@@ -112,33 +113,54 @@ public final class BlastAutoBackpackSpaceTest {
     }
 
     private static void compressScrollWithoutRefillingSlot() {
+        BlastSettings.setAutoClear(false);
         Floor floor = new Floor(true);
         Hero hero = floor.hero;
         VelvetPouch pouch = new VelvetPouch();
-        ScrollHolder holder = new ScrollHolder();
-        for (int i = 0; i < holder.capacity(); i++) holder.items.add(new Item());
         ScrollOfIdentify scroll = new ScrollOfIdentify();
         scroll.quantity(2);
         ScrollOfUpgrade upgrade = new ScrollOfUpgrade();
-        ScrollOfRemoveCurse cleanse = new ScrollOfRemoveCurse();
-        floor.fill(pouch, holder, scroll, upgrade, cleanse);
+        floor.fill(pouch, scroll, upgrade);
         Dungeon.energy = 6;
-        check(BlastAutoAlchemy.brewIfPossible(hero, true, true)
+        check(BlastAutoAlchemy.brewIfPossible(hero, true, false)
                         && !hero.belongings.contains(scroll)
                         && hero.belongings.getItem(StoneOfIntuition.class).quantity() == 4
-                        && pouch.items.size() == 1 && hero.belongings.contains(upgrade)
-                        && hero.belongings.contains(cleanse)
+                        && hero.belongings.contains(upgrade)
                         && hero.belongings.backpack.items.size() == hero.belongings.backpack.capacity() - 1,
-                "Move an entire stack to the pouch as stones and protect critical scrolls");
-        check(!BlastAutoAlchemy.brewIfPossible(hero, true, true) && Dungeon.energy == 6,
-                "Reverse alchemy must not refill the newly cleared main slot");
+                "Ordinary auto-play compresses a stack without a scroll holder");
+        check(!BlastAutoAlchemy.brewIfPossible(hero, true, false) && Dungeon.energy == 6,
+                "Reverse alchemy remains disabled without a scroll holder");
 
         floor = new Floor(true);
         scroll = new ScrollOfIdentify();
         floor.fill(scroll);
-        check(!BlastAutoAlchemy.brewIfPossible(floor.hero, true, true)
+        check(!BlastAutoAlchemy.brewIfPossible(floor.hero, true, false)
                         && floor.hero.belongings.contains(scroll),
-                "Do not convert a scroll when its stones would occupy the same slot");
+                "Do not convert a scroll when stones occupy the same slot");
+
+        floor = new Floor(true);
+        hero = floor.hero;
+        ScrollHolder holder = new ScrollHolder();
+        for (int i = 0; i < holder.capacity(); i++) holder.items.add(new Item());
+        scroll = new ScrollOfIdentify();
+        floor.fill(holder, new VelvetPouch(), scroll);
+        check(!BlastAutoAlchemy.brewIfPossible(hero, true, false)
+                        && hero.belongings.contains(scroll),
+                "Owning a scroll holder prevents compression even when it is full");
+
+        floor = new Floor(true);
+        hero = floor.hero;
+        holder = new ScrollHolder();
+        pouch = new VelvetPouch();
+        StoneOfIntuition stones = new StoneOfIntuition();
+        stones.quantity(2);
+        pouch.items.add(stones);
+        floor.fill(holder, pouch, new PotionBandolier());
+        Dungeon.energy = 6;
+        check(BlastAutoAlchemy.brewIfPossible(hero, true, false)
+                        && hero.belongings.getItem(ScrollOfIdentify.class) != null
+                        && holder.contains(hero.belongings.getItem(ScrollOfIdentify.class)),
+                "Owning a scroll holder enables reverse alchemy in ordinary auto-play");
     }
 
     private static void useOnlyMainPackPotions() {
@@ -151,11 +173,27 @@ public final class BlastAutoBackpackSpaceTest {
         loose.quantity(2);
         PotionOfStrength strength = new PotionOfStrength();
         floor.fill(bandolier, strength, loose);
-        check(BlastAutoAlchemy.brewIfPossible(hero, true, true)
-                        && Dungeon.energy == 12 && hero.belongings.contains(strength)
-                        && bandolier.contains(stowed) && !hero.belongings.contains(loose),
-                "Energize only the loose potion stack that frees a main slot");
+        for (boolean autoClear : new boolean[]{false, true}) {
+            BlastSettings.setAutoClear(autoClear);
+            check(!BlastAutoAlchemy.brewIfPossible(hero, true, autoClear)
+                            && Dungeon.energy == 0 && hero.belongings.contains(strength)
+                            && bandolier.contains(stowed) && hero.belongings.contains(loose),
+                    "Owning the potion bandolier prevents space-driven potion energizing");
+        }
 
+        floor = new Floor(true);
+        hero = floor.hero;
+        loose = new PotionOfHealing();
+        loose.quantity(2);
+        strength = new PotionOfStrength();
+        floor.fill(new ScrollHolder(), strength, loose);
+        BlastSettings.setAutoClear(false);
+        check(BlastAutoAlchemy.brewIfPossible(hero, true, false)
+                        && Dungeon.energy == 12 && hero.belongings.contains(strength)
+                        && !hero.belongings.contains(loose),
+                "Ordinary auto-play can energize loose potions without a potion bandolier");
+
+        BlastSettings.setAutoClear(true);
         for (boolean inShop : new boolean[]{false, true}) {
             floor = new Floor(false);
             hero = floor.hero;
@@ -166,11 +204,11 @@ public final class BlastAutoBackpackSpaceTest {
             Shopkeeper merchant = inShop ? new Shopkeeper() : null;
             check(BlastAutoEquipment.sellSpares(hero, merchant)
                             && !hero.belongings.contains(loose) && hero.belongings.contains(strength),
-                    "A shop or Alchemize can sell the loose potion when there is no alchemy station");
+                    "Existing sales can free a slot without an alchemy station");
         }
     }
 
-    private static void earlyInventoryPriority() {
+    private static void inventoryPriority() {
         Floor floor = new Floor(true);
         Hero hero = floor.hero;
         VelvetPouch pouch = new VelvetPouch();
@@ -179,10 +217,14 @@ public final class BlastAutoBackpackSpaceTest {
         ScrollOfUpgrade upgrade = new ScrollOfUpgrade();
         Food food = new Food();
         floor.fill(pouch, potion, scroll, upgrade, food);
-        check(BlastAutoChasmDisposal.earlyInventory(hero), "Missing specialized bags enables early inventory");
-        check(BlastAutoChasmDisposal.earlyUpgrade(hero) == upgrade
-                        && BlastAutoChasmDisposal.earlyFood(hero) == food,
-                "Upgrade scroll and food are separate chasm candidates");
+        BlastSettings.setAutoClear(false);
+        check(BlastAutoChasmDisposal.upgradeForSpace(hero) == null
+                        && BlastAutoChasmDisposal.foodForSpace(hero) == null,
+                "Ordinary auto-play protects upgrade scrolls and food");
+        BlastSettings.setAutoClear(true);
+        check(BlastAutoChasmDisposal.upgradeForSpace(hero) == upgrade
+                        && BlastAutoChasmDisposal.foodForSpace(hero) == food,
+                "Auto-clear may defer upgrade scrolls and food");
         check(BlastAutoAlchemy.brewIfPossible(hero, true, true)
                         && !hero.belongings.contains(potion)
                         && hero.belongings.contains(scroll),
@@ -198,18 +240,26 @@ public final class BlastAutoBackpackSpaceTest {
         Dagger worn = new Dagger();
         worn.level(3);
         hero.belongings.weapon = worn;
+        hero.belongings.armor = new LeatherArmor();
         Dagger spare = new Dagger();
         PlateArmor heavy = new PlateArmor();
-        floor.fill(spare, heavy);
-        check(BlastAutoEquipment.earlySpareForChasm(hero) == spare,
-                "Defer unused melee gear before consumables");
+        floor.fill(new PotionBandolier(), new ScrollHolder(), spare, heavy);
+        for (boolean autoClear : new boolean[]{false, true}) {
+            BlastSettings.setAutoClear(autoClear);
+            check(BlastAutoEquipment.spareForChasm(hero) == spare,
+                    "Spare gear remains eligible with both bags in either mode");
+        }
         Dungeon.quickslot.setSlot(0, spare);
-        check(BlastAutoEquipment.earlySpareForChasm(hero) == heavy,
+        check(BlastAutoEquipment.spareForChasm(hero) == heavy,
                 "Skip quickslotted gear but defer strength-blocked armor");
+
         floor = new Floor(false);
-        floor.fill(new PotionBandolier(), new ScrollHolder());
-        check(!BlastAutoChasmDisposal.earlyInventory(floor.hero),
-                "Both specialized bags end early inventory management");
+        Food reserve = new Food();
+        ScrollOfUpgrade protectedUpgrade = new ScrollOfUpgrade();
+        floor.fill(new PotionBandolier(), new ScrollHolder(), reserve, protectedUpgrade);
+        check(BlastAutoChasmDisposal.upgradeForSpace(floor.hero) == null
+                        && BlastAutoChasmDisposal.foodForSpace(floor.hero) == reserve,
+                "Both bags protect upgrade scrolls but do not prevent food deferral");
     }
 
     private static void transferWithoutChasm() {
@@ -232,21 +282,31 @@ public final class BlastAutoBackpackSpaceTest {
         distances[hero.pos] = 0;
         BlastAutoChasmDisposal disposal = new BlastAutoChasmDisposal();
 
-        check(disposal.chooseEarlyGear(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
+        BlastSettings.setAutoClear(false);
+        check(disposal.chooseAction(hero, safe, distances) == BlastAutoChasmDisposal.Action.NONE
+                        && disposal.chooseConsumables(hero, safe, distances) == BlastAutoChasmDisposal.Action.NONE
+                        && hero.belongings.contains(spare) && hero.belongings.contains(upgrade)
+                        && hero.belongings.contains(food) && Dungeon.droppedItems.get(11) == null,
+                "Ordinary auto-play does not transfer items without a chasm");
+        BlastSettings.setAutoClear(true);
+        check(disposal.chooseAction(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
                         && !hero.belongings.contains(spare)
                         && Dungeon.droppedItems.get(11).get(0) == spare,
-                "Without a chasm, the original spare is queued for the next floor");
+                "Auto-clear queues the original spare on the next floor");
         floor.fill();
-        check(disposal.chooseAction(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
+        check(disposal.chooseConsumables(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
                         && !hero.belongings.contains(upgrade)
                         && Dungeon.droppedItems.get(11).get(1) == upgrade && upgrade.quantity() == 3,
                 "The full upgrade scroll stack is queued intact");
-        floor.fill();
-        check(disposal.chooseAction(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
+        Bag backpack = hero.belongings.backpack;
+        backpack.items.remove(backpack.items.size() - 1);
+        backpack.items.remove(backpack.items.size() - 1);
+        floor.fill(new PotionBandolier(), new ScrollHolder());
+        check(disposal.chooseConsumables(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
                         && !hero.belongings.contains(food)
                         && Dungeon.droppedItems.get(11).get(2) == food && food.quantity() == 2
                         && floor.heaps.get(hero.pos) == null,
-                "Food also reaches the next floor without creating a ground heap");
+                "Food reaches the next floor even after both bags are obtained");
     }
 
     public static void main(String[] args) {
@@ -259,7 +319,7 @@ public final class BlastAutoBackpackSpaceTest {
             collectMaskWhileFull();
             compressScrollWithoutRefillingSlot();
             useOnlyMainPackPotions();
-            earlyInventoryPriority();
+            inventoryPriority();
             transferWithoutChasm();
         } finally {
             BlastSettings.setAutoClear(false);
