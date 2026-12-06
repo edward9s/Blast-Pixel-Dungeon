@@ -230,6 +230,13 @@ public final class BlastAutoTrapClearerTest {
         verifyReusableToxicItems();
         Waterskin skin = new Waterskin();
         ChillingTrap cold = new ChillingTrap();
+        equal(1, BlastAutoTrapClearer.lastResortTrap(cold) ? 1 : 0, "last resort can step on cold trap");
+        equal(1, BlastAutoTrapClearer.lastResortTrap(new ExplosiveTrap()) ? 1 : 0,
+                "last resort can trigger ordinary explosive trap");
+        equal(0, BlastAutoTrapClearer.lastResortTrap(new GrimTrap()) ? 1 : 0,
+                "do not deliberately trigger instant death");
+        equal(0, BlastAutoTrapClearer.lastResortTrap(new PitfallTrap()) ? 1 : 0,
+                "do not deliberately collapse the floor");
         same(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing.class,
                 BlastAutoTrapClearer.purityEffect(cold), "Purity covers cold traps");
         same(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing.class,
