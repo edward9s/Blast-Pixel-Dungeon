@@ -127,6 +127,38 @@ public final class BlastAutoProgressGuardTest {
         }
         check(true, open(combat, safe, roam, 24), "combat movement never blocks idle tasks");
 
+        // Reproduce the reported diagonal 1033/1097 oscillation, including
+        // movements without a task-specific intent (ordinary combat).
+        boolean[] vault = new boolean[1600];
+        Arrays.fill(vault, true);
+        BlastAutoProgressGuard shared = new BlastAutoProgressGuard();
+        for (int i = 0; i < 2; i++) {
+            move(shared, 1033, 1097, BlastAutoProgressGuard.Intent.OTHER);
+            move(shared, 1097, 1033, BlastAutoProgressGuard.Intent.VAULT);
+        }
+        check(false, shared.avoidCycle(vault, 1033)[1097], "cross-task return blocked");
+        check(true, shared.avoidCycle(vault, 1033)[1034], "alternate route remains open");
+        check(true, vault[1097], "emergency navigation keeps original map");
+        check(true, shared.avoidCycle(vault, 1034)[1097], "exclusion is local to the oscillation");
+        move(shared, 1033, 1034, roam);
+        check(true, shared.avoidCycle(vault, 1033)[1097], "leaving the cycle releases shared exclusion");
+
+        BlastAutoProgressGuard pureCombat = new BlastAutoProgressGuard();
+        for (int i = 0; i < 2; i++) {
+            move(pureCombat, 1033, 1097, BlastAutoProgressGuard.Intent.OTHER);
+            move(pureCombat, 1097, 1033, BlastAutoProgressGuard.Intent.OTHER);
+        }
+        check(false, pureCombat.avoidCycle(vault, 1033)[1097], "unclassified movement cycle blocked");
+        for (int i = 0; i < 12; i++) pureCombat.observe(1033);
+        check(true, pureCombat.avoidCycle(vault, 1033)[1097], "shared exclusion expires");
+        check(true, pureCombat.avoidCycle(vault, 1033) == vault, "normal path reuses map");
+
+        BlastAutoProgressGuard discontinuous = new BlastAutoProgressGuard();
+        move(discontinuous, 1033, 1097, roam);
+        move(discontinuous, 1033, 1097, roam);
+        move(discontinuous, 1033, 1097, roam);
+        check(true, discontinuous.avoidCycle(vault, 1097)[1033], "discontinuous movement is not a cycle");
+
         hazard.reset();
         check(true, open(hazard, safe, pickup, 24), "reset clears hazard history");
         System.out.println("BlastAutoProgressGuardTest passed");
