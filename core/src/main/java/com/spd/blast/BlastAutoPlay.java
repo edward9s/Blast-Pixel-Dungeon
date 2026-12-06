@@ -1384,14 +1384,16 @@ public final class BlastAutoPlay {
         debugDecision = "trap";
         BlastAutoTrapClearer.Action trapAction = BlastAutoTrapClearer.Action.NONE;
         // Once protected, finish the deliberate step before planning another throw.
-        if (safeToUseItem && hero.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BlobImmunity.class) != null) {
+        boolean tryPurityFirst = safeToUseItem && BlastSettings.autoClear()
+                && hero.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BlobImmunity.class) != null;
+        if (tryPurityFirst) {
             trapAction = BlastAutoTrapClearer.choosePurityAction(hero, idleSafe, idleDistances,
                     hazards, specialBarriers);
         }
         if (trapAction == BlastAutoTrapClearer.Action.NONE) {
             trapAction = BlastAutoTrapClearer.chooseAction(hero, idleSafe, idleDistances);
         }
-        if (trapAction == BlastAutoTrapClearer.Action.NONE && safeToUseItem) {
+        if (trapAction == BlastAutoTrapClearer.Action.NONE && safeToUseItem && !tryPurityFirst) {
             trapAction = BlastAutoTrapClearer.choosePurityAction(hero, idleSafe, idleDistances,
                     hazards, specialBarriers);
         }
@@ -1479,8 +1481,9 @@ public final class BlastAutoPlay {
             } else {
                 // Check the unfiltered navigation map too: a temporary progress-guard
                 // exclusion must not be mistaken for exhausted exploration.
-                int rawFrontier = roaming.chooseFrontier(hero.pos, level.width(), safe, distances,
-                        level.visited, level.visited, hero.fieldOfView, level.solid);
+                int rawFrontier = idleSafe == safe && idleDistances == distances ? frontier
+                        : roaming.chooseFrontier(hero.pos, level.width(), safe, distances,
+                                level.visited, level.visited, hero.fieldOfView, level.solid);
                 boolean activeHazard = false;
                 for (Blob hazard : hazards) {
                     if (hazard != null) {
