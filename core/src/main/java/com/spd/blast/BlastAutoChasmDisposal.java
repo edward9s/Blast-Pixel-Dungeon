@@ -5,6 +5,12 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
@@ -102,6 +108,57 @@ final class BlastAutoChasmDisposal {
         if (spare != null) return transfer(hero, safe, distances, spare, false);
         spare = foodForSpace(hero);
         return spare == null ? Action.NONE : transfer(hero, safe, distances, spare, true);
+    }
+
+    /** Auto-clear can forward blocked floor loot without an intermediate backpack pickup.
+     * Use only ordinary known, reachable heaps; never touch unopened containers or staged items. */
+    Action chooseFloorTransfer(Hero hero, boolean[] safe, int[] distances) {
+        Bag backpack = hero.belongings.backpack;
+        if (!BlastSettings.autoClear() || !canThrow(hero)
+                || backpack.items.size() < backpack.capacity()) return Action.NONE;
+        Level level = Dungeon.level;
+        Heap selectedHeap = null;
+        Item selectedItem = null;
+        int shortest = Integer.MAX_VALUE;
+        for (Heap heap : level.heaps.valueList()) {
+            int cell = heap.pos;
+            if (heap.type != Heap.Type.HEAP || !level.insideMap(cell)
+                    || !BlastAutoPickup.knownLoot(heap.seen, hero.fieldOfView[cell])
+                    || !safe[cell] || distances[cell] >= shortest
+                    || level.traps.get(cell) != null
+                    || BlastAutoTrapClearer.holdingDoorOpen(cell)
+                    || BlastAutoToxicRoom.holdingDoorOpen(cell)) continue;
+            for (Item item : heap.items) {
+                if (!canForwardFloorItem(hero, item) || BlastAutoCrystalRooms.isStaged(item)
+                        || BlastAutoPickup.waitingForRetry(item)
+                        || BlastAutoPickup.canCollectFromHeap(hero, item, BlastAutoPickupPolicy::isInstantPickup))
+                    continue;
+                selectedHeap = heap;
+                selectedItem = item;
+                shortest = distances[cell];
+                break;
+            }
+        }
+        if (selectedItem == null) return Action.NONE;
+        if (hero.pos != selectedHeap.pos) {
+            hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(selectedHeap.pos, safe, distances));
+            return Action.MOVE;
+        }
+        selectedHeap.remove(selectedItem);
+        Dungeon.dropToChasm(selectedItem);
+        logTransfer(selectedItem, selectedItem.quantity());
+        BlastLog.debug("auto-gear action=forward-floor-item item=" + selectedItem.getClass().getSimpleName()
+                + " quantity=" + selectedItem.quantity() + " depth=" + (Dungeon.depth + 1));
+        hero.spendAndNext(Actor.TICK);
+        return Action.THROW;
+    }
+
+    private static boolean canForwardFloorItem(Hero hero, Item item) {
+        if (item.unique || item.quantity() <= 0 || Dungeon.quickslot.contains(item)) return false;
+        if (item instanceof ScrollOfUpgrade)
+            return hero.belongings.getItem(ScrollHolder.class) == null;
+        return item instanceof MeleeWeapon || item instanceof Armor || item instanceof Ring
+                || item instanceof Artifact || item instanceof Wand || item instanceof Food;
     }
 
     private Action transfer(Hero hero, boolean[] safe, int[] distances, Item spare, boolean allowSale) {

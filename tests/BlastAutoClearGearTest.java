@@ -104,7 +104,15 @@ public final class BlastAutoClearGearTest {
         int reads;
         Item target;
 
-        @Override public boolean isKnown() { return true; }
+        boolean known = true;
+
+        @Override public boolean isKnown() { return known; }
+
+        // Avoid the real scroll-label registry for this test-only subclass.
+        @Override public Item identify(boolean byHero) {
+            known = true;
+            return this;
+        }
 
         @Override public void execute(Hero hero, String action) {
             curUser = hero;
@@ -162,6 +170,25 @@ public final class BlastAutoClearGearTest {
         check(BlastAutoClearGear.cleanse(hero) && scroll.target == arcana
                         && scroll.reads == 1 && !arcana.cursed && might.cursed,
                 "Use a single available scroll on the higher tier first");
+    }
+
+    private static void checkUnknownScrollArtifactCleansing() {
+        for (boolean autoClear : new boolean[]{false, true}) {
+            Hero hero = hero();
+            TestScroll scroll = new TestScroll();
+            scroll.known = false;
+            HornOfPlenty horn = new HornOfPlenty();
+            horn.cursed = true;
+            hero.belongings.backpack.items.add(scroll);
+            hero.belongings.backpack.items.add(horn);
+            BlastSettings.setAutoClear(autoClear);
+            check(!scroll.isKnown() && BlastAutoClearGear.removeCurseScroll(hero) == scroll,
+                    "Find an unidentified Remove Curse scroll by its actual class");
+            check((autoClear ? BlastAutoClearGear.cleanse(hero) : BlastAutoClearGear.cleanseArtifacts(hero))
+                            && !horn.cursed && scroll.target == horn && scroll.reads == 1
+                            && !hero.belongings.contains(scroll),
+                    "Both modes can cleanse an artifact with an initially unidentified scroll");
+        }
     }
 
     private static void checkRingCleansingTiers() {
@@ -472,6 +499,7 @@ public final class BlastAutoClearGearTest {
         try {
             checkPickupAndCleansing();
             checkScrollTargetsOneItem();
+            checkUnknownScrollArtifactCleansing();
             checkRingCleansingTiers();
             checkArtifactPriority();
             checkHourglassIdentification();
