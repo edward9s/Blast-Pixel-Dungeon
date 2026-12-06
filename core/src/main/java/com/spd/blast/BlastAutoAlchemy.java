@@ -174,7 +174,7 @@ final class BlastAutoAlchemy {
                 && energizeBlockedHealing(hero)) return true;
 
         if (allowToolkitSwap && BlastAutoTrinkets.brew(hero, potKnown, toolkit)) return true;
-        if (clearBackpack(hero, potKnown, toolkit)) return true;
+        if (manageConsumables(hero, potKnown, toolkit)) return true;
 
         if ((potKnown || toolkitReady) && (energize(hero, hero.belongings.getItem(BlastPhasePotion.class))
                 || energize(hero, hero.belongings.getItem(BlastBombproofScroll.class)))) return true;
@@ -310,12 +310,10 @@ final class BlastAutoAlchemy {
         if (waitingForSpace(hero, new AquaBrew())) return Restock.AQUA.blocked("output-on-floor");
         PotionOfStormClouds clouds = hero.belongings.getItem(PotionOfStormClouds.class);
         if (clouds != null) {
-            if (!clouds.isIdentified()) return Restock.AQUA.blocked("storm-clouds-unidentified");
             return brew(hero, potKnown, toolkit, seeds, AQUA, ingredients(clouds), 0);
         }
         PotionOfLevitation levitation = hero.belongings.getItem(PotionOfLevitation.class);
         if (levitation == null) return Restock.AQUA.blocked("no-clouds-or-levitation");
-        if (!levitation.isIdentified()) return Restock.AQUA.blocked("levitation-unidentified");
         if (levitation.quantity() <= LEVITATION_RESERVE)
             return Restock.AQUA.blocked("levitation-reserve");
         PotionOfStormClouds intermediate = new PotionOfStormClouds();
@@ -323,7 +321,7 @@ final class BlastAutoAlchemy {
                 AQUA.cost(ingredients(intermediate)));
     }
 
-    private static boolean clearBackpack(Hero hero, boolean potKnown, AlchemistsToolkit toolkit) {
+    private static boolean manageConsumables(Hero hero, boolean potKnown, AlchemistsToolkit toolkit) {
         Bag backpack = hero.belongings.backpack;
         if (hero.belongings.lostInventory()) return false;
         // Each specialized bag controls only its own space-management recipe.
