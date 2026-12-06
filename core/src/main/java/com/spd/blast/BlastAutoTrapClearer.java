@@ -553,10 +553,23 @@ final class BlastAutoTrapClearer {
         return artifact != null ? artifact : waterskin;
     }
 
+    /** Cold traps do not destroy the waterskin. Preserve meal ingredients and equipment. */
+    static boolean coldTrap(Trap trap) {
+        return trap != null && (trap.getClass() == ChillingTrap.class
+                || trap.getClass() == FrostTrap.class);
+    }
+
+    static Item chooseColdThrowItem(Trap trap, Waterskin skin, Predicate<Item> reserved) {
+        return coldTrap(trap) && skin != null && skin.quantity() > 0
+                && !reserved.test(skin) ? skin : null;
+    }
+
     /** The disarmed native trap persists in the level, including across save/reload. */
-    static boolean recoverToxicItem(Trap trap, Item item) {
-        return trap != null && trap.getClass() == ToxicTrap.class && !trap.active
-                && (item instanceof Artifact || item instanceof Waterskin);
+    static boolean recoverTrapItem(Trap trap, Item item) {
+        if (trap == null || trap.active) return false;
+        return (trap.getClass() == ToxicTrap.class
+                    && (item instanceof Artifact || item instanceof Waterskin))
+                || (coldTrap(trap) && item instanceof Waterskin);
     }
 
     // Actor and test callers each own scratch storage. No search result survives a call.
@@ -1072,6 +1085,16 @@ final class BlastAutoTrapClearer {
         // If no spare item exists, a frost potion can still clear a fire trap.
         if (!bestCorrosion && item == null && bestTarget == chosen.pos && fireTrap(chosen)) {
             item = hero.belongings.getItem(PotionOfFrost.class);
+        }
+        // A corridor can be blocked when all food is reserved for a meat pie.
+        // Only use the waterskin for a direct, non-destructive cold trap throw.
+        if (!bestCorrosion && !aimedOnly && item == null && bestTarget == chosen.pos
+                && !hero.belongings.lostInventory()) {
+            Heap heap = level.heaps.get(bestTarget);
+            if (heap == null || heap.type == Heap.Type.HEAP) {
+                item = chooseColdThrowItem(chosen, hero.belongings.getItem(Waterskin.class),
+                        candidate -> candidate.isEquipped(hero) || Dungeon.quickslot.contains(candidate));
+            }
         }
         boolean noThrowable = !bestCorrosion && (item == null || item.quantity() <= 0);
         if (!aimedOnly && (noThrowable || chosen.getClass() == PitfallTrap.class
