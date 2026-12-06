@@ -123,12 +123,9 @@ class AutoTrapClearanceTest(unittest.TestCase):
         self.assertIn("throwReaches(level, hero, trap, stand, trapCell)", CLEAR)
         self.assertIn("int minimum = minimumThrowDistance(trap);", CLEAR)
 
-    def test_protected_cold_corner_fallback(self):
-        self.assertIn("stand < 0 && !aimedOnly && allowCloseColdThrow(trap,", CLEAR)
-        self.assertIn("hero.buff(BlastTestBuffs.Indestructible.class) != null", CLEAR)
-        self.assertIn("return coldTrap(trap) && autoClear && protectedRun;", CLEAR)
-        self.assertIn("nearbyStand(level, cell, cell, 1, false, trap,", CLEAR)
-        self.assertIn("noThrowable || closeCold ||", CLEAR)
+    def test_cold_wait_does_not_assume_bomb_protection_implies_cold_immunity(self):
+        self.assertNotIn("BlastTestBuffs.Indestructible", CLEAR)
+        self.assertNotIn("allowCloseColdThrow", CLEAR)
         self.assertIn("rawFrontier < 0 && BlastAutoEnvironment.activeTrapFreezing(hazards)", PLAY)
         self.assertIn('debugDecision = "cold-trap-wait";', PLAY)
 
