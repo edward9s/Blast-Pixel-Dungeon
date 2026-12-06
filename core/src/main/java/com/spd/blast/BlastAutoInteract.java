@@ -148,7 +148,10 @@ public final class BlastAutoInteract {
         for (Heap heap : level.heaps.valueList()) {
             if (!heap.seen) continue;
             boolean locked = heap.type == Heap.Type.LOCKED_CHEST || heap.type == Heap.Type.CRYSTAL_CHEST;
-            boolean useArtifact = locked && skeletonKey != null && skeletonKey.blastCanOpen(hero, heap.pos);
+            boolean nativeKey = locked && canOpen(heap.type, goldenKeys, crystalKeys);
+            boolean useArtifact = locked && skeletonKey != null
+                    && !(BlastSettings.autoClear() && nativeKey)
+                    && skeletonKey.blastCanOpen(hero, heap.pos);
             if (!useArtifact && !canOpen(heap.type, goldenKeys, crystalKeys)) continue;
             int candidate = nearestStand(level, heap.pos, !useArtifact, safe, distances);
             if (candidate < 0 && useArtifact && canOpen(heap.type, goldenKeys, crystalKeys)) {
@@ -171,7 +174,9 @@ public final class BlastAutoInteract {
             for (int cell = 0; cell < level.length(); cell++) {
                 if (!(level.visited[cell] || level.mapped[cell] || hero.fieldOfView[cell])) continue;
                 int terrain = level.map[cell];
+                boolean nativeKey = canUnlock(terrain, ironKeys, crystalKeys, wornKeys);
                 boolean useArtifact = skeletonKey != null
+                        && !(BlastSettings.autoClear() && nativeKey)
                         && (terrain == Terrain.LOCKED_DOOR || terrain == Terrain.CRYSTAL_DOOR)
                         && Actor.findChar(cell) == null && skeletonKey.blastCanOpen(hero, cell);
                 if (!useArtifact && !canUnlock(terrain, ironKeys, crystalKeys, wornKeys)) continue;
