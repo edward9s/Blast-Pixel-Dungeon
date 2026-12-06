@@ -181,22 +181,6 @@ final class BlastAutoClear {
         return false;
     }
 
-    /** Derive the destination from native journal records every turn and after reload. */
-    static int keyTargetDepth(int depth) {
-        int target = -1;
-        int nearest = Integer.MAX_VALUE;
-        for (Notes.KeyRecord record : Notes.getRecords(Notes.KeyRecord.class)) {
-            int other = record.depth();
-            if (record.quantity() <= 0 || other == depth || other < 1 || other > 26) continue;
-            int distance = Math.abs(other - depth);
-            if (distance < nearest || (distance == nearest && other < target)) {
-                target = other;
-                nearest = distance;
-            }
-        }
-        return target;
-    }
-
     static Action chooseAction(Hero hero, boolean[] safe, int[] distances) {
         return chooseAction(hero, safe, distances, false);
     }
@@ -212,11 +196,9 @@ final class BlastAutoClear {
         if (!returning && !exhausted && !explored(level, hero.fieldOfView,
                 explorationExemptions(hero, level, distances))) return Action.NONE;
 
-        int keyTarget = -1;
         if (!returning) {
             // Exhausted exploration must never bypass mandatory keys.
             if (pendingKeys(level, Dungeon.depth)) return Action.NONE;
-            keyTarget = keyTargetDepth(Dungeon.depth);
             BlastAutoShop.Result shopping = BlastAutoShop.finishShopping(hero, safe, distances);
             if (shopping == BlastAutoShop.Result.ACTION) return Action.SHOP;
             if (shopping == BlastAutoShop.Result.BLOCKED) return Action.SHOP_BLOCKED;
@@ -224,8 +206,7 @@ final class BlastAutoClear {
 
         // Native Chasm.heroFall uses the room type, not the visual WellID blob.
         // Prefer a reachable well. Only exhausted exploration permits skipping an inaccessible well.
-        if (!returning && keyTarget < 0 && Dungeon.depth < 25
-                && level instanceof RegularLevel) {
+        if (!returning && Dungeon.depth < 25 && level instanceof RegularLevel) {
             WeakFloorRoom well = (WeakFloorRoom) ((RegularLevel) level).room(WeakFloorRoom.class);
             if (well != null) {
                 Action action = approachWell(hero, level, well, safe, distances);
@@ -233,11 +214,10 @@ final class BlastAutoClear {
             }
         }
 
-        boolean ascending = returning || (keyTarget > 0 && keyTarget < Dungeon.depth);
         int goal = -1;
         int shortest = Integer.MAX_VALUE;
         for (LevelTransition transition : level.transitions) {
-            if (!matches(transition, Dungeon.depth, ascending)) continue;
+            if (!matches(transition, Dungeon.depth, returning)) continue;
             for (int cell = 0; cell < level.length(); cell++) {
                 if (!level.insideMap(cell) || !transition.inside(cell)
                         || !level.passable[cell] || !safe[cell]
@@ -250,11 +230,7 @@ final class BlastAutoClear {
             }
         }
         if (goal < 0) return Action.NONE;
-        if (keyTarget > 0) {
-            BlastLog.debug("auto-clear action=key-revisit depth=" + keyTarget + " goal=" + goal);
-        } else if (exhausted) {
-            BlastLog.debug("auto-clear reason=frontiers-exhausted goal=" + goal);
-        }
+        if (exhausted) BlastLog.debug("auto-clear reason=frontiers-exhausted goal=" + goal);
         hero.curAction = hero.pos == goal
                 ? new HeroAction.LvlTransition(goal)
                 : new HeroAction.Move(BlastAutoPlay.firstStep(goal, safe, distances));
