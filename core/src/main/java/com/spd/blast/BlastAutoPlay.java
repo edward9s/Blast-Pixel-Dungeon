@@ -1208,10 +1208,13 @@ public final class BlastAutoPlay {
 
         boolean safeToUseItem = !hazardous && !specialBarriers[hero.pos]
                 && !collapsing && !attackWarningAt(hero.pos) && !hasVisibleEnemy(hero);
-        if (safeToUseItem && BlastSettings.autoClear()) {
+        if (safeToUseItem) {
             BlastPerformance.phase("auto-clear-cleanse");
             debugDecision = "auto-clear-cleanse";
-            if (BlastAutoClearGear.cleanse(hero)) return true;
+            if (BlastSettings.autoClear() ? BlastAutoClearGear.cleanse(hero)
+                    : BlastAutoClearGear.cleanseArtifacts(hero)) return true;
+        }
+        if (safeToUseItem && BlastSettings.autoClear()) {
             BlastPerformance.phase("progression");
             debugDecision = "auto-progression";
             if (BlastAutoProgression.chooseAction(hero)) return true;
@@ -1326,6 +1329,17 @@ public final class BlastAutoPlay {
                 BlastAutoPickupPolicy::isInstantPickup)) {
             progress.intent(BlastAutoProgressGuard.Intent.PICKUP);
             return false;
+        }
+
+        // No ordinary pickup can proceed: forward eligible floor overflow without picking it up.
+        if (safeToUseItem && BlastSettings.autoClear()) {
+            BlastAutoChasmDisposal.Action transfer = chasmDisposal.chooseFloorTransfer(hero, idleSafe, idleDistances);
+            if (transfer != BlastAutoChasmDisposal.Action.NONE) {
+                debugDecision = "forward-floor-item";
+                roaming.clearDestination();
+                progress.intent(BlastAutoProgressGuard.Intent.PICKUP);
+                return transfer == BlastAutoChasmDisposal.Action.THROW;
+            }
         }
 
         // Give reachable resale loot a chance to join the backpack's sale.
