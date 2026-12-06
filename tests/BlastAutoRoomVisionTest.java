@@ -4,9 +4,12 @@ import com.badlogic.gdx.Preferences;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.VaultFlameTraps;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BlobImmunity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Levitation;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
@@ -14,12 +17,19 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultLaser;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultSentry;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.DwarfToken;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.EscapeCrystal;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.ImpStatue;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.HallsLevel;
@@ -27,6 +37,8 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.VaultFinalRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.treasure.VaultFlamesTreasureRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.treasure.VaultLaserTreasureRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretChestChasmRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretHoardRoom;
@@ -35,8 +47,14 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.CrystalChoi
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.TrapsRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.EmptyRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisintegrationTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.FrostTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.GrippingTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.PitfallTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.SummoningTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.TeleportationTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose.GhostHero;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
@@ -318,6 +336,155 @@ public final class BlastAutoRoomVisionTest {
                 "a completed room does not claim the doorway again");
     }
 
+    private static void vaultRewardBeforeExit() {
+        Vault level = new Vault(new VaultFinalRoom() {
+            @Override public boolean elementalWasSummoned() { return true; }
+        });
+        Hero hero = hero(level, START);
+        Item[] preserved = {null};
+        EscapeCrystal crystal = new EscapeCrystal() {
+            @Override public boolean blastEscape(Hero user, Item reward) {
+                preserved[0] = reward;
+                return true;
+            }
+        };
+        RingOfWealth held = new RingOfWealth();
+        hero.belongings.backpack.items.add(crystal);
+        hero.belongings.backpack.items.add(new ImpStatue());
+        hero.belongings.backpack.items.add(held);
+
+        Heap discovered = new Heap();
+        discovered.pos = START - 1;
+        discovered.seen = true;
+        Item toolkit = new AlchemistsToolkit();
+        discovered.items.add(toolkit);
+        level.heaps.put(discovered.pos, discovered);
+        Heap hidden = new Heap();
+        hidden.pos = START - WIDTH;
+        hidden.items.add(new HornOfPlenty().level(6));
+        level.heaps.put(hidden.pos, hidden);
+        Heap blocked = new Heap();
+        blocked.pos = START + WIDTH;
+        blocked.seen = true;
+        blocked.items.add(new HornOfPlenty().level(8));
+        level.heaps.put(blocked.pos, blocked);
+        boolean[] safe = new boolean[level.length()];
+        safe[START] = safe[discovered.pos] = safe[hidden.pos] = true;
+        Heap finalReward = treasure(level, Heap.Type.HEAP);
+        finalReward.items.add(new Gold());
+
+        BlastSettings.setAutoClear(true);
+        try {
+            PathFinder.buildDistanceMap(hero.pos, safe);
+            check(BlastAutoQuests.chooseTravel(hero, safe, PathFinder.distance)
+                            == BlastAutoQuests.Action.NONE && preserved[0] == null,
+                    "unseen final-room rewards are still checked before departure");
+            finalReward.seen = true;
+            check(BlastAutoQuests.chooseTravel(hero, safe, PathFinder.distance)
+                            == BlastAutoQuests.Action.MOVE && hero.curAction.dst == discovered.pos,
+                    "take a safe route to the discovered better reward outside the final room");
+            hero.pos = discovered.pos;
+            PathFinder.buildDistanceMap(hero.pos, safe);
+            check(BlastAutoQuests.chooseTravel(hero, safe, PathFinder.distance)
+                            == BlastAutoQuests.Action.MOVE && hero.curAction instanceof HeroAction.PickUp,
+                    "use the native pickup action upon reaching the better reward");
+
+            BlastAutoPickup.onPickupFailure(hero, toolkit, discovered.pos);
+            check(BlastAutoQuests.chooseTravel(hero, safe, PathFinder.distance)
+                            == BlastAutoQuests.Action.USE && preserved[0] == held,
+                    "a blocked, unseen or failed optional pickup cannot prevent evacuation");
+            BlastAutoPickup.reset();
+            while (hero.belongings.backpack.items.size() < hero.belongings.backpack.capacity()) {
+                Food protectedFood = new Food();
+                protectedFood.unique = true;
+                hero.belongings.backpack.items.add(protectedFood);
+            }
+            check(BlastAutoQuests.chooseTravel(hero, safe, PathFinder.distance)
+                            == BlastAutoQuests.Action.USE && preserved[0] == held,
+                    "a full pack with no disposable item cannot prevent evacuation");
+            Item spare = new Food() {
+                @Override public void execute(Hero user, String action) {
+                    check(Item.AC_DROP.equals(action), "free space using the drop action");
+                    user.belongings.backpack.items.remove(this);
+                }
+            };
+            int lastSlot = hero.belongings.backpack.items.size() - 1;
+            hero.belongings.backpack.items.set(lastSlot, spare);
+            preserved[0] = null;
+            check(BlastAutoQuests.chooseTravel(hero, safe, PathFinder.distance)
+                            == BlastAutoQuests.Action.USE && preserved[0] == null
+                            && !hero.belongings.backpack.items.contains(spare),
+                    "make room for the reachable upgrade using a lower-priority spare");
+            level.heaps.remove(discovered.pos);
+            hero.belongings.backpack.items.add(toolkit);
+            check(BlastAutoQuests.chooseTravel(hero, safe, PathFinder.distance)
+                            == BlastAutoQuests.Action.USE && preserved[0] == toolkit,
+                    "preserve the newly collected reward over the original candidate");
+        } finally {
+            BlastSettings.setAutoClear(false);
+            BlastAutoPickup.reset();
+        }
+    }
+
+    private static void permanentPurification() throws ReflectiveOperationException {
+        Vault level = new Vault(new VaultFlamesTreasureRoom());
+        Hero hero = hero(level, START);
+        Arrays.fill(hero.fieldOfView, true);
+        int flameCell = DOOR + 1;
+        int frostCell = DOOR + 2;
+        int grippingCell = DOOR + 3;
+        VaultLevel.VaultFlameTrap.setupTrap(level, flameCell, 1, 1, 1);
+        VaultFlameTraps flames = (VaultFlameTraps) level.blobs.get(VaultFlameTraps.class);
+        flames.cur[flameCell] = 1;
+        flames.volume = 1;
+        Trap[] traps = {new FrostTrap().set(frostCell), new GrippingTrap().set(grippingCell),
+                new WornDartTrap().set(START - WIDTH), new DisintegrationTrap().set(DOOR - WIDTH),
+                new PitfallTrap().set(START + WIDTH), new TeleportationTrap().set(DOOR + WIDTH)};
+        for (Trap trap : traps) {
+            level.map[trap.pos] = Terrain.TRAP;
+            level.traps.put(trap.pos, trap);
+        }
+        level.buildFlagMaps();
+        Method safeCells = BlastAutoPlay.class.getDeclaredMethod("safeCells", Hero.class,
+                Blob[].class, boolean[].class);
+        safeCells.setAccessible(true);
+        boolean[] barriers = BlastAutoEnvironment.activeSpecialBarriers(level);
+        BlastTestBuffs.syncHero();
+        boolean[] before = (boolean[]) safeCells.invoke(hero, hero,
+                BlastAutoEnvironment.activeHazards(level), barriers);
+        check(!before[flameCell] && !before[frostCell] && !before[grippingCell],
+                "ordinary auto-play avoids the fire and armed traps");
+
+        BlastSettings.setAutoClear(true);
+        try {
+            BlastTestBuffs.syncHero();
+            check(hero.buff(BlastTestBuffs.Purity.class) != null
+                            && hero.buff(BlastTestBuffs.Cleansing.class) != null,
+                    "auto-clear attaches both permanent buffs");
+            Buff.affect(hero, Poison.class);
+            check(hero.buff(Poison.class) == null, "Cleansing blocks a new negative buff");
+            boolean[] path = (boolean[]) safeCells.invoke(hero, hero,
+                    BlastAutoEnvironment.activeHazards(level), barriers);
+            PathFinder.buildDistanceMap(hero.pos, path);
+            check(path[flameCell] && path[frostCell] && path[grippingCell]
+                            && PathFinder.distance[TREASURE] < Integer.MAX_VALUE,
+                    "the route crosses continuous fire, frost and a status-only trap");
+            for (int i = 2; i < traps.length; i++) {
+                check(!path[traps[i].pos], "unsafe trap still blocks the route: " + traps[i].getClass());
+            }
+            Buff.affect(hero, BlobImmunity.class, 10f);
+        } finally {
+            BlastSettings.setAutoClear(false);
+            BlastTestBuffs.syncHero();
+        }
+        check(hero.buff(BlastTestBuffs.Purity.class) == null
+                        && hero.buff(BlastTestBuffs.Cleansing.class) == null
+                        && hero.buff(BlobImmunity.class) != null,
+                "turning auto-clear off preserves a normal Purity potion buff");
+        Buff.affect(hero, Poison.class);
+        check(hero.buff(Poison.class) != null, "ordinary auto-play can be poisoned again");
+    }
+
     private static void pausedVaultInteraction() {
         Vault level = new Vault(new VaultLaserTreasureRoom());
         Hero hero = hero(level, DOOR);
@@ -561,6 +728,8 @@ public final class BlastAutoRoomVisionTest {
                 }));
         Dungeon.depth = 24;
         Notes.reset();
+        vaultRewardBeforeExit();
+        permanentPurification();
         trappedChest();
         trapRoomStillNeedsLevitation();
         flight(new TrapsRoom(), false);

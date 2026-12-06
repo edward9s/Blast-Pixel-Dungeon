@@ -95,6 +95,10 @@ public final class BlastAutoPickup {
         retries.values().removeIf(turns -> turns <= 0);
     }
 
+    static boolean waitingForRetry(Item item) {
+        return retries.containsKey(item);
+    }
+
     static boolean knownLoot(boolean seen, boolean visible) {
         return seen || visible;
     }
@@ -359,7 +363,7 @@ public final class BlastAutoPickup {
 
     private static boolean canCollect(Hero hero, Item item, Predicate<Item> instantPickup,
                                       boolean fromHeap) {
-        if (retries.containsKey(item) || uncollectibleBomb(item)
+        if (waitingForRetry(item) || uncollectibleBomb(item)
                 || !allowsCursedWand(item)
                 || BlastAutoEquipment.blocksCursedPickup(hero, item)) return false;
         if (item instanceof DriedRose.Petal) {
