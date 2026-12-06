@@ -892,6 +892,14 @@ public final class BlastAutoPlay {
             }
         }
 
+        // Finish a planned corridor flight before combat or idle actions consume its duration.
+        if (BlastAutoTrapClearer.continueCorridorFlight(hero, hazards, specialBarriers)
+                == BlastAutoTrapClearer.Action.MOVE) {
+            debugDecision = "trap-flight";
+            progress.intent(BlastAutoProgressGuard.Intent.ROAM);
+            return false;
+        }
+
         // Cleanse the rare red wraith before any bomb or weapon attack.
         debugDecision = "grave-spirit";
         BlastAutoSpecialRooms.Action spirit = BlastAutoGraves.cleanse(hero, safe, distances);
@@ -1495,6 +1503,31 @@ public final class BlastAutoPlay {
                     return true;
                 }
                 if (rawFrontier < 0 && !activeHazard) {
+                    // Before abandoning unexplored ground, exhaust the physical crossing options.
+                    BlastAutoTrapClearer.Action crossing = BlastAutoTrapClearer.chooseCorridorCrossing(
+                            hero, safe, distances, hazards, specialBarriers, true);
+                    if (crossing != BlastAutoTrapClearer.Action.NONE) {
+                        roaming.clearDestination();
+                        debugDecision = "trap-flight";
+                        progress.intent(BlastAutoProgressGuard.Intent.ROAM);
+                        return crossing == BlastAutoTrapClearer.Action.DRINK;
+                    }
+                    BlastAutoBarricade.Action breach = BlastAutoBarricade.openBlockedRoute(
+                            hero, safe, distances, hazards, specialBarriers);
+                    if (breach != BlastAutoBarricade.Action.NONE) {
+                        roaming.clearDestination();
+                        debugDecision = "blocked-route-breach";
+                        progress.intent(BlastAutoProgressGuard.Intent.ROAM);
+                        return breach == BlastAutoBarricade.Action.DETONATE;
+                    }
+                    crossing = BlastAutoTrapClearer.chooseCorridorCrossing(
+                            hero, safe, distances, hazards, specialBarriers, false);
+                    if (crossing != BlastAutoTrapClearer.Action.NONE) {
+                        roaming.clearDestination();
+                        debugDecision = "trap-last-resort";
+                        progress.intent(BlastAutoProgressGuard.Intent.ROAM);
+                        return false;
+                    }
                     boolean[] travelSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.TRAVEL);
                     int[] travelDistances = navigationDistances(hero.pos, safe, distances, travelSafe);
                     BlastAutoClear.Action action = BlastAutoClear.chooseAction(hero,
