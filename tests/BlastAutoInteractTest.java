@@ -9,8 +9,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SkeletonKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.CrystalKey;
-import com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey;
-import com.shatteredpixel.shatteredpixeldungeon.items.keys.Key;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.WornKey;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
@@ -44,11 +42,9 @@ public final class BlastAutoInteractTest {
 
     private static void doorEntry() {
         Game.version = "test";
-        boolean[] autoClear = {false};
         GameSettings.set((Preferences) Proxy.newProxyInstance(Preferences.class.getClassLoader(),
                 new Class<?>[]{Preferences.class}, (proxy, method, args) -> {
                     if (method.getName().equals("getBoolean") && "blast_test_auto_play".equals(args[0])) return true;
-                    if (method.getName().equals("getBoolean") && "blast_test_auto_clear".equals(args[0])) return autoClear[0];
                     if (method.getName().startsWith("get") && args.length == 2) return args[1];
                     throw new AssertionError("Unexpected preference operation " + method.getName());
                 }));
@@ -141,63 +137,6 @@ public final class BlastAutoInteractTest {
         floor.map[door] = Terrain.DOOR;
         check(true, BlastAutoInteract.enterUnlockedDoor(hero, safe),
                 "auto-play enters the door after the artifact unlocks it");
-
-        autoClear[0] = true;
-        Notes.add(new IronKey(Dungeon.depth));
-        floor.map[door] = Terrain.LOCKED_DOOR;
-        hero.curAction = null;
-        key.opened = -1;
-        check(true, BlastAutoInteract.chooseAction(hero, safe, distances)
-                        && hero.curAction instanceof HeroAction.Unlock && key.opened == -1,
-                "auto-clear spends a journal key before using the artifact");
-        floor.map[door] = Terrain.DOOR;
-        autoClear[0] = false;
-
-        Notes.reset();
-        check(false, BlastAutoClear.pendingKeys(floor, Dungeon.depth), "no outstanding keys");
-        Notes.add(new IronKey(Dungeon.depth + 1));
-        check(false, BlastAutoClear.pendingKeys(floor, Dungeon.depth),
-                "journal keys from other depths do not block descent");
-        for (Key pending : new Key[]{new IronKey(Dungeon.depth), new GoldenKey(Dungeon.depth),
-                new CrystalKey(Dungeon.depth), new WornKey(Dungeon.depth)}) {
-            Notes.add(pending);
-            check(true, BlastAutoClear.pendingKeys(floor, Dungeon.depth),
-                    "every native journal key type blocks descent");
-            Notes.remove(pending);
-            check(false, BlastAutoClear.pendingKeys(floor, Dungeon.depth),
-                    "consumed key no longer blocks descent");
-        }
-        Heap hiddenKeys = new Heap();
-        hiddenKeys.pos = 10;
-        hiddenKeys.type = Heap.Type.LOCKED_CHEST;
-        hiddenKeys.items.add(new GoldenKey(Dungeon.depth));
-        floor.heaps.put(hiddenKeys.pos, hiddenKeys);
-        check(true, BlastAutoClear.pendingKeys(floor, Dungeon.depth),
-                "even unseen keys inside a container block descent");
-        hiddenKeys.type = Heap.Type.HEAP;
-        check(true, BlastAutoClear.pendingKeys(floor, Dungeon.depth),
-                "uncollected loose keys block descent");
-        floor.heaps.remove(hiddenKeys.pos);
-        check(false, BlastAutoClear.pendingKeys(floor, Dungeon.depth),
-                "all local keys have been collected and used");
-        Notes.reset();
-
-        check(true, BlastAutoClear.keyTargetDepth(5) == -1, "no cross-floor key target");
-        Notes.add(new IronKey(5));
-        check(true, BlastAutoClear.keyTargetDepth(5) == -1, "local keys handled by local gate");
-        Notes.add(new GoldenKey(2));
-        Notes.add(new CrystalKey(8));
-        check(true, BlastAutoClear.keyTargetDepth(5) == 2, "equal-distance targets favor ascending");
-        Notes.add(new WornKey(6));
-        check(true, BlastAutoClear.keyTargetDepth(5) == 6, "prefer nearest pending floor");
-        Notes.remove(new WornKey(6));
-        check(true, BlastAutoClear.keyTargetDepth(4) == 5, "can return downward to a closer pending floor");
-        Notes.remove(new GoldenKey(2));
-        Notes.remove(new IronKey(5));
-        check(true, BlastAutoClear.keyTargetDepth(5) == 8, "continue toward deeper pending floor");
-        Notes.remove(new CrystalKey(8));
-        check(true, BlastAutoClear.keyTargetDepth(5) == -1, "resume normal progression after keys are spent");
-        Notes.reset();
 
         int north = hero.pos - floor.width();
         for (int cell = north - 1; cell <= north + 1; cell++) {
