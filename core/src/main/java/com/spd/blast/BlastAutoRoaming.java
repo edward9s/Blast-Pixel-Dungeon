@@ -37,12 +37,19 @@ final class BlastAutoRoaming {
                           boolean[] visited, boolean[] mapped, boolean[] visible,
                           boolean[] solid) {
         return chooseDestination(position, width, safe, distances, visited, mapped, visible,
-                solid, safe);
+                solid, safe, true);
+    }
+
+    int chooseFrontier(int position, int width, boolean[] safe, int[] distances,
+                       boolean[] visited, boolean[] mapped, boolean[] visible,
+                       boolean[] solid) {
+        return chooseDestination(position, width, safe, distances, visited, mapped, visible,
+                solid, safe, false);
     }
 
     private int chooseDestination(int position, int width, boolean[] safe, int[] distances,
                                   boolean[] visited, boolean[] mapped, boolean[] visible,
-                                  boolean[] solid, boolean[] fallback) {
+                                  boolean[] solid, boolean[] fallback, boolean allowPatrol) {
         int length = safe.length;
         if (width < 3 || length % width != 0 || distances.length != length
                 || visited.length != length || mapped.length != length
@@ -64,7 +71,7 @@ final class BlastAutoRoaming {
         arrive(position, width, visited, mapped, visible);
 
         // Keep a reachable goal. The common navigation guard handles stalled moves.
-        if (destination >= 0 && safe[destination]
+        if (destination >= 0 && (allowPatrol || frontierDestination) && safe[destination]
                 && distances[destination] != Integer.MAX_VALUE) return destination;
         clearDestination();
 
@@ -89,6 +96,8 @@ final class BlastAutoRoaming {
             frontierDestination = true;
             return destination;
         }
+
+        if (!allowPatrol) return -1;
 
         // When exploration is complete, pick a distant known safe destination.
         // Avoid one-cell shuttling where there is no meaningful route.
@@ -148,7 +157,7 @@ final class BlastAutoRoaming {
         }
         MiningRoutes routes = new MiningRoutes(position, width, safe, floor);
         int goal = chooseDestination(position, width, goals, routes.distances, visited, mapped,
-                visible, solid, floor);
+                visible, solid, floor, true);
         if (goal < 0) return -1;
         PathFinder.Path route = routes.routeTo(goal);
         if (!floor[goal]) route.add(adjacentFloor(goal, floor));
