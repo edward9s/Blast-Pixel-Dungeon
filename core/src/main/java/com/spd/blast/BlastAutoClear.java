@@ -6,9 +6,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
-import com.shatteredpixel.shatteredpixeldungeon.items.Item;
-import com.shatteredpixel.shatteredpixeldungeon.items.keys.Key;
-import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
@@ -160,27 +157,6 @@ final class BlastAutoClear {
         return Action.FALL;
     }
 
-    /** Mandatory descent gate: inspect the actual floor, not just visible loot. */
-    static boolean pendingKeys(Level level, int depth) {
-        for (Heap heap : level.heaps.valueList()) {
-            for (Item item : heap.items) {
-                if (item instanceof Key && item.quantity() > 0) {
-                    BlastLog.debug("auto-clear blocked reason=uncollected-key cell=" + heap.pos);
-                    return true;
-                }
-            }
-        }
-        // Native pickup records keys in the journal rather than in the backpack.
-        for (Notes.KeyRecord record : Notes.getRecords(Notes.KeyRecord.class)) {
-            if (record.depth() == depth && record.quantity() > 0) {
-                BlastLog.debug("auto-clear blocked reason=unused-key type="
-                        + record.type().getSimpleName() + " quantity=" + record.quantity());
-                return true;
-            }
-        }
-        return false;
-    }
-
     static Action chooseAction(Hero hero, boolean[] safe, int[] distances) {
         return chooseAction(hero, safe, distances, false);
     }
@@ -197,8 +173,6 @@ final class BlastAutoClear {
                 explorationExemptions(hero, level, distances))) return Action.NONE;
 
         if (!returning) {
-            // Exhausted exploration must never bypass mandatory keys.
-            if (pendingKeys(level, Dungeon.depth)) return Action.NONE;
             BlastAutoShop.Result shopping = BlastAutoShop.finishShopping(hero, safe, distances);
             if (shopping == BlastAutoShop.Result.ACTION) return Action.SHOP;
             if (shopping == BlastAutoShop.Result.BLOCKED) return Action.SHOP_BLOCKED;
