@@ -6,7 +6,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
-import com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
@@ -20,12 +19,10 @@ final class BlastAutoChasmDisposal {
     enum Action { NONE, MOVE, THROW, SELL }
 
     private boolean clearing;
-    private boolean earlyClearing;
     private String lastSkipReason;
 
     void reset() {
         clearing = false;
-        earlyClearing = false;
         lastSkipReason = null;
     }
 
@@ -38,38 +35,13 @@ final class BlastAutoChasmDisposal {
         return Action.NONE;
     }
 
-    static boolean earlyInventory(Hero hero) {
-        return BlastSettings.autoClear() && Dungeon.branch == 0 && Dungeon.depth < 26
-                && !BlastAutoClear.returning(hero)
-                && (hero.belongings.getItem(PotionBandolier.class) == null
-                    || hero.belongings.getItem(ScrollHolder.class) == null);
-    }
-
-    boolean needsEarlyGear(Hero hero) {
+    boolean needsGearCleanup(Hero hero) {
         Bag backpack = hero.belongings.backpack;
-        if (!earlyClearing && backpack.items.size() < backpack.capacity()) return false;
-        if (!earlyInventory(hero)) {
-            earlyClearing = false;
-            return false;
-        }
-        return true;
+        return canThrow(hero) && (clearing || backpack.items.size() >= backpack.capacity());
     }
 
-    Action chooseEarlyGear(Hero hero, boolean[] safe, int[] distances) {
-        if (!needsEarlyGear(hero) || !canThrow(hero)) return Action.NONE;
-        Item spare = BlastAutoEquipment.earlySpareForChasm(hero);
-        if (spare == null) {
-            earlyClearing = false;
-            return Action.NONE;
-        }
-        Action action = throwOrMove(hero, safe, distances, spare, false);
-        if (action == Action.NONE) action = sendDown(hero, spare);
-        earlyClearing = action != Action.NONE;
-        return action;
-    }
-
-    static Item earlyUpgrade(Hero hero) {
-        if (!earlyInventory(hero) || hero.belongings.getItem(ScrollHolder.class) != null) return null;
+    static Item upgradeForSpace(Hero hero) {
+        if (!BlastSettings.autoClear() || hero.belongings.getItem(ScrollHolder.class) != null) return null;
         for (Item item : hero.belongings.backpack.items) {
             if (item instanceof ScrollOfUpgrade && item.quantity() > 0
                     && !Dungeon.quickslot.contains(item)) return item;
@@ -77,8 +49,8 @@ final class BlastAutoChasmDisposal {
         return null;
     }
 
-    static Item earlyFood(Hero hero) {
-        if (!earlyInventory(hero)) return null;
+    static Item foodForSpace(Hero hero) {
+        if (!BlastSettings.autoClear()) return null;
         Item best = null;
         for (Item item : hero.belongings.backpack.items) {
             if (item instanceof Food && !item.unique && item.quantity() > 0
@@ -90,7 +62,7 @@ final class BlastAutoChasmDisposal {
 
     /** Use the same saved next-floor queue as native chasm drops. */
     private static Action sendDown(Hero hero, Item item) {
-        if (!earlyInventory(hero) || !canThrow(hero)) return Action.NONE;
+        if (!BlastSettings.autoClear() || !canThrow(hero)) return Action.NONE;
         Bag backpack = hero.belongings.backpack;
         if (!backpack.items.contains(item) || item.quantity() <= 0 || item.isEquipped(hero)
                 || Dungeon.quickslot.contains(item)) throw new IllegalStateException("Invalid deferred item");
@@ -108,36 +80,35 @@ final class BlastAutoChasmDisposal {
 
     private static boolean canThrow(Hero hero) {
         return !hero.belongings.lostInventory() && Dungeon.branch == 0 && Dungeon.depth < 26
-                && !hero.flying && !Dungeon.level.pit[hero.pos];
+                && !BlastAutoClear.returning(hero) && !hero.flying && !Dungeon.level.pit[hero.pos];
     }
 
+    /** Finish spare equipment cleanup before spending consumables. */
     Action chooseAction(Hero hero, boolean[] safe, int[] distances) {
-        Bag backpack = hero.belongings.backpack;
-        // Chasm drops are saved by depth and can be collected through floor 26.
-        boolean full = backpack.items.size() >= backpack.capacity();
-        if ((!clearing && !full) || !canThrow(hero)) return Action.NONE;
-
-        Item spare = full ? earlyUpgrade(hero) : null;
-        if (spare != null) {
-            Action action = throwOrMove(hero, safe, distances, spare, false);
-            return action == Action.NONE ? sendDown(hero, spare) : action;
-        }
-        spare = BlastAutoEquipment.spareForChasm(hero);
-        if (spare != null) {
-            Action action = throwOrMove(hero, safe, distances, spare, true);
-            if (action == Action.NONE && full && earlyInventory(hero))
-                action = sendDown(hero, spare);
-            if (action == Action.THROW) clearing = true;
-            if (action != Action.NONE) return action;
-        }
-        spare = full ? earlyFood(hero) : null;
+        if (!needsGearCleanup(hero)) return Action.NONE;
+        Item spare = BlastAutoEquipment.spareForChasm(hero);
         if (spare == null) return skip("no-eligible-spare");
-        Action action = throwOrMove(hero, safe, distances, spare, true);
-        if (action == Action.NONE) {
-            if (BlastAutoEquipment.sellSpares(hero, null)) return Action.SELL;
-            action = sendDown(hero, spare);
-        }
+        Action action = transfer(hero, safe, distances, spare, true);
+        clearing = action == Action.MOVE || action == Action.THROW;
         return action;
+    }
+
+    /** Upgrade scrolls and food are deferred only during auto-clear, after alchemy. */
+    Action chooseConsumables(Hero hero, boolean[] safe, int[] distances) {
+        Bag backpack = hero.belongings.backpack;
+        if (!BlastSettings.autoClear() || !canThrow(hero)
+                || backpack.items.size() < backpack.capacity()) return Action.NONE;
+        Item spare = upgradeForSpace(hero);
+        if (spare != null) return transfer(hero, safe, distances, spare, false);
+        spare = foodForSpace(hero);
+        return spare == null ? Action.NONE : transfer(hero, safe, distances, spare, true);
+    }
+
+    private Action transfer(Hero hero, boolean[] safe, int[] distances, Item spare, boolean allowSale) {
+        Action action = throwOrMove(hero, safe, distances, spare, allowSale);
+        if (action != Action.NONE || !BlastSettings.autoClear()) return action;
+        if (allowSale && BlastAutoEquipment.sellSpares(hero, null, spare)) return Action.SELL;
+        return sendDown(hero, spare);
     }
 
     private Action throwOrMove(Hero hero, boolean[] safe, int[] distances,
