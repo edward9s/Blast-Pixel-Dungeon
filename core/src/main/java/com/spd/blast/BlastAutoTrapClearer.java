@@ -1068,11 +1068,12 @@ final class BlastAutoTrapClearer {
     /** Run only when ordinary exploration has no reachable frontier. */
     static Action chooseCorridorCrossing(Hero hero, boolean[] safe, int[] distances,
                                          Blob[] hazards, boolean[] barriers, boolean flight) {
-        if (!BlastSettings.autoClear() || hero.rooted || hero.belongings.lostInventory()) return Action.NONE;
+        if (!BlastSettings.autoClear() || hero.rooted) return Action.NONE;
         Level level = Dungeon.level;
         Levitation floating = hero.buff(Levitation.class);
         PotionOfLevitation potion = hero.belongings.getItem(PotionOfLevitation.class);
-        if (flight && floating == null && (potion == null || potion.quantity() <= 0)) return Action.NONE;
+        if (flight && floating == null && (hero.belongings.lostInventory()
+                || potion == null || potion.quantity() <= 0)) return Action.NONE;
         if (!flight && hero.flying) return Action.NONE;
         float stepTime = Math.max(1f, 1f / hero.speed());
         int maxSteps = (int) ((floating == null ? Levitation.DURATION : floating.cooldown()) / stepTime) - 3;
