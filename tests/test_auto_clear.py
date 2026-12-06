@@ -147,6 +147,19 @@ class AutoClearTests(unittest.TestCase):
         self.assertNotIn("if (clearAction == BlastAutoClear.Action.SHOP_BLOCKED)", AUTO)
         self.assertGreater(AUTO.index("step = roamStep(hero, idleSafe, idleDistances);"), AUTO.index(actionable))
 
+    def test_pending_keys_block_all_automatic_descents(self):
+        self.assertIn("item instanceof Key && item.quantity() > 0", CLEAR)
+        self.assertIn("Notes.getRecords(Notes.KeyRecord.class)", CLEAR)
+        self.assertIn("record.depth() == depth && record.quantity() > 0", CLEAR)
+        self.assertIn("if (pendingKeys(level, Dungeon.depth)) return Action.NONE;", CLEAR)
+        descent = CLEAR.split("boolean exhausted) {", 1)[1]
+        self.assertLess(descent.index("pendingKeys(level, Dungeon.depth)"),
+                        descent.index("approachWell(hero"))
+        self.assertLess(descent.index("pendingKeys(level, Dungeon.depth)"),
+                        descent.index("new HeroAction.LvlTransition"))
+        interact = (JAVA / "BlastAutoInteract.java").read_text(encoding="utf-8")
+        self.assertEqual(interact.count("!(BlastSettings.autoClear() && nativeKey)"), 2)
+
     def test_exhausted_frontier_fallback_preserves_required_tasks(self):
         self.assertIn("roaming.chooseFrontier(hero.pos, level.width(), idleSafe, idleDistances", AUTO)
         self.assertIn("roaming.chooseFrontier(hero.pos, level.width(), safe, distances", AUTO)
