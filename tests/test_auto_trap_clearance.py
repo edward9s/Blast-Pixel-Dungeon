@@ -123,6 +123,15 @@ class AutoTrapClearanceTest(unittest.TestCase):
         self.assertIn("throwReaches(level, hero, trap, stand, trapCell)", CLEAR)
         self.assertIn("int minimum = minimumThrowDistance(trap);", CLEAR)
 
+    def test_purity_fallback_uses_native_drink_and_step(self):
+        self.assertIn("trapAction == BlastAutoTrapClearer.Action.NONE && safeToUseItem", PLAY)
+        self.assertIn("BlastAutoTrapClearer.choosePurityAction(hero", PLAY)
+        self.assertIn("purity.execute(hero, Potion.AC_DRINK)", CLEAR)
+        self.assertIn("hero.buff(BlobImmunity.class)", CLEAR)
+        self.assertIn("hero.isImmune(purityEffect(bestTrap))", CLEAR)
+        self.assertIn("new HeroAction.Move(bestTrap.pos)", CLEAR)
+        self.assertIn("immunity.cooldown() <= 2f", CLEAR)
+
     def test_cold_wait_does_not_assume_bomb_protection_implies_cold_immunity(self):
         self.assertNotIn("BlastTestBuffs.Indestructible", CLEAR)
         self.assertNotIn("allowCloseColdThrow", CLEAR)
