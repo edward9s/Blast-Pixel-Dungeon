@@ -12,6 +12,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.utils.PathFinder;
 
 /** Clear spare gear one throw per turn after the backpack fills up. */
@@ -94,10 +95,15 @@ final class BlastAutoChasmDisposal {
         if (!backpack.items.contains(item) || item.quantity() <= 0 || item.isEquipped(hero)
                 || Dungeon.quickslot.contains(item)) throw new IllegalStateException("Invalid deferred item");
         Dungeon.dropToChasm(item.detachAll(backpack));
+        logTransfer(item, item.quantity());
         BlastLog.debug("auto-gear action=send-next-floor item=" + item.getClass().getSimpleName()
                 + " quantity=" + item.quantity() + " depth=" + (Dungeon.depth + 1));
         hero.spendAndNext(Actor.TICK);
         return Action.THROW;
+    }
+
+    private static void logTransfer(Item item, int quantity) {
+        GLog.i(BlastMessages.get("inventory.sent_down", item.name(), quantity, Dungeon.depth + 1));
     }
 
     private static boolean canThrow(Hero hero) {
@@ -167,6 +173,8 @@ final class BlastAutoChasmDisposal {
         if (target != -1) {
             BlastLog.debug("auto-gear action=throw-chasm item="
                     + spare.getClass().getSimpleName() + " target=" + target);
+            // Native Item.cast throws exactly one unit, even from a stack.
+            logTransfer(spare, 1);
             spare.setCurrent(hero);
             spare.cast(hero, target);
             return Action.THROW;
