@@ -230,6 +230,15 @@ public final class BlastAutoTrapClearerTest {
         verifyReusableToxicItems();
         Waterskin skin = new Waterskin();
         ChillingTrap cold = new ChillingTrap();
+        same(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing.class,
+                BlastAutoTrapClearer.purityEffect(cold), "Purity covers cold traps");
+        same(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing.class,
+                BlastAutoTrapClearer.purityEffect(new FrostTrap()), "Purity covers frost traps");
+        same(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire.class,
+                BlastAutoTrapClearer.purityEffect(new BurningTrap()), "Purity covers fire traps");
+        same(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas.class,
+                BlastAutoTrapClearer.purityEffect(new ToxicTrap()), "Purity covers toxic traps");
+        same(null, BlastAutoTrapClearer.purityEffect(new ExplosiveTrap()), "Purity never covers explosions");
         same(skin, BlastAutoTrapClearer.chooseColdThrowItem(cold, skin, item -> false),
                 "cold trap can use a waterskin when food is reserved");
         same(null, BlastAutoTrapClearer.chooseColdThrowItem(cold, skin, item -> true),
