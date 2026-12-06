@@ -7,6 +7,11 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ConfusionGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BlobImmunity;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfPurity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
@@ -893,6 +898,75 @@ final class BlastAutoTrapClearer {
                 safe[cell] = false;
             }
         }
+    }
+
+    /** Only traps whose native activation creates a Purity-immune blob. */
+    static Class<? extends Blob> purityEffect(Trap trap) {
+        if (coldTrap(trap)) return Freezing.class;
+        if (fireTrap(trap)) return Fire.class;
+        return spreadingGas(trap);
+    }
+
+    /** Approach on ordinary safe terrain, drink next to the trap, then use native movement. */
+    static Action choosePurityAction(Hero hero, boolean[] safe, int[] distances,
+                                     Blob[] hazards, boolean[] barriers) {
+        if (!BlastSettings.autoClear() || hero.rooted || hero.flying
+                || hero.belongings.lostInventory()) return Action.NONE;
+        Level level = Dungeon.level;
+        BlobImmunity immunity = hero.buff(BlobImmunity.class);
+        PotionOfPurity purity = hero.belongings.getItem(PotionOfPurity.class);
+        if (immunity == null && (purity == null || purity.quantity() <= 0)) return Action.NONE;
+
+        boolean[] looted = BlastAutoSpecialRooms.lootedRoomCells(level, hero, distances);
+        int bestStand = -1;
+        Trap bestTrap = null;
+        int shortest = Integer.MAX_VALUE;
+        for (Trap trap : level.traps.valueList()) {
+            int cell = trap.pos;
+            Class<? extends Blob> effect = purityEffect(trap);
+            if (effect == null || !level.insideMap(cell) || !canTrigger(trap, level.map[cell])
+                    || (looted != null && looted[cell])
+                    || !(level.visited[cell] || level.mapped[cell] || hero.fieldOfView[cell])
+                    || !(level.passable[cell] || level.avoid[cell]) || level.solid[cell]
+                    || level.pit[cell] || barriers[cell] || Actor.findChar(cell) != null
+                    || level.plants.get(cell) != null || BlastAutoPlay.attackWarningAt(cell)) continue;
+            if (immunity != null && !hero.isImmune(effect)) continue;
+            // Do not override unrelated hazards or a warning on the landing tile.
+            boolean blocked = false;
+            for (Blob hazard : hazards) {
+                if (hazard == null) break;
+                if (hazard.cur[cell] > 0
+                        && !BlastAutoEnvironment.purityHazard(hazard.getClass())) {
+                    blocked = true;
+                    break;
+                }
+            }
+            if (blocked) continue;
+            for (int offset : PathFinder.NEIGHBOURS8) {
+                int stand = cell + offset;
+                if (!level.insideMap(stand) || !safe[stand] || distances[stand] >= shortest) continue;
+                if (stand != hero.pos && !level.passable[stand]) continue;
+                bestTrap = trap;
+                bestStand = stand;
+                shortest = distances[stand];
+            }
+        }
+        if (bestTrap == null) return Action.NONE;
+        if (bestStand != hero.pos) {
+            hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(bestStand, safe, distances));
+            return Action.MOVE;
+        }
+        // Recheck the actual buff and its duration on the turn before stepping.
+        if (immunity == null || immunity.cooldown() <= 2f) {
+            if (purity == null || purity.quantity() <= 0) return Action.NONE;
+            BlastLog.debug("auto-trap action=drink-purity trap=" + bestTrap.pos);
+            purity.execute(hero, Potion.AC_DRINK);
+            return Action.THROW;
+        }
+        if (!hero.isImmune(purityEffect(bestTrap))) return Action.NONE;
+        hero.curAction = new HeroAction.Move(bestTrap.pos);
+        BlastLog.debug("auto-trap action=purity-step trap=" + bestTrap.pos);
+        return Action.MOVE;
     }
 
     static Action chooseAction(Hero hero, boolean[] safe, int[] distances) {
