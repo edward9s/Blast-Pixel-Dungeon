@@ -182,6 +182,9 @@ public final class BlastAutoBackpackSpaceTest {
         check(BlastAutoChasmDisposal.earlyUpgrade(hero) == upgrade
                         && BlastAutoChasmDisposal.earlyFood(hero) == food,
                 "Upgrade scroll and food are separate chasm candidates");
+        BlastAutoPickup.discardFood(hero, food);
+        check(!BlastAutoPickup.canCollectFromHeap(hero, food, item -> false),
+                "Do not immediately collect deliberately discarded food");
         check(BlastAutoAlchemy.brewIfPossible(hero, true, true)
                         && !hero.belongings.contains(potion)
                         && hero.belongings.contains(scroll),
