@@ -113,6 +113,15 @@ public final class BlastAutoEnvironment {
         return end;
     }
 
+    /** Native trap freezing decays; do not patrol while it blocks the remaining frontier. */
+    static boolean activeTrapFreezing(Blob[] hazards) {
+        for (Blob blob : hazards) {
+            if (blob == null) break;
+            if (blob.getClass() == Freezing.class) return true;
+        }
+        return false;
+    }
+
     /** Positive blob volume at a cell marks it unsuitable for automatic movement. */
     static boolean hazardousAt(int cell, Blob[] hazards) {
         for (Blob blob : hazards) {
