@@ -119,8 +119,7 @@ final class BlastAutoChasmDisposal {
         spare = BlastAutoEquipment.spareForChasm(hero);
         if (spare != null) {
             Action action = throwOrMove(hero, safe, distances, spare, true);
-            if (action == Action.NONE && full && earlyInventory(hero)
-                    && !(spare instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion))
+            if (action == Action.NONE && full && earlyInventory(hero))
                 action = sendDown(hero, spare);
             if (action == Action.THROW) clearing = true;
             if (action != Action.NONE) return action;
@@ -132,7 +131,6 @@ final class BlastAutoChasmDisposal {
             if (BlastAutoEquipment.sellSpares(hero, null)) return Action.SELL;
             action = sendDown(hero, spare);
         }
-        if (action == Action.THROW && !(spare instanceof Food)) clearing = true;
         return action;
     }
 
