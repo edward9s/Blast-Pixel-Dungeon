@@ -434,7 +434,23 @@ public final class BlastDemolitionTest {
         }
     }
 
+    private static void singleTargetGeometry() {
+        TestLevel level = setup();
+        Level.set(cell(5, 5), Terrain.WALL, level);
+        Level.set(cell(6, 4), Terrain.WALL, level);
+        for (int center : new int[]{cell(4, 4), cell(5, 5), cell(1, 1), cell(8, 8)}) {
+            for (int radius : new int[]{0, 1, 3, 20, 25}) {
+                boolean[] footprint = BlastBombGeometry.reached(level, center, radius);
+                for (int target = 0; target < level.length(); target++) {
+                    check(footprint[target] == BlastBombGeometry.reaches(level, center, target, radius),
+                            "Single target geometry must match complete footprint");
+                }
+            }
+        }
+    }
+
     public static void main(String[] args) {
+        singleTargetGeometry();
         disabled();
         chain();
         effectBomb();

@@ -43,6 +43,23 @@ public final class BlastBombGeometry {
         return cells;
     }
 
+    /** Test one target without projecting every cell or allocating a footprint. */
+    public static boolean reaches(Level level, int center, int target, int radius) {
+        int length = level.length();
+        if (center < 0 || center >= length || target < 0 || target >= length || radius < 0) {
+            throw new IllegalArgumentException("Invalid blast projection parameters");
+        }
+        int width = level.width();
+        int reach = Math.min(radius, MAX_RADIUS);
+        int dx = target % width - center % width;
+        int dy = target / width - center / width;
+        int diameter = 2 * reach + 1;
+        return Math.abs(dx) <= reach && Math.abs(dy) <= reach
+                && 4 * (dx * dx + dy * dy) <= diameter * diameter
+                && clearRay(level.solid, width, center % width, center / width,
+                        target % width, target / width);
+    }
+
     /** Exact integer grid traversal handles diagonal corners without rounding error. */
     private static boolean clearRay(boolean[] solid, int width, int sourceX, int sourceY,
                                     int targetX, int targetY) {

@@ -139,7 +139,7 @@ final class BlastAutoBarricade {
                             || level.distance(stand, wall) > range) continue;
                     int center = remoteThrow ? BlastBombTrajectory.throwPos(stand, wall) : stand;
                     if (!level.insideMap(center) || level.pit[center]
-                            || !BlastBombGeometry.reached(level, center, bomb.blastExplosionRange())[wall]
+                            || !BlastBombGeometry.reaches(level, center, wall, bomb.blastExplosionRange())
                             || !safeExitBlast(level, bomb, center, stand, protectedHero)) continue;
                     bestWall = wall;
                     bestStand = stand;
@@ -199,8 +199,9 @@ final class BlastAutoBarricade {
             if (!ground[cell]) continue;
             if (distances[cell] == Integer.MAX_VALUE) far = true;
             else near = true;
+            if (near && far) return true;
         }
-        return near && far;
+        return false;
     }
 
     static Action openBlockedRoute(Hero hero, boolean[] safe, int[] distances,
@@ -237,7 +238,7 @@ final class BlastAutoBarricade {
                     if (!safe[stand] || !ground[stand] || distances[stand] >= shortest) continue;
                     int center = remoteThrow ? BlastBombTrajectory.throwPos(stand, wall) : stand;
                     if (!level.insideMap(center) || level.pit[center]
-                            || !BlastBombGeometry.reached(level, center, bomb.blastExplosionRange())[wall]
+                            || !BlastBombGeometry.reaches(level, center, wall, bomb.blastExplosionRange())
                             || !safeExitBlast(level, bomb, center, stand, protectedHero)) continue;
                     bestWall = wall;
                     bestStand = stand;

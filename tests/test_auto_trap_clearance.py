@@ -132,6 +132,10 @@ class AutoTrapClearanceTest(unittest.TestCase):
         self.assertNotIn("PotionOfLevitation", CLEAR)
         self.assertNotIn("continueCorridorFlight", PLAY)
         self.assertIn("opensBlockedGround", CLEAR)
+        self.assertIn("&& !tryPurityFirst", PLAY)
+        self.assertIn("int approachDistance = shortest;", CLEAR)
+        self.assertIn("if (approach < 0) continue;", CLEAR)
+        self.assertIn("hazards, barriers, seen, queue)", CLEAR)
         self.assertIn("new HeroAction.Move(bestTrap)", CLEAR)
         self.assertIn("lastResortTrap(trap)", CLEAR)
 
