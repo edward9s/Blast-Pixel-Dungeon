@@ -122,7 +122,7 @@ final class BlastAutoClearGear {
             if (item instanceof Ring && ringPriority(item) == 0) return 2;
             if (needsIdentification(item)) return 4;
             if (item instanceof Artifact || item instanceof Ring) return 3;
-            return valuableCursedGear(hero, item) ? 2 : 1;
+            return 2; // All cursed wands are eligible, including unupgraded utility wands.
         }
         return BlastAutoEquipment.canCleanseUpgrade(hero, item) ? 2 : 0;
     }
@@ -135,8 +135,7 @@ final class BlastAutoClearGear {
     static boolean valuableCursedGear(Hero hero, Item item) {
         return item instanceof Artifact
                 || (item instanceof Ring && (keepRing(item) || canCleanseRing(hero, (Ring) item)))
-                || (item instanceof Wand
-                    && (item.trueLevel() > 0 || BlastAutoCombat.supportsWand((Wand) item)))
+                || item instanceof Wand
                 || BlastAutoEquipment.canCleanseUpgrade(hero, item);
     }
 
