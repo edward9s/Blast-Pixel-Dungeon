@@ -3,6 +3,7 @@ package com.spd.blast;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Web;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
@@ -188,6 +189,73 @@ final class BlastAutoBarricade {
             if (blast[heap.pos] && risksLoot(heap, demolition)) return false;
         }
         return true;
+    }
+
+    /** Open a destructible shortcut only if it connects reachable and inaccessible ground. */
+    static boolean connectsBlockedGround(int wall, int[] distances, boolean[] ground) {
+        boolean near = false, far = false;
+        for (int offset : PathFinder.NEIGHBOURS4) {
+            int cell = wall + offset;
+            if (!ground[cell]) continue;
+            if (distances[cell] == Integer.MAX_VALUE) far = true;
+            else near = true;
+        }
+        return near && far;
+    }
+
+    static Action openBlockedRoute(Hero hero, boolean[] safe, int[] distances,
+                                   Blob[] hazards, boolean[] barriers) {
+        if (!BlastSettings.autoClear() || hero.rooted || hero.flying
+                || BlastRemoteBomb.isTimedMode()) return Action.NONE;
+        BlastBombManiac maniac = BlastBombManiac.current();
+        if (maniac == null || maniac.remaining() == 0) return Action.NONE;
+        boolean protectedHero = hero.buff(BlastIndestructible.class) != null
+                || hero.buff(BlastTestBuffs.Indestructible.class) != null;
+        boolean remoteThrow = BlastSettings.testRemoteThrow();
+        if (!protectedHero && !remoteThrow) return Action.NONE;
+        Level level = Dungeon.level;
+        boolean[] ground = new boolean[level.length()];
+        for (int cell = 0; cell < ground.length; cell++) {
+            ground[cell] = level.insideMap(cell) && level.passable[cell] && !level.pit[cell]
+                    && !level.solid[cell] && !barriers[cell]
+                    && BlastAutoPlay.isTrapSafe(level.traps.get(cell))
+                    && !BlastAutoEnvironment.hazardousAt(cell, hazards)
+                    && !BlastAutoPlay.attackWarningAt(cell)
+                    && !AutoPlayPlantSafety.isHarmful(level.plants.get(cell));
+        }
+        Bomb bomb = maniac.bombAt(0);
+        int bestWall = -1, bestStand = -1, shortest = Integer.MAX_VALUE;
+        int range = remoteThrow ? 8 : bomb.blastExplosionRange();
+        for (int wall = 0; wall < ground.length; wall++) {
+            if (!level.insideMap(wall) || !breakableExitWall(level, wall)
+                    || !(level.visited[wall] || level.mapped[wall] || hero.fieldOfView[wall])
+                    || !connectsBlockedGround(wall, distances, ground)) continue;
+            int x = wall % level.width(), y = wall / level.width();
+            for (int row = Math.max(1, y - range); row <= Math.min(level.height() - 2, y + range); row++) {
+                for (int col = Math.max(1, x - range); col <= Math.min(level.width() - 2, x + range); col++) {
+                    int stand = col + row * level.width();
+                    if (!safe[stand] || !ground[stand] || distances[stand] >= shortest) continue;
+                    int center = remoteThrow ? BlastBombTrajectory.throwPos(stand, wall) : stand;
+                    if (!level.insideMap(center) || level.pit[center]
+                            || !BlastBombGeometry.reached(level, center, bomb.blastExplosionRange())[wall]
+                            || !safeExitBlast(level, bomb, center, stand, protectedHero)) continue;
+                    bestWall = wall;
+                    bestStand = stand;
+                    shortest = distances[stand];
+                }
+            }
+        }
+        if (bestWall < 0) return Action.NONE;
+        if (bestStand != hero.pos) {
+            hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(bestStand, safe, distances));
+            return Action.MOVE;
+        }
+        boolean detonated = remoteThrow ? maniac.blastAutoThrowOrdinaryAndDetonate(bestWall)
+                : maniac.blastAutoPlaceOrdinaryAndDetonate();
+        if (!detonated) return Action.NONE;
+        if (!remoteThrow) hero.spendAndNext(1f);
+        BlastLog.debug("auto-clear action=breach-blocked-route wall=" + bestWall);
+        return Action.DETONATE;
     }
 
     /** Rooting bypasses normal idle tasks; clear adjacent webs without trying to move. */
