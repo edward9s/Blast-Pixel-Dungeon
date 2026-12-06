@@ -1230,6 +1230,16 @@ public final class BlastAutoPlay {
         if (safeToUseItem && chasmDisposal.needsGearCleanup(hero)) {
             boolean[] gearSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.INTERACT);
             int[] gearDistances = navigationDistances(hero.pos, safe, distances, gearSafe);
+            // Preserve the existing auto-clear preference for a reachable shop.
+            if (BlastSettings.autoClear()
+                    && hero.belongings.backpack.items.size() >= hero.belongings.backpack.capacity()
+                    && BlastAutoEquipment.hasSellableSpares(hero)
+                    && BlastAutoShop.finishShopping(hero, gearSafe, gearDistances) == BlastAutoShop.Result.ACTION) {
+                debugDecision = "auto-clear-shop";
+                progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
+                roaming.clearDestination();
+                return hero.curAction == null;
+            }
             BlastAutoChasmDisposal.Action disposal = chasmDisposal.chooseAction(hero, gearSafe, gearDistances);
             if (disposal != BlastAutoChasmDisposal.Action.NONE) {
                 debugDecision = disposal == BlastAutoChasmDisposal.Action.SELL ? "sell-gear" : "throw-spare-chasm";
@@ -1280,18 +1290,6 @@ public final class BlastAutoPlay {
         checkedShop = true;
         if (BlastAutoShop.chooseAction(hero, idleSafe, idleDistances)) {
             progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
-            return hero.curAction == null;
-        }
-
-        // A full backpack should use a reachable shop before throwing saleable gear.
-        if (safeToUseItem && BlastSettings.autoClear() && Dungeon.branch == 0
-                && !BlastAutoClear.returning(hero)
-                && hero.belongings.backpack.items.size() >= hero.belongings.backpack.capacity()
-                && BlastAutoEquipment.hasSellableSpares(hero)
-                && BlastAutoShop.finishShopping(hero, idleSafe, idleDistances) == BlastAutoShop.Result.ACTION) {
-            debugDecision = "auto-clear-shop";
-            progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
-            roaming.clearDestination();
             return hero.curAction == null;
         }
 
