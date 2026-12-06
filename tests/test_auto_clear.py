@@ -112,7 +112,8 @@ class AutoClearTests(unittest.TestCase):
         self.assertIn("!safe[next] || distances[next] >= shortest", CLEAR)
         self.assertIn("next != door && ((RegularLevel) level).room(next) != room", CLEAR)
         self.assertIn("Chasm.heroFall(pit);", CLEAR)
-        self.assertIn("if (!returning && Dungeon.depth < 25 && level instanceof RegularLevel)", CLEAR)
+        self.assertIn("if (!returning && keyTarget < 0 && Dungeon.depth < 25", CLEAR)
+        self.assertIn("!Dungeon.levelHasBeenGenerated(Dungeon.depth + 1, 0)", CLEAR)
         self.assertLess(CLEAR.index("!returning && !exhausted && !explored"),
                         CLEAR.index("Action action = approachWell(hero"))
         self.assertLess(CLEAR.index("Action action = approachWell(hero"),
@@ -159,6 +160,18 @@ class AutoClearTests(unittest.TestCase):
                         descent.index("new HeroAction.LvlTransition"))
         interact = (JAVA / "BlastAutoInteract.java").read_text(encoding="utf-8")
         self.assertEqual(interact.count("!(BlastSettings.autoClear() && nativeKey)"), 2)
+
+    def test_cross_floor_key_revisit_uses_native_stairs(self):
+        self.assertIn("static int keyTargetDepth(int depth)", CLEAR)
+        self.assertIn("record.quantity() <= 0 || other == depth", CLEAR)
+        self.assertIn("Math.abs(other - depth)", CLEAR)
+        self.assertIn("distance == nearest && other < target", CLEAR)
+        self.assertIn("keyTarget = keyTargetDepth(Dungeon.depth);", CLEAR)
+        self.assertIn("boolean ascending = returning || (keyTarget > 0 && keyTarget < Dungeon.depth);", CLEAR)
+        self.assertIn("matches(transition, Dungeon.depth, ascending)", CLEAR)
+        self.assertLess(CLEAR.index("if (pendingKeys(level, Dungeon.depth)) return Action.NONE;"),
+                        CLEAR.index("keyTarget = keyTargetDepth(Dungeon.depth);"))
+        self.assertIn("if (!returning && keyTarget < 0 && Dungeon.depth < 25", CLEAR)
 
     def test_exhausted_frontier_fallback_preserves_required_tasks(self):
         self.assertIn("roaming.chooseFrontier(hero.pos, level.width(), idleSafe, idleDistances", AUTO)
