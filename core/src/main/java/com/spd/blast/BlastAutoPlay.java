@@ -1226,6 +1226,19 @@ public final class BlastAutoPlay {
         debugDecision = "artifact-feed";
         if (safeToUseItem && BlastAutoArtifacts.feed(hero)) return true;
 
+        // Before consuming supplies, send unused early-game gear down a known safe chasm.
+        if (safeToUseItem && chasmDisposal.needsEarlyGear(hero)) {
+            boolean[] gearSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.INTERACT);
+            int[] gearDistances = navigationDistances(hero.pos, safe, distances, gearSafe);
+            BlastAutoChasmDisposal.Action disposal = chasmDisposal.chooseEarlyGear(hero, gearSafe, gearDistances);
+            if (disposal != BlastAutoChasmDisposal.Action.NONE) {
+                debugDecision = "early-gear-chasm";
+                roaming.clearDestination();
+                progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
+                return disposal == BlastAutoChasmDisposal.Action.THROW;
+            }
+        }
+
         // Resolve recipe demand before replacing a toolkit in the accessory loadout.
         boolean allowToolkitSwap = safeToUseItem && BlastSettings.autoClear();
         BlastPerformance.phase("alchemy");
