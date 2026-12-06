@@ -325,7 +325,7 @@ final class BlastAutoAlchemy {
 
     private static boolean clearBackpack(Hero hero, boolean potKnown, AlchemistsToolkit toolkit) {
         Bag backpack = hero.belongings.backpack;
-        if (backpack.items.size() < backpack.capacity() || hero.belongings.lostInventory()) return false;
+        if (hero.belongings.lostInventory()) return false;
         // Each specialized bag controls only its own space-management recipe.
         if (hero.belongings.getItem(PotionBandolier.class) == null) {
             Potion potion = BlastAutoEquipment.potionForSpace(hero);
@@ -334,13 +334,15 @@ final class BlastAutoAlchemy {
                 return energize(hero, potion);
             }
         }
+        // Keep converting eligible scrolls until the holder is obtained, even with free slots.
         if (hero.belongings.getItem(ScrollHolder.class) != null) return false;
         Scroll scroll = null;
         for (Item item : backpack.items) {
             if (!(item instanceof Scroll) || item instanceof ScrollOfUpgrade
-                    || item.quantity() <= 0 || Dungeon.quickslot.contains(item)) continue;
+                    || item instanceof ScrollOfRemoveCurse || item.quantity() <= 0 || Dungeon.quickslot.contains(item)) continue;
             Runestone output = STONE.outputFor((Scroll) item);
-            if (output != null && fitsWithoutMainSlot(backpack, output)
+            if (output != null && (backpack.items.size() <= backpack.capacity()
+                    || fitsWithoutMainSlot(backpack, output))
                     && (scroll == null || item.quantity() < scroll.quantity())) scroll = (Scroll) item;
         }
         if (scroll == null) return false;
