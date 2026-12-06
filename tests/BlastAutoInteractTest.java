@@ -48,7 +48,7 @@ public final class BlastAutoInteractTest {
         GameSettings.set((Preferences) Proxy.newProxyInstance(Preferences.class.getClassLoader(),
                 new Class<?>[]{Preferences.class}, (proxy, method, args) -> {
                     if (method.getName().equals("getBoolean") && "blast_test_auto_play".equals(args[0])) return true;
-                    if (method.getName().equals("getBoolean") && "blast_auto_clear".equals(args[0])) return autoClear[0];
+                    if (method.getName().equals("getBoolean") && "blast_test_auto_clear".equals(args[0])) return autoClear[0];
                     if (method.getName().startsWith("get") && args.length == 2) return args[1];
                     throw new AssertionError("Unexpected preference operation " + method.getName());
                 }));
