@@ -50,7 +50,6 @@ public final class BlastAutoPickup {
     private static Item attemptedItem;
     private static HeroAction.PickUp attemptedAction;
     private static final IdentityHashMap<Item, Integer> retries = new IdentityHashMap<>();
-    private static final IdentityHashMap<Item, Boolean> discardedFood = new IdentityHashMap<>();
 
     private BlastAutoPickup() {}
 
@@ -60,17 +59,6 @@ public final class BlastAutoPickup {
         attemptedItem = null;
         attemptedAction = null;
         retries.clear();
-        discardedFood.clear();
-    }
-
-    /** Do not immediately collect food deliberately left on the current floor. */
-    static void discardFood(Hero hero, Item item) {
-        if (currentHero != hero || currentLevel != Dungeon.level) {
-            reset();
-            currentHero = hero;
-            currentLevel = Dungeon.level;
-        }
-        discardedFood.put(item, true);
     }
 
     /** Combine automatic gear sales with native pickup after reaching the selected item. */
@@ -375,8 +363,7 @@ public final class BlastAutoPickup {
 
     private static boolean canCollect(Hero hero, Item item, Predicate<Item> instantPickup,
                                       boolean fromHeap) {
-        if ((fromHeap && discardedFood.containsKey(item))
-                || waitingForRetry(item) || uncollectibleBomb(item)
+        if (waitingForRetry(item) || uncollectibleBomb(item)
                 || !allowsCursedWand(item)
                 || BlastAutoEquipment.blocksCursedPickup(hero, item)) return false;
         if (item instanceof DriedRose.Petal) {
