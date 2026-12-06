@@ -46,11 +46,12 @@ final class BlastAutoChasmDisposal {
 
     boolean needsEarlyGear(Hero hero) {
         Bag backpack = hero.belongings.backpack;
+        if (!earlyClearing && backpack.items.size() < backpack.capacity()) return false;
         if (!earlyInventory(hero)) {
             earlyClearing = false;
             return false;
         }
-        return earlyClearing || backpack.items.size() >= backpack.capacity();
+        return true;
     }
 
     Action chooseEarlyGear(Hero hero, boolean[] safe, int[] distances) {
@@ -83,6 +84,21 @@ final class BlastAutoChasmDisposal {
                     && (best == null || item.quantity() < best.quantity())) best = item;
         }
         return best;
+    }
+
+    /** Last resort when there is no reachable chasm. Use the native ground drop. */
+    static boolean discardFoodIfFull(Hero hero) {
+        Bag backpack = hero.belongings.backpack;
+        if (backpack.items.size() < backpack.capacity() || !canThrow(hero)) return false;
+        Item food = earlyFood(hero);
+        Level level = Dungeon.level;
+        if (food == null || level.heaps.get(hero.pos) != null
+                || level.traps.get(hero.pos) != null || level.plants.get(hero.pos) != null) return false;
+        if (BlastAutoEquipment.sellSpares(hero, null)) return true;
+        BlastAutoPickup.discardFood(hero, food);
+        BlastLog.debug("auto-gear action=discard-food item=" + food.getClass().getSimpleName());
+        food.doDrop(hero);
+        return true;
     }
 
     private static boolean canThrow(Hero hero) {
