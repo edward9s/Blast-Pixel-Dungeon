@@ -40,8 +40,43 @@ final class BlastAutoClearGear {
     private BlastAutoClearGear() {}
 
     static boolean equipAccessories(Hero hero) {
-        if (hero.belongings.lostInventory()) return false;
-        return identifyArtifact(hero) || equipArtifact(hero) || stowToolkit(hero) || equipRing(hero);
+        Belongings gear = hero.belongings;
+        if (gear.lostInventory()) return false;
+        if (identifyArtifact(hero)) return true;
+
+        Artifact artifact = bestArtifact(hero);
+        if (artifact != null && gear.artifact() == null) return equip(hero, artifact, null);
+        Ring ring = bestRing(gear);
+        if (ring != null && gear.ring() == null) return equip(hero, ring, null);
+
+        Artifact openArtifact = openArtifactSlot(hero) ? artifact : null;
+        Ring openRing = openRingSlot(gear) ? ring : null;
+        if (openRing != null && (openArtifact == null
+                || sharedPriority(hero, openRing) > sharedPriority(hero, openArtifact))) {
+            return equip(hero, openRing, null);
+        }
+        if (openArtifact != null) return equip(hero, openArtifact, null);
+
+        Artifact oldArtifact = weakestArtifact(hero);
+        Ring oldRing = weakestRing(hero);
+        // Only the type occupying two slots can give one up to the other type.
+        if (artifact != null) {
+            KindofMisc replace = gear.misc() instanceof Ring
+                    ? weakerAccessory(hero, oldArtifact, oldRing) : oldArtifact;
+            if (replace != null && sharedPriority(hero, artifact) > sharedPriority(hero, replace)) {
+                return equip(hero, artifact, replace);
+            }
+        }
+        if (ring != null) {
+            KindofMisc replace = oldRing != null && ringPriority(ring) > 0 && betterRing(ring, oldRing)
+                    ? oldRing : null;
+            if (gear.misc() instanceof Artifact && oldArtifact != null
+                    && sharedPriority(hero, ring) > sharedPriority(hero, oldArtifact)) {
+                replace = weakerAccessory(hero, replace, oldArtifact);
+            }
+            if (replace != null) return equip(hero, ring, replace);
+        }
+        return stowToolkit(hero);
     }
 
     static int ringPriority(Item item) {
@@ -136,6 +171,22 @@ final class BlastAutoClearGear {
         return priority;
     }
 
+    private static KindofMisc weakerAccessory(Hero hero, KindofMisc first, KindofMisc second) {
+        if (first == null) return second;
+        if (second == null) return first;
+        return sharedPriority(hero, second) < sharedPriority(hero, first) ? second : first;
+    }
+
+    private static int sharedPriority(Hero hero, KindofMisc item) {
+        if (item instanceof Artifact) return 2 * artifactPriority(hero, (Artifact) item);
+        // Use odd scores to place the ring tiers between the existing artifact scores.
+        switch (ringTier((Ring) item)) {
+            case 2: return 17; // Above all artifacts (maximum 16).
+            case 1: return 11; // Below preferred artifacts that can still gain levels (12–16).
+            default: return 1; // Above artifacts that already charge in the backpack (0).
+        }
+    }
+
     private static boolean chargesInBackpack(Hero hero, Artifact artifact) {
         return (artifact instanceof CloakOfShadows && hero.hasTalent(Talent.LIGHT_CLOAK))
                 || (artifact instanceof HolyTome && hero.hasTalent(Talent.LIGHT_READING));
@@ -163,9 +214,14 @@ final class BlastAutoClearGear {
     }
 
     private static KindofMisc artifactReplacement(Hero hero) {
-        Artifact equipped = hero.belongings.artifact();
         KindofMisc misc = hero.belongings.misc();
         if (misc instanceof Ring && canReplaceRing(hero, (Ring) misc)) return misc;
+        return weakestArtifact(hero);
+    }
+
+    private static Artifact weakestArtifact(Hero hero) {
+        Artifact equipped = hero.belongings.artifact();
+        KindofMisc misc = hero.belongings.misc();
         Artifact replace = equipped != null && canReplaceArtifact(hero, equipped) ? equipped : null;
         if (misc instanceof Artifact && canReplaceArtifact(hero, (Artifact) misc)) {
             Artifact second = (Artifact) misc;
@@ -281,18 +337,11 @@ final class BlastAutoClearGear {
         BlastLog.debug("auto-gear action=identify item=" + item.getClass().getSimpleName());
     }
 
-    private static boolean equipArtifact(Hero hero) {
+    private static Artifact bestArtifact(Hero hero) {
         Artifact equipped = hero.belongings.artifact();
         KindofMisc misc = hero.belongings.misc();
-        boolean open = openArtifactSlot(hero);
-        KindofMisc replace = restingToolkit(hero);
-        if (replace == null && !open) {
-            replace = artifactReplacement(hero);
-            if (replace == null) return false;
-        }
-        int threshold = replace instanceof Artifact ? artifactPriority(hero, (Artifact) replace) : -1;
-
         Artifact best = null;
+        int threshold = -1;
         for (Item item : hero.belongings.backpack.items) {
             if (!(item instanceof Artifact) || item.cursed || needsIdentification(item)
                     || (item instanceof DriedRose && !item.isIdentified())
@@ -305,7 +354,7 @@ final class BlastAutoClearGear {
                 threshold = priority;
             }
         }
-        return best != null && equip(hero, best, replace);
+        return best;
     }
 
     private static int ringEquipPriority(Ring ring) {
@@ -347,27 +396,25 @@ final class BlastAutoClearGear {
                 || (misc instanceof Artifact && gear.artifact() == null);
     }
 
-    private static boolean equipRing(Hero hero) {
+    private static Ring weakestRing(Hero hero) {
         Ring equipped = hero.belongings.ring();
         KindofMisc misc = hero.belongings.misc();
-        boolean open = openRingSlot(hero.belongings);
-        Ring replace = null;
-        if (!open) {
-            if (canReplaceRing(hero, equipped)) replace = equipped;
-            if (misc instanceof Ring && canReplaceRing(hero, (Ring) misc)
-                    && (replace == null || betterRing(replace, (Ring) misc))) {
-                replace = (Ring) misc;
-            }
-            if (replace == null) return false;
+        Ring replace = equipped != null && canReplaceRing(hero, equipped) ? equipped : null;
+        if (misc instanceof Ring && canReplaceRing(hero, (Ring) misc)
+                && (replace == null || betterRing(replace, (Ring) misc))) {
+            return (Ring) misc;
         }
+        return replace;
+    }
 
-        Ring best = replace;
-        for (Item item : hero.belongings.backpack.items) {
-            if (!(item instanceof Ring) || item.cursed || (!open && ringPriority(item) == 0)) continue;
+    private static Ring bestRing(Belongings gear) {
+        Ring best = null;
+        for (Item item : gear.backpack.items) {
+            if (!(item instanceof Ring) || item.cursed) continue;
             Ring candidate = (Ring) item;
             if (best == null || betterRing(candidate, best)) best = candidate;
         }
-        return best != replace && equip(hero, best, replace);
+        return best;
     }
 
     private static boolean equip(Hero hero, KindofMisc item, KindofMisc replace) {

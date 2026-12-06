@@ -341,9 +341,12 @@ public final class BlastAutoClearGearTest {
 
     private static void checkFullBackpackSwap() {
         Hero hero = hero();
-        hero.belongings.artifact = new AlchemistsToolkit();
-        hero.belongings.misc = new EtherealChains();
+        TimekeepersHourglass hourglass = new TimekeepersHourglass();
+        hourglass.identify();
+        EtherealChains chains = new EtherealChains();
         RingOfHaste haste = new RingOfHaste();
+        hero.belongings.artifact = hourglass;
+        hero.belongings.misc = chains;
         hero.belongings.ring = haste;
         RingOfWealth wealth = new RingOfWealth();
         hero.belongings.backpack.items.add(wealth);
@@ -352,11 +355,55 @@ public final class BlastAutoClearGearTest {
         }
         Dungeon.quickslot.setSlot(0, wealth);
         check(BlastAutoClearGear.equipAccessories(hero)
-                        && hero.belongings.ring() == wealth
-                        && hero.belongings.backpack.items.contains(haste)
+                        && hero.belongings.ring() == haste
+                        && hero.belongings.misc() == wealth
+                        && hero.belongings.artifact() == chains
+                        && hero.belongings.backpack.items.contains(hourglass)
                         && Dungeon.quickslot.getItem(0) == wealth,
-                "Replace a lower-priority ring with the backpack full and preserve quickslots");
+                "A preferred ring displaces the weaker of two artifacts even with the backpack full");
         check(!BlastAutoClearGear.equipAccessories(hero), "Keep the resulting accessory loadout stable");
+    }
+
+    private static void checkSharedSlotPriority() {
+        Hero hero = hero();
+        hero.belongings.artifact = new AlchemistsToolkit();
+        hero.belongings.ring = new RingOfWealth();
+        EtherealChains chains = new EtherealChains();
+        RingOfEnergy energy = new RingOfEnergy() {
+            @Override public void execute(Hero owner, String action) { doEquip(owner); }
+        };
+        hero.belongings.backpack.items.add(chains);
+        hero.belongings.backpack.items.add(energy);
+        check(BlastAutoClearGear.equipAccessories(hero) && hero.belongings.misc() == energy,
+                "An open shared slot goes to a preferred ring ahead of a preferred artifact");
+        check(!BlastAutoClearGear.equipAccessories(hero), "The artifact cannot take the slot back");
+
+        hero = hero();
+        hero.belongings.artifact = new AlchemistsToolkit();
+        RingOfHaste haste = new RingOfHaste();
+        RingOfAccuracy accuracy = new RingOfAccuracy();
+        accuracy.level(5);
+        hero.belongings.misc = haste;
+        hero.belongings.ring = accuracy;
+        HornOfPlenty horn = new HornOfPlenty();
+        hero.belongings.backpack.items.add(horn);
+        check(BlastAutoClearGear.equipAccessories(hero)
+                        && hero.belongings.misc() == horn && hero.belongings.ring() == haste
+                        && hero.belongings.backpack.items.contains(accuracy),
+                "An artifact takes the weaker eligible ring slot while keeping the preferred ring");
+
+        RingOfArcana arcana = new RingOfArcana();
+        hero.belongings.backpack.items.add(arcana);
+        check(!BlastAutoClearGear.equipAccessories(hero),
+                "A preferred artifact that can gain levels outranks a middle-tier ring");
+        horn.transferUpgrade(10);
+        horn.cursed = true;
+        check(!BlastAutoClearGear.equipAccessories(hero),
+                "Preserve the cursed artifact even when the ring scores higher");
+        horn.cursed = false;
+        check(BlastAutoClearGear.equipAccessories(hero) && hero.belongings.misc() == arcana,
+                "The middle-tier ring can reclaim the shared slot once the artifact is maxed");
+        check(!BlastAutoClearGear.equipAccessories(hero), "Keep the new loadout stable");
     }
 
     private static void checkRingFallbacks() {
@@ -409,6 +456,7 @@ public final class BlastAutoClearGearTest {
             checkOtherAccessoryChoices();
             checkRoseIdentification();
             checkFullBackpackSwap();
+            checkSharedSlotPriority();
             checkRingFallbacks();
         } finally {
             BlastSettings.setAutoClear(false);
