@@ -131,6 +131,9 @@ class AutoTrapClearanceTest(unittest.TestCase):
         self.assertIn("hero.isImmune(purityEffect(bestTrap))", CLEAR)
         self.assertIn("new HeroAction.Move(bestTrap.pos)", CLEAR)
         self.assertIn("immunity.cooldown() <= 2f", CLEAR)
+        self.assertIn("return Action.DRINK;", CLEAR)
+        self.assertIn("Stylus stylus = hero.belongings.getItem(Stylus.class);", CLEAR)
+        self.assertIn("!Dungeon.quickslot.contains(stylus)", CLEAR)
 
     def test_cold_wait_does_not_assume_bomb_protection_implies_cold_immunity(self):
         self.assertNotIn("BlastTestBuffs.Indestructible", CLEAR)
