@@ -559,6 +559,12 @@ final class BlastAutoTrapClearer {
                 || trap.getClass() == FrostTrap.class);
     }
 
+    /** A protected auto-clear run may accept a temporary chill when a corner
+     * prevents any normal standoff throw. Never relax the normal play policy. */
+    static boolean allowCloseColdThrow(Trap trap, boolean autoClear, boolean protectedRun) {
+        return coldTrap(trap) && autoClear && protectedRun;
+    }
+
     static Item chooseColdThrowItem(Trap trap, Waterskin skin, Predicate<Item> reserved) {
         return coldTrap(trap) && skin != null && skin.quantity() > 0
                 && !reserved.test(skin) ? skin : null;
@@ -985,6 +991,15 @@ final class BlastAutoTrapClearer {
                                 : throwingStand(level, cell, side, fallback, true, trap,
                                         safe, distances, hero, aimed);
                     }
+                    // Cold traps around a bend can have no line of fire from the
+                    // nominal standoff distance. In protected auto-clear, try the
+                    // adjacent tile rather than abandoning the corridor.
+                    if (stand < 0 && !aimedOnly && allowCloseColdThrow(trap,
+                            BlastSettings.autoClear(),
+                            hero.buff(BlastTestBuffs.Indestructible.class) != null)) {
+                        stand = nearbyStand(level, cell, cell, 1, false, trap,
+                                safe, distances, hero, aimed);
+                    }
                     int target = cell;
                     boolean frost = false;
                     boolean corrosion = false;
@@ -1097,7 +1112,9 @@ final class BlastAutoTrapClearer {
             }
         }
         boolean noThrowable = !bestCorrosion && (item == null || item.quantity() <= 0);
-        if (!aimedOnly && (noThrowable || chosen.getClass() == PitfallTrap.class
+        boolean closeCold = coldTrap(chosen) && bestTarget == chosen.pos
+                && level.distance(bestStand, chosen.pos) < minimumThrowDistance(chosen);
+        if (!aimedOnly && (noThrowable || closeCold || chosen.getClass() == PitfallTrap.class
                 || chosen.getClass() == StormTrap.class)) {
             // Dousing avoids collapse or a long-lived storm and preserves the triggering item.
             Action aqua = douseWithAqua(hero, safe, distances, trap -> true,
@@ -1154,6 +1171,8 @@ final class BlastAutoTrapClearer {
             return Action.NONE;
         }
         boolean openDoor = bestTarget != chosen.pos;
+        if (closeCold) BlastLog.debug("auto-trap action=protected-close-cold pos=" + hero.pos
+                + " trap=" + chosen.pos);
         BlastLog.debug("auto-trap pos=" + hero.pos + " trap=" + chosen.getClass().getSimpleName()
                 + "@" + chosen.pos + " item=" + item.getClass().getSimpleName()
                 + " target=" + bestTarget + " action="
