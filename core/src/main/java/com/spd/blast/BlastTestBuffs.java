@@ -14,6 +14,8 @@ public final class BlastTestBuffs {
     private BlastTestBuffs() {}
 
     public static void syncHero() {
+        long profileStart = BlastPerformance.start();
+        try {
         Hero hero = Dungeon.hero;
         if (hero == null || !hero.isAlive()) return;
         sync(hero, Indestructible.class, BlastSettings.testIndestructible());
@@ -22,6 +24,9 @@ public final class BlastTestBuffs {
         boolean autoClear = autoClearPurification();
         sync(hero, Purity.class, autoClear);
         sync(hero, Cleansing.class, autoClear);
+    } finally {
+            BlastPerformance.end("buff-sync", profileStart);
+        }
     }
 
     public static boolean autoClearPurification() {

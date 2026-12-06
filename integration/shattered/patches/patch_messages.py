@@ -52,7 +52,36 @@ def apply(target_dir: Path, translations: Path) -> None:
                 for line in contents.splitlines())}
         if present:
             raise SystemExit(f"{target}: existing Blast keys: {sorted(present)}")
+        labels = {
+            "misc_zh-hant.properties": "效能分析",
+            "misc_zh.properties": "性能分析",
+            "misc_ja.properties": "パフォーマンス分析",
+            "misc_ko.properties": "성능 분석",
+            "misc_de.properties": "Leistungsanalyse",
+            "misc_fr.properties": "Analyse des performances",
+            "misc_es.properties": "Análisis de rendimiento",
+            "misc_it.properties": "Analisi delle prestazioni",
+            "misc_pt.properties": "Análise de desempenho",
+            "misc_ru.properties": "Анализ производительности",
+            "misc_uk.properties": "Аналіз продуктивності",
+            "misc_pl.properties": "Analiza wydajności",
+            "misc_nl.properties": "Prestatieanalyse",
+            "misc_sv.properties": "Prestandaanalys",
+            "misc_tr.properties": "Performans analizi",
+            "misc_cs.properties": "Analýza výkonu",
+            "misc_el.properties": "Ανάλυση απόδοσης",
+            "misc_hu.properties": "Teljesítményelemzés",
+            "misc_vi.properties": "Phân tích hiệu năng",
+            "misc_in.properties": "Analisis kinerja",
+            "misc_be.properties": "Аналіз прадукцыйнасці",
+            "misc_eo.properties": "Efikecanalizo",
+        }
         added = "\n".join(f"{key}={selected[key]}" for key in base)
+        profile_key = "blast.settings.performance_profile"
+        if profile_key in base or any(line.strip().startswith(profile_key + "=")
+                                     for line in contents.splitlines()):
+            raise SystemExit(f"{target}: duplicate {profile_key}")
+        added += "\n" + profile_key + "=" + labels.get(target.name, "Performance profile")
         target.write_text(contents.rstrip() + "\n\n# Blast Pixel Dungeon\n" + added + "\n",
                           encoding="utf-8")
         print(f"patched {target}: Blast translations")

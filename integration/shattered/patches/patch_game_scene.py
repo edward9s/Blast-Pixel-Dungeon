@@ -75,7 +75,13 @@ def patch(path: Path) -> None:
 
     source = replace(source,
         "\t\tsuper.update();\n\n\t\tif (notifyDelay > 0)",
-        """\t\tsuper.update();
+        """\t\tcom.spd.blast.BlastPerformance.frame();
+\t\tlong blastProfileStart = com.spd.blast.BlastPerformance.start();
+\t\ttry {
+\t\t\tsuper.update();
+\t\t} finally {
+\t\t\tcom.spd.blast.BlastPerformance.end("scene-super-update", blastProfileStart);
+\t\t}
 \t\tcom.spd.blast.BlastAutoPlay.resumeIfInputFinished();
 
 \t\tblastRemote.visible = blastRemote.active =
@@ -156,6 +162,7 @@ def patch(path: Path) -> None:
 
     source = replace(source,
         "\t\tscene = null;\n\t\tBadges.saveGlobal();",
+        "\t\tcom.spd.blast.BlastPerformance.resetFrame();\n"
         "\t\tcom.spd.blast.BlastBombVisuals.reset();\n"
         "\t\tcom.spd.blast.BlastBombWarnings.resetSnapshot();\n"
         "\t\tcom.spd.blast.BlastOutOfSightItems.resetSnapshot();\n"

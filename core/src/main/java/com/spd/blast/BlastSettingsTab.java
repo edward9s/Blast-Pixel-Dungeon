@@ -28,6 +28,7 @@ public final class BlastSettingsTab extends Component {
     private RenderedTextBlock spawnValue;
     private OptionSlider spawnSlider;
     private CheckBox debugLog;
+    private CheckBox performanceProfile;
     private CheckBox infiniteBlacksmithFavor;
     private CheckBox weakMobDrops;
     private CheckBox weakMobExpEffects;
@@ -104,6 +105,16 @@ public final class BlastSettingsTab extends Component {
         };
         debugLog.checked(BlastSettings.debugLog());
         add(debugLog);
+
+        performanceProfile = new CheckBox(BlastMessages.get("settings.performance_profile")) {
+            @Override
+            protected void onClick() {
+                super.onClick();
+                BlastSettings.setPerformanceProfile(checked());
+            }
+        };
+        performanceProfile.checked(BlastSettings.performanceProfile());
+        add(performanceProfile);
 
         infiniteBlacksmithFavor = new CheckBox(BlastMessages.get("settings.infinite_blacksmith_favor")) {
             @Override
@@ -396,7 +407,8 @@ public final class BlastSettingsTab extends Component {
         debugLog.setRect(0, spawnSlider.bottom() + GAP, width, BUTTON_HEIGHT);
 
         float columnWidth = (width - GAP) / 2f;
-        float bottom = debugLog.bottom();
+        performanceProfile.setRect(0, debugLog.bottom() + GAP, width, BUTTON_HEIGHT);
+        float bottom = performanceProfile.bottom();
         if (BlastSettings.showTests()) {
             for (int i = 0; i < testOptions.length; i += 2) {
                 CheckBox left = testOptions[i];

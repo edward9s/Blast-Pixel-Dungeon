@@ -19,6 +19,7 @@ public final class BlastSettings {
 
     private static final String SPAWN_MULTIPLIER = "blast_spawn_multiplier";
     private static final String DEBUG_LOG = "blast_debug_log";
+    private static final String PERFORMANCE_PROFILE = "blast_performance_profile";
     private static final String INFINITE_BLACKSMITH_FAVOR = "blast_infinite_blacksmith_favor";
     private static final String INFINITE_BOMB = "blast_test_infinite_bomb";
     private static final String SHOW_TESTS = "blast_show_tests";
@@ -54,6 +55,15 @@ public final class BlastSettings {
         GameSettings.put(DEBUG_LOG, value);
         if (value) BlastLog.debug("logging-enabled");
         else BlastLog.stop();
+    }
+
+    public static boolean performanceProfile() {
+        return GameSettings.getBoolean(PERFORMANCE_PROFILE, false);
+    }
+
+    public static void setPerformanceProfile(boolean value) {
+        GameSettings.put(PERFORMANCE_PROFILE, value);
+        BlastPerformance.setEnabled(value);
     }
 
     public static boolean infiniteBlacksmithFavor() {

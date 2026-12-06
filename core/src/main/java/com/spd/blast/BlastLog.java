@@ -30,6 +30,7 @@ public final class BlastLog {
     /** A new entry into a save replaces its previous diagnostic file. */
     public static synchronized void beginGame(int saveSlot) {
         if (saveSlot <= 0) throw new IllegalArgumentException("Invalid save slot: " + saveSlot);
+        BlastPerformance.beginGame(saveSlot);
         close();
         slot = saveSlot;
         sequence = 0;

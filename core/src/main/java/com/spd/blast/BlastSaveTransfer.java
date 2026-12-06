@@ -102,6 +102,7 @@ public final class BlastSaveTransfer {
 
         // Flush the active run before taking the external snapshot.
         Dungeon.saveAll();
+        BlastPerformance.export();
 
         File sourceDir = (File) context.getClass()
                 .getMethod("getFilesDir")
@@ -159,6 +160,7 @@ public final class BlastSaveTransfer {
         }
 
         Dungeon.saveAll();
+        BlastPerformance.export();
         replaceSnapshot(sourceDir, targetDir, false);
         return true;
     }
