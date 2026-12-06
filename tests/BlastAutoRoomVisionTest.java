@@ -55,6 +55,8 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.traps.SummoningTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.TeleportationTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap;
+import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
+import com.shatteredpixel.shatteredpixeldungeon.mechanics.ConeAOE;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose.GhostHero;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
@@ -334,6 +336,26 @@ public final class BlastAutoRoomVisionTest {
                 "a cleared vault room can finish at the exit");
         check((int) timedStep.invoke(null, hero, -1) == -1,
                 "a completed room does not claim the doorway again");
+    }
+
+    private static void vaultForecastRays() {
+        Vault level = new Vault(new VaultLaserTreasureRoom());
+        hero(level, START);
+        Level.set(DOOR + 1, Terrain.WALL, level);
+        Ballistica nativeBeam = new Ballistica(START, TREASURE, Ballistica.STOP_SOLID);
+        Ballistica forecastBeam = new Ballistica(START, TREASURE, Ballistica.STOP_SOLID, true);
+        check(nativeBeam.collisionPos.equals(forecastBeam.collisionPos)
+                        && nativeBeam.subPath(1, nativeBeam.dist)
+                        .equals(forecastBeam.subPath(1, forecastBeam.dist))
+                        && forecastBeam.path.size() < nativeBeam.path.size(),
+                "stop the forecast ray at the first wall without changing the hit cells");
+
+        int flags = Ballistica.STOP_SOLID | Ballistica.STOP_TARGET;
+        Ballistica aim = new Ballistica(START, TREASURE, Ballistica.WONT_STOP);
+        ConeAOE nativeScan = new ConeAOE(aim, 5, 90, flags);
+        ConeAOE forecastScan = new ConeAOE(aim, 5, 90, flags, true);
+        check(!nativeScan.cells.isEmpty() && nativeScan.cells.equals(forecastScan.cells),
+                "shortening the component rays preserves all sentry scan cells");
     }
 
     private static void vaultRewardBeforeExit() {
@@ -728,6 +750,7 @@ public final class BlastAutoRoomVisionTest {
                 }));
         Dungeon.depth = 24;
         Notes.reset();
+        vaultForecastRays();
         vaultRewardBeforeExit();
         permanentPurification();
         trappedChest();

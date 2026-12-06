@@ -18,6 +18,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.treasur
 import com.watabou.utils.PathFinder;
 
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.HashSet;
 import java.util.Set;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
@@ -94,6 +95,7 @@ final class BlastAutoVault {
             if (laser.afterShotCooldown == Integer.MAX_VALUE && laser.curCooldown > HAZARD_LOOKAHEAD) continue;
             validateLaser(laser);
             for (int direction : laser.laserDirs) {
+                if (!beamNear(laser.pos, direction, hero.pos, level.width(), 1)) continue;
                 Ballistica beam = laserBeam(laser, direction);
                 for (int cell : beam.subPath(1, beam.dist)) {
                     if (threatensNearbyStep(hero, level, cell)) return true;
@@ -101,6 +103,16 @@ final class BlastAutoVault {
             }
         }
         return false;
+    }
+
+    /** A cardinal beam stays on its initial row or column. Other bearings use the native ray. */
+    private static boolean beamNear(int origin, int direction, int cell, int width, int radius) {
+        if (origin == direction) return true;
+        if (origin % width == direction % width)
+            return Math.abs(origin % width - cell % width) <= radius;
+        if (origin / width == direction / width)
+            return Math.abs(origin / width - cell / width) <= radius;
+        return true;
     }
 
     private static boolean threatensNearbyStep(Hero hero, Level level, int cell) {
@@ -139,11 +151,14 @@ final class BlastAutoVault {
                 VaultLaser laser = (VaultLaser) mob;
                 if (laser.curCooldown > 1) continue;
                 validateLaser(laser);
-                Ballistica beam = laserBeam(laser, laser.laserDirs[laser.laserDirIdx]);
+                int direction = laser.laserDirs[laser.laserDirIdx];
+                if (!beamNear(laser.pos, direction, hero.pos, level.width(), 0)) continue;
+                Ballistica beam = laserBeam(laser, direction);
                 if (beam.subPath(1, beam.dist).contains(hero.pos)) return true;
             } else if (mob instanceof VaultSentry) {
                 VaultSentry sentry = (VaultSentry) mob;
                 if (hero.invisible == 0 && sentry.curCooldown <= 1
+                        && level.distance(hero.pos, sentry.pos) <= Math.ceil(sentry.scanLength) + 1
                         && sentryView(level, sentry)[hero.pos]
                         && scanCells(sentry, sentry.scanDirIdx).contains(hero.pos)) {
                     return true;
@@ -209,7 +224,7 @@ final class BlastAutoVault {
     }
 
     private static Ballistica laserBeam(VaultLaser laser, int direction) {
-        return new Ballistica(laser.pos, direction, Ballistica.STOP_SOLID);
+        return new Ballistica(laser.pos, direction, Ballistica.STOP_SOLID, true);
     }
 
     private static void validateLaser(VaultLaser laser) {
@@ -266,37 +281,44 @@ final class BlastAutoVault {
         TimedRoutes routes = new TimedRoutes(length);
         routes.turns[hero.pos] = 0;
         routes.firstStep[hero.pos] = hero.pos;
+        if (moveTicks > HAZARD_LOOKAHEAD) return routes;
 
         boolean[][] danger = new boolean[HAZARD_LOOKAHEAD][length];
         addLaserForecast(level, danger);
-        addScanForecast(hero, level, danger);
+        addScanForecast(hero, level, danger, HAZARD_LOOKAHEAD / moveTicks);
         if (flames != null && !hero.isImmune(VaultFlameTraps.class)) {
             addFlameForecast(flames, passable, danger);
         }
 
         int[] current = new int[length];
         int[] next = new int[length];
-        Arrays.fill(current, -1);
         current[hero.pos] = hero.pos;
+        BitSet reached = new BitSet(length);
+        BitSet arriving = new BitSet(length);
+        reached.set(hero.pos);
         for (int tick = 0; tick <= HAZARD_LOOKAHEAD - moveTicks; tick += moveTicks) {
-            Arrays.fill(next, -1);
-            for (int from = 0; from < length; from++) {
-                if (current[from] < 0) continue;
+            for (int from = reached.nextSetBit(0); from >= 0; from = reached.nextSetBit(from + 1)) {
                 for (int offset : PathFinder.NEIGHBOURS9) {
                     int to = from + offset;
-                    if (!level.insideMap(to) || !passable[to] || next[to] >= 0
+                    if (!level.insideMap(to) || !passable[to] || arriving.get(to)
                             || !safeForMove(danger, to, tick, moveTicks)) continue;
                     int first = tick == 0 ? to : current[from];
                     next[to] = first;
+                    arriving.set(to);
                     if (routes.turns[to] == Integer.MAX_VALUE) {
                         routes.turns[to] = tick + moveTicks;
                         routes.firstStep[to] = first;
                     }
                 }
             }
+            if (arriving.isEmpty()) break;
             int[] previous = current;
             current = next;
             next = previous;
+            BitSet previousCells = reached;
+            reached = arriving;
+            arriving = previousCells;
+            arriving.clear();
         }
         return routes;
     }
@@ -391,7 +413,7 @@ final class BlastAutoVault {
         }
     }
 
-    private static void addScanForecast(Hero hero, Level level, boolean[][] danger) {
+    private static void addScanForecast(Hero hero, Level level, boolean[][] danger, int maxMoves) {
         int invisibleTurns = hero.invisible == 0 ? 0 : 1;
         for (Invisibility buff : hero.buffs(Invisibility.class)) {
             invisibleTurns = Math.max(invisibleTurns, (int) buff.visualcooldown());
@@ -399,7 +421,9 @@ final class BlastAutoVault {
         for (Mob mob : level.mobs) {
             if (!(mob instanceof VaultSentry) || !mob.isAlive()) continue;
             VaultSentry sentry = (VaultSentry) mob;
-            if (sentry.curCooldown > danger.length) continue;
+            if (sentry.curCooldown > danger.length
+                    || level.distance(hero.pos, sentry.pos) > Math.ceil(sentry.scanLength) + maxMoves + 1)
+                continue;
             int cooldown = sentry.curCooldown;
             int direction = sentry.scanDirIdx;
             int scans = sentry.blastScansMade();
@@ -431,7 +455,7 @@ final class BlastAutoVault {
         for (int target : sentry.scanDirs[direction]) {
             Ballistica aim = new Ballistica(sentry.pos, target, Ballistica.WONT_STOP);
             ConeAOE scan = new ConeAOE(aim, sentry.scanLength, sentry.scanWidth,
-                    Ballistica.STOP_SOLID | Ballistica.STOP_TARGET);
+                    Ballistica.STOP_SOLID | Ballistica.STOP_TARGET, true);
             if (scan.cells.isEmpty() && aim.path.size() >= 2) scan.cells.add(aim.path.get(1));
             cells.addAll(scan.cells);
         }
