@@ -21,6 +21,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.MeatPie;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ForceCube;
@@ -489,6 +490,7 @@ final class BlastAutoTrapClearer {
         }
         MissileWeapon missile = null;
         Item spareGear = null;
+        Ring spareRing = null;
         ArrayList<Food> foods = new ArrayList<>();
         for (Item item : inventory) {
             if (item.quantity() <= 0 || item.unique || equipped.test(item)) continue;
@@ -505,29 +507,37 @@ final class BlastAutoTrapClearer {
                 }
             } else if (item instanceof Weapon || item instanceof Armor) {
                 if (spareGear == null) spareGear = item;
+            } else if (item instanceof Ring) {
+                if (spareRing == null || item.trueLevel() < spareRing.trueLevel()) spareRing = (Ring) item;
             } else if (item instanceof Food && !(item instanceof MeatPie)) {
                 foods.add((Food) item);
             }
         }
         return missile != null ? missile
-                : spareGear != null ? spareGear : BlastAutoFood.mostAbundant(foods);
+                : spareGear != null ? spareGear
+                : spareRing != null ? spareRing : BlastAutoFood.mostAbundant(foods);
     }
 
-    /** Ordinary melee weapons and armor survive the native heap explosion. */
+    /** Ordinary melee weapons, armor and rings survive the native heap explosion. */
     static Item chooseExplosiveThrowItem(Iterable<Item> inventory, Predicate<Item> reserved) {
         Item spare = null;
+        Ring spareRing = null;
         int lowestTier = Integer.MAX_VALUE;
         for (Item item : inventory) {
-            if (!(item instanceof MeleeWeapon || item instanceof Armor)
+            if (!(item instanceof MeleeWeapon || item instanceof Armor || item instanceof Ring)
                     || item.quantity() <= 0 || item.unique || item.trueLevel() > 0
                     || BlastAutoEquipment.isProtectedEquipment(item) || reserved.test(item)) continue;
+            if (item instanceof Ring) {
+                if (spareRing == null || item.trueLevel() < spareRing.trueLevel()) spareRing = (Ring) item;
+                continue;
+            }
             int tier = item instanceof Armor ? ((Armor) item).tier : ((MeleeWeapon) item).tier;
             if (tier < lowestTier) {
                 spare = item;
                 lowestTier = tier;
             }
         }
-        return spare;
+        return spare != null ? spare : spareRing;
     }
 
     /** Toxic gas does not damage these items. Only use them for a direct trap throw. */
@@ -1054,7 +1064,8 @@ final class BlastAutoTrapClearer {
                 }
                 if (item == null) {
                     item = chooseThrowItem(hero.belongings.backpack,
-                            candidate -> candidate.isEquipped(hero));
+                            candidate -> candidate.isEquipped(hero)
+                                    || (candidate instanceof Ring && Dungeon.quickslot.contains(candidate)));
                 }
             }
         }

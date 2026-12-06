@@ -12,6 +12,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.PlateArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.MeatPie;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Pasty;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfAccuracy;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEvasion;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WornShortsword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ForceCube;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.HeavyBoomerang;
@@ -565,6 +567,28 @@ public final class BlastAutoTrapClearerTest {
         same(armor, BlastAutoTrapClearer.chooseThrowItem(
                 Arrays.asList(armor, stone, large, dart),
                 item -> item == dart || item == stone), "equipped missiles are protected");
+
+        RingOfAccuracy ring = new RingOfAccuracy();
+        RingOfEvasion upgradedRing = new RingOfEvasion();
+        upgradedRing.level(1);
+        same(ring, BlastAutoTrapClearer.chooseThrowItem(
+                Arrays.asList(large, ring), item -> false), "spare ring before food");
+        same(armor, BlastAutoTrapClearer.chooseThrowItem(
+                Arrays.asList(ring, armor), item -> false), "preserve existing gear preference");
+        same(ring, BlastAutoTrapClearer.chooseThrowItem(
+                Arrays.asList(upgradedRing, ring), item -> false), "prefer lower-level ring");
+        same(null, BlastAutoTrapClearer.chooseThrowItem(
+                Arrays.asList(ring), item -> item == ring), "reserved ring excluded");
+        same(ring, BlastAutoTrapClearer.chooseExplosiveThrowItem(
+                Arrays.asList(dart, ring, large), item -> false), "ring survives explosion");
+        same(armor, BlastAutoTrapClearer.chooseExplosiveThrowItem(
+                Arrays.asList(ring, armor), item -> false), "existing explosive gear preference");
+        same(null, BlastAutoTrapClearer.chooseExplosiveThrowItem(
+                Arrays.asList(ring, upgradedRing), item -> item == ring),
+                "equipped or quickslotted ring and upgraded ring protected");
+        if (BlastBombHeap.destroysLooseItem(ring)) {
+            throw new AssertionError("ring must survive the native heap explosion");
+        }
 
         ForceCube cube = new ForceCube();
         HeavyBoomerang boomerang = new HeavyBoomerang();
