@@ -5,12 +5,14 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.WeakFloorRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.TrapsRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretHoardRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.watabou.utils.PathFinder;
@@ -32,16 +34,42 @@ final class BlastAutoClear {
             if (level.map[cell] == Terrain.SECRET_DOOR) return false;
             if ((level.passable[cell] || level.avoid[cell])
                     && !level.visited[cell] && !visible[cell]
-                    && (exempt == null || !exempt[cell])) return false;
+                    && (exempt == null || !exempt[cell])) {
+                BlastLog.debug("auto-clear blocked reason=unexplored cell=" + cell);
+                return false;
+            }
         }
         return true;
     }
 
-    /** Only an inaccessible part of a discovered, trapped gold-only side room is optional.
-     * Other rooms, secret entrances, quests and reachable exploration retain their requirements. */
+    /** The trap clearer already leaves looted side rooms alone. Once the treasure
+     * is gone, their remaining active traps must not prevent automatic descent.
+     * Keep the doorway, ordinary ground, other rooms and all remaining loot required. */
+    private static boolean[] lootedTrapExemptions(Hero hero, Level level, boolean[] exempt) {
+        TrapsRoom room = (TrapsRoom) ((RegularLevel) level).room(TrapsRoom.class);
+        if (!BlastAutoSpecialRooms.knownEntrance(level, hero, room)
+                || room.inside(level.cellToPoint(hero.pos))) return exempt;
+        for (Heap heap : level.heaps.valueList()) {
+            if (room.inside(level.cellToPoint(heap.pos))) return exempt;
+        }
+        for (int y = room.top + 1; y < room.bottom; y++) {
+            for (int x = room.left + 1; x < room.right; x++) {
+                int cell = x + y * level.width();
+                if (level.visited[cell] || hero.fieldOfView[cell]) continue;
+                Trap trap = level.traps.get(cell);
+                if (trap == null || !BlastAutoTrapClearer.canDouse(trap, level.map[cell])) continue;
+                if (exempt == null) exempt = new boolean[level.length()];
+                exempt[cell] = true;
+            }
+        }
+        return exempt;
+    }
+
+    /** Optional hazards are narrowly scoped to their discovered side rooms. */
     private static boolean[] explorationExemptions(Hero hero, Level level, int[] distances) {
         boolean[] exempt = BlastAutoToxicRoom.explorationExemptions(hero, level);
         if (!(level instanceof RegularLevel)) return exempt;
+        exempt = lootedTrapExemptions(hero, level, exempt);
         SecretHoardRoom room = (SecretHoardRoom) ((RegularLevel) level).room(SecretHoardRoom.class);
         if (!BlastAutoSpecialRooms.knownEntrance(level, hero, room)
                 || room.inside(level.cellToPoint(hero.pos))) return exempt;
