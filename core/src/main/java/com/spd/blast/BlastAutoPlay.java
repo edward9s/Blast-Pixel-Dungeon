@@ -1309,6 +1309,11 @@ public final class BlastAutoPlay {
                 progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
                 return disposal == BlastAutoChasmDisposal.Action.THROW;
             }
+            if (BlastAutoChasmDisposal.discardFoodIfFull(hero)) {
+                debugDecision = "early-inventory-discard-food";
+                roaming.clearDestination();
+                return true;
+            }
         }
 
         // Collect reachable floor loot after visible enemies have been handled.
