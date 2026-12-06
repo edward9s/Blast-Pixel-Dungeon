@@ -89,7 +89,7 @@ final class BlastAutoChasmDisposal {
         Item spare = BlastAutoEquipment.spareForChasm(hero);
         if (spare == null) return skip("no-eligible-spare");
         Action action = transfer(hero, safe, distances, spare, true);
-        clearing = action == Action.MOVE || action == Action.THROW;
+        clearing = action == Action.THROW || (clearing && action == Action.MOVE);
         return action;
     }
 
