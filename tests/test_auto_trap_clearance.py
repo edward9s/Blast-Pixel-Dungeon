@@ -30,10 +30,17 @@ class AutoTrapClearanceTest(unittest.TestCase):
         self.assertIn("heap == null || heap.type == Heap.Type.HEAP", CLEAR)
         self.assertIn("chooseToxicThrowItem(hero.belongings.backpack,", CLEAR)
         self.assertIn("item instanceof Artifact && !item.unique", CLEAR)
-        self.assertIn("trap.getClass() == ToxicTrap.class && !trap.active", CLEAR)
-        self.assertIn("boolean recovery = BlastAutoTrapClearer.recoverToxicItem(level.traps.get(cell), item);", PICKUP)
+        self.assertIn("if (trap == null || trap.active) return false;", CLEAR)
+        self.assertIn("trap.getClass() == ToxicTrap.class", CLEAR)
+        self.assertIn("boolean recovery = BlastAutoTrapClearer.recoverTrapItem(level.traps.get(cell), item);", PICKUP)
         self.assertIn("recovery || isPickupType(item, instantPickup)", PICKUP)
         self.assertIn("!safe[cell] || distances[cell] == Integer.MAX_VALUE", PICKUP)
+
+    def test_cold_trap_recovery_fallback(self):
+        self.assertIn("chooseColdThrowItem(chosen, hero.belongings.getItem(Waterskin.class)", CLEAR)
+        self.assertIn("coldTrap(trap) && item instanceof Waterskin", CLEAR)
+        self.assertIn("item == null && bestTarget == chosen.pos", CLEAR)
+        self.assertIn("candidate.isEquipped(hero) || Dungeon.quickslot.contains(candidate)", CLEAR)
 
     def test_hidden_and_revealed_disarming_corridor_traps(self):
         self.assertIn("trap.active", CLEAR)

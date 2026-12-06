@@ -39,7 +39,7 @@ class AutoClearTests(unittest.TestCase):
         self.assertIn("level.passable[cell] || level.avoid[cell]", CLEAR)
         self.assertIn("!level.visited[cell] && !visible[cell]", CLEAR)
         self.assertNotIn("level.mapped[cell]", CLEAR)
-        self.assertIn("!returning && !explored(level, hero.fieldOfView,", CLEAR)
+        self.assertIn("!returning && !exhausted && !explored(level, hero.fieldOfView,", CLEAR)
         self.assertIn("BlastAutoToxicRoom.explorationExemptions(hero, level)", CLEAR)
         self.assertIn("!BlastAutoClear.returning(hero) ? level.visited : level.mapped", AUTO)
         self.assertLess(AUTO.index("BlastAutoBarricade.chooseAction(hero"),
@@ -103,7 +103,7 @@ class AutoClearTests(unittest.TestCase):
         self.assertNotIn("level.visited[cell]", approach)
         self.assertNotIn("level.mapped[cell]", approach)
         self.assertNotIn("hero.fieldOfView[cell]", approach)
-        self.assertIn("if (well != null) return approachWell(hero, level, well, safe, distances);", CLEAR)
+        self.assertIn("if (action != Action.NONE || !exhausted) return action;", CLEAR)
         self.assertIn("if (stand < 0)", approach)
         self.assertIn("return Action.NONE;", approach)
         self.assertIn("room(cell) instanceof WeakFloorRoom", CLEAR)
@@ -113,9 +113,9 @@ class AutoClearTests(unittest.TestCase):
         self.assertIn("next != door && ((RegularLevel) level).room(next) != room", CLEAR)
         self.assertIn("Chasm.heroFall(pit);", CLEAR)
         self.assertIn("if (!returning && Dungeon.depth < 25 && level instanceof RegularLevel)", CLEAR)
-        self.assertLess(CLEAR.index("!returning && !explored"),
-                        CLEAR.index("return approachWell(hero"))
-        self.assertLess(CLEAR.index("return approachWell(hero"),
+        self.assertLess(CLEAR.index("!returning && !exhausted && !explored"),
+                        CLEAR.index("Action action = approachWell(hero"))
+        self.assertLess(CLEAR.index("Action action = approachWell(hero"),
                         CLEAR.index("for (LevelTransition transition : level.transitions)"))
         self.assertIn("return clearAction == BlastAutoClear.Action.FALL;", AUTO)
 
@@ -124,10 +124,10 @@ class AutoClearTests(unittest.TestCase):
         gear = (JAVA / "BlastAutoEquipment.java").read_text(encoding="utf-8")
         self.assertIn("BlastAutoShop.finishShopping(hero, safe, distances)", CLEAR)
         self.assertIn("if (shopping == BlastAutoShop.Result.BLOCKED) return Action.SHOP_BLOCKED;", CLEAR)
-        self.assertLess(CLEAR.index("!returning && !explored"),
+        self.assertLess(CLEAR.index("!returning && !exhausted && !explored"),
                         CLEAR.index("BlastAutoShop.finishShopping(hero"))
         self.assertLess(CLEAR.index("BlastAutoShop.finishShopping(hero"),
-                        CLEAR.index("return approachWell(hero"))
+                        CLEAR.index("Action action = approachWell(hero"))
         self.assertLess(CLEAR.index("BlastAutoShop.finishShopping(hero"),
                         CLEAR.index("for (LevelTransition transition : level.transitions)"))
         self.assertIn("return chooseAction(hero, safe, distances, false, autoDescent) == Result.ACTION;", shop)
@@ -145,7 +145,16 @@ class AutoClearTests(unittest.TestCase):
         actionable = "if (clearAction != BlastAutoClear.Action.NONE && clearAction != BlastAutoClear.Action.SHOP_BLOCKED)"
         self.assertIn(actionable + " {\n                roaming.clearDestination();", AUTO)
         self.assertNotIn("if (clearAction == BlastAutoClear.Action.SHOP_BLOCKED)", AUTO)
-        self.assertGreater(AUTO.index("int step = roamStep(hero, idleSafe, idleDistances);"), AUTO.index(actionable))
+        self.assertGreater(AUTO.index("step = roamStep(hero, idleSafe, idleDistances);"), AUTO.index(actionable))
+
+    def test_exhausted_frontier_fallback_preserves_required_tasks(self):
+        self.assertIn("roaming.chooseFrontier(hero.pos, level.width(), idleSafe, idleDistances", AUTO)
+        self.assertIn("roaming.chooseFrontier(hero.pos, level.width(), safe, distances", AUTO)
+        self.assertIn("rawFrontier < 0 && !activeHazard", AUTO)
+        self.assertIn("travelSafe, travelDistances, true", AUTO)
+        self.assertIn("if (!returning && BlastAutoQuests.pending(hero)) return Action.NONE;", CLEAR)
+        self.assertIn("if (shopping == BlastAutoShop.Result.BLOCKED) return Action.SHOP_BLOCKED;", CLEAR)
+        self.assertIn("if (action != Action.NONE || !exhausted) return action;", CLEAR)
 
     def test_direction_and_native_safe_transition(self):
         self.assertIn("hero.belongings.getItem(Amulet.class) != null", CLEAR)

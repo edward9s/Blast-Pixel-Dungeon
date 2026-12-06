@@ -215,19 +215,30 @@ public final class BlastAutoTrapClearerTest {
                 Arrays.asList(rose, new Food()), item -> item == rose),
                 "no reusable unequipped candidate");
         ToxicTrap toxic = new ToxicTrap();
-        equal(0, BlastAutoTrapClearer.recoverToxicItem(toxic, rose) ? 1 : 0,
+        equal(0, BlastAutoTrapClearer.recoverTrapItem(toxic, rose) ? 1 : 0,
                 "armed trap does not qualify for recovery");
         toxic.active = false;
-        equal(1, BlastAutoTrapClearer.recoverToxicItem(toxic, rose) ? 1 : 0,
+        equal(1, BlastAutoTrapClearer.recoverTrapItem(toxic, rose) ? 1 : 0,
                 "recover the spare artifact from a disarmed toxic trap");
-        equal(1, BlastAutoTrapClearer.recoverToxicItem(toxic, skin) ? 1 : 0,
+        equal(1, BlastAutoTrapClearer.recoverTrapItem(toxic, skin) ? 1 : 0,
                 "recover the waterskin from a disarmed toxic trap");
-        equal(0, BlastAutoTrapClearer.recoverToxicItem(null, rose) ? 1 : 0,
+        equal(0, BlastAutoTrapClearer.recoverTrapItem(null, rose) ? 1 : 0,
                 "ordinary artifact loot policy is unchanged");
     }
 
     public static void main(String[] args) {
         verifyReusableToxicItems();
+        Waterskin skin = new Waterskin();
+        ChillingTrap cold = new ChillingTrap();
+        same(skin, BlastAutoTrapClearer.chooseColdThrowItem(cold, skin, item -> false),
+                "cold trap can use a waterskin when food is reserved");
+        same(null, BlastAutoTrapClearer.chooseColdThrowItem(cold, skin, item -> true),
+                "reserved waterskin is not thrown");
+        same(null, BlastAutoTrapClearer.chooseColdThrowItem(new ExplosiveTrap(), skin, item -> false),
+                "waterskin must not be used for an explosive trap");
+        equal(0, BlastAutoTrapClearer.recoverTrapItem(cold, skin) ? 1 : 0, "armed cold trap");
+        cold.active = false;
+        equal(1, BlastAutoTrapClearer.recoverTrapItem(cold, skin) ? 1 : 0, "recover cold trap waterskin");
         verifyRockfallDoorRay();
         verifyGasSearchEquivalence();
         verifyTrapCoverage();

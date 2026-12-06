@@ -158,6 +158,10 @@ final class BlastAutoClear {
     }
 
     static Action chooseAction(Hero hero, boolean[] safe, int[] distances) {
+        return chooseAction(hero, safe, distances, false);
+    }
+
+    static Action chooseAction(Hero hero, boolean[] safe, int[] distances, boolean exhausted) {
         Level level = Dungeon.level;
         if (Dungeon.branch != 0 || level.locked || hero.rooted || hero.flying
                 || hero.belongings.lostInventory()) return Action.NONE;
@@ -165,7 +169,7 @@ final class BlastAutoClear {
         if (!returning && BlastAutoQuests.pending(hero)) return Action.NONE;
         // Return travel follows the already explored dungeon; do not require
         // unexplored tiles on old floors or repeated farming to finish again.
-        if (!returning && !explored(level, hero.fieldOfView,
+        if (!returning && !exhausted && !explored(level, hero.fieldOfView,
                 explorationExemptions(hero, level, distances))) return Action.NONE;
 
         if (!returning) {
@@ -175,10 +179,13 @@ final class BlastAutoClear {
         }
 
         // Native Chasm.heroFall uses the room type, not the visual WellID blob.
-        // Once the floor has been explored, never fall back to stairs on this room.
+        // Prefer a reachable well. Only exhausted exploration permits skipping an inaccessible well.
         if (!returning && Dungeon.depth < 25 && level instanceof RegularLevel) {
             WeakFloorRoom well = (WeakFloorRoom) ((RegularLevel) level).room(WeakFloorRoom.class);
-            if (well != null) return approachWell(hero, level, well, safe, distances);
+            if (well != null) {
+                Action action = approachWell(hero, level, well, safe, distances);
+                if (action != Action.NONE || !exhausted) return action;
+            }
         }
 
         int goal = -1;
@@ -197,6 +204,7 @@ final class BlastAutoClear {
             }
         }
         if (goal < 0) return Action.NONE;
+        if (exhausted) BlastLog.debug("auto-clear reason=frontiers-exhausted goal=" + goal);
         hero.curAction = hero.pos == goal
                 ? new HeroAction.LvlTransition(goal)
                 : new HeroAction.Move(BlastAutoPlay.firstStep(goal, safe, distances));
