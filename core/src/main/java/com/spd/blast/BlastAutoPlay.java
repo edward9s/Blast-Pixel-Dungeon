@@ -1476,6 +1476,12 @@ public final class BlastAutoPlay {
                         break;
                     }
                 }
+                if (rawFrontier < 0 && BlastAutoEnvironment.activeTrapFreezing(hazards)) {
+                    roaming.clearDestination();
+                    debugDecision = "cold-trap-wait";
+                    hero.spendAndNext(Actor.TICK);
+                    return true;
+                }
                 if (rawFrontier < 0 && !activeHazard) {
                     boolean[] travelSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.TRAVEL);
                     int[] travelDistances = navigationDistances(hero.pos, safe, distances, travelSafe);
