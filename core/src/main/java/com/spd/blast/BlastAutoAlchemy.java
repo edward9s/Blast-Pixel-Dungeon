@@ -246,6 +246,7 @@ final class BlastAutoAlchemy {
 
     private static boolean brewScroll(Hero hero, boolean potKnown, AlchemistsToolkit toolkit,
                                       ArrayList<Seed> seeds, ArrayList<Runestone> stones, VelvetPouch pouch) {
+        if (hero.belongings.getItem(ScrollHolder.class) == null) return false;
         HashMap<Class<?>, Integer> stock = new HashMap<>();
         for (Scroll scroll : hero.belongings.getAllItems(Scroll.class)) {
             stock.merge(scroll.getClass(), scroll.quantity(), Integer::sum);
@@ -257,12 +258,10 @@ final class BlastAutoAlchemy {
             }
         }
 
-        boolean hasScrollHolder = hero.belongings.getItem(ScrollHolder.class) != null;
         for (boolean important : new boolean[]{true, false}) {
             for (Runestone stone : stones) {
                 if (stone.quantity() < 2 || importantStone(stone) != important) continue;
                 if (pouch != null && !pouch.items.contains(stone)) continue;
-                if (pouch == null && !hasScrollHolder && !(stone instanceof StoneOfEnchantment)) continue;
                 ArrayList<Item> inputs = ingredients(stone, stone);
                 Scroll output = SCROLL.outputFor(inputs);
                 if (output != null && restockScroll(output, stock.getOrDefault(output.getClass(), 0), highest)
@@ -327,16 +326,25 @@ final class BlastAutoAlchemy {
     private static boolean clearBackpack(Hero hero, boolean potKnown, AlchemistsToolkit toolkit) {
         Bag backpack = hero.belongings.backpack;
         if (backpack.items.size() < backpack.capacity() || hero.belongings.lostInventory()) return false;
+        boolean early = BlastAutoChasmDisposal.earlyInventory(hero);
+        boolean noHolder = hero.belongings.getItem(ScrollHolder.class) == null;
+        Potion potion = BlastAutoEquipment.potionForSpace(hero);
+        if (early && hero.belongings.getItem(PotionBandolier.class) == null
+                && potion != null && potion.energyVal() > 0) {
+            if (!potKnown && prepareToolkit(hero, toolkit)) return true;
+            return energize(hero, potion);
+        }
         Scroll scroll = null;
         for (Item item : backpack.items) {
             if (!(item instanceof Scroll) || item instanceof ScrollOfUpgrade
-                    || item instanceof ScrollOfTransmutation || item instanceof ScrollOfRemoveCurse
+                    || (!(early && noHolder) && (item instanceof ScrollOfTransmutation
+                        || item instanceof ScrollOfRemoveCurse))
                     || item.quantity() <= 0 || Dungeon.quickslot.contains(item)) continue;
             Runestone output = STONE.outputFor((Scroll) item);
             if (output != null && fitsWithoutMainSlot(backpack, output)
                     && (scroll == null || item.quantity() < scroll.quantity())) scroll = (Scroll) item;
         }
-        Potion potion = scroll == null ? BlastAutoEquipment.potionForSpace(hero) : null;
+        if (scroll != null) potion = null;
         if (scroll == null && (potion == null || potion.energyVal() <= 0)) return false;
         if (!potKnown && prepareToolkit(hero, toolkit)) return true;
         if (scroll == null) return energize(hero, potion);

@@ -9,6 +9,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.PlateArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.TengusMask;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
@@ -49,6 +52,7 @@ public final class BlastAutoBackpackSpaceTest {
             Dungeon.depth = 10;
             Dungeon.branch = 0;
             Dungeon.energy = Dungeon.gold = 0;
+            Dungeon.droppedItems = new SparseArray<>();
             Statistics.itemsCrafted = Statistics.goldCollected = 0;
             Dungeon.quickslot.reset();
             setSize(7, 7);
@@ -166,6 +170,85 @@ public final class BlastAutoBackpackSpaceTest {
         }
     }
 
+    private static void earlyInventoryPriority() {
+        Floor floor = new Floor(true);
+        Hero hero = floor.hero;
+        VelvetPouch pouch = new VelvetPouch();
+        PotionOfHealing potion = new PotionOfHealing();
+        ScrollOfIdentify scroll = new ScrollOfIdentify();
+        ScrollOfUpgrade upgrade = new ScrollOfUpgrade();
+        Food food = new Food();
+        floor.fill(pouch, potion, scroll, upgrade, food);
+        check(BlastAutoChasmDisposal.earlyInventory(hero), "Missing specialized bags enables early inventory");
+        check(BlastAutoChasmDisposal.earlyUpgrade(hero) == upgrade
+                        && BlastAutoChasmDisposal.earlyFood(hero) == food,
+                "Upgrade scroll and food are separate chasm candidates");
+        check(BlastAutoAlchemy.brewIfPossible(hero, true, true)
+                        && !hero.belongings.contains(potion)
+                        && hero.belongings.contains(scroll),
+                "Energize a loose potion before compressing ordinary scrolls");
+        floor.fill();
+        check(BlastAutoAlchemy.brewIfPossible(hero, true, true)
+                        && !hero.belongings.contains(scroll)
+                        && hero.belongings.getItem(StoneOfIntuition.class).quantity() == 2,
+                "Convert a scroll to two runestones without a scroll holder");
+
+        floor = new Floor(false);
+        hero = floor.hero;
+        Dagger worn = new Dagger();
+        worn.level(3);
+        hero.belongings.weapon = worn;
+        Dagger spare = new Dagger();
+        PlateArmor heavy = new PlateArmor();
+        floor.fill(spare, heavy);
+        check(BlastAutoEquipment.earlySpareForChasm(hero) == spare,
+                "Defer unused melee gear before consumables");
+        Dungeon.quickslot.setSlot(0, spare);
+        check(BlastAutoEquipment.earlySpareForChasm(hero) == heavy,
+                "Skip quickslotted gear but defer strength-blocked armor");
+        floor = new Floor(false);
+        floor.fill(new PotionBandolier(), new ScrollHolder());
+        check(!BlastAutoChasmDisposal.earlyInventory(floor.hero),
+                "Both specialized bags end early inventory management");
+    }
+
+    private static void transferWithoutChasm() {
+        Floor floor = new Floor(false);
+        Hero hero = floor.hero;
+        Dagger worn = new Dagger();
+        worn.level(3);
+        hero.belongings.weapon = worn;
+        Dagger spare = new Dagger();
+        ScrollOfUpgrade upgrade = new ScrollOfUpgrade();
+        upgrade.quantity(3);
+        Food food = new Food();
+        food.quantity(2);
+        floor.fill(spare, upgrade, food);
+        Arrays.fill(floor.map, Terrain.EMPTY);
+        boolean[] safe = new boolean[floor.length()];
+        int[] distances = new int[floor.length()];
+        Arrays.fill(distances, Integer.MAX_VALUE);
+        safe[hero.pos] = true;
+        distances[hero.pos] = 0;
+        BlastAutoChasmDisposal disposal = new BlastAutoChasmDisposal();
+
+        check(disposal.chooseEarlyGear(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
+                        && !hero.belongings.contains(spare)
+                        && Dungeon.droppedItems.get(11).get(0) == spare,
+                "Without a chasm, the original spare is queued for the next floor");
+        floor.fill();
+        check(disposal.chooseAction(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
+                        && !hero.belongings.contains(upgrade)
+                        && Dungeon.droppedItems.get(11).get(1) == upgrade && upgrade.quantity() == 3,
+                "The full upgrade scroll stack is queued intact");
+        floor.fill();
+        check(disposal.chooseAction(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
+                        && !hero.belongings.contains(food)
+                        && Dungeon.droppedItems.get(11).get(2) == food && food.quantity() == 2
+                        && floor.heaps.get(hero.pos) == null,
+                "Food also reaches the next floor without creating a ground heap");
+    }
+
     public static void main(String[] args) {
         new Game(GameScene.class, null);
         FileUtils.setDefaultFileProperties(Files.FileType.Local, "");
@@ -176,6 +259,8 @@ public final class BlastAutoBackpackSpaceTest {
             collectMaskWhileFull();
             compressScrollWithoutRefillingSlot();
             useOnlyMainPackPotions();
+            earlyInventoryPriority();
+            transferWithoutChasm();
         } finally {
             BlastSettings.setAutoClear(false);
             Dungeon.customSeedText = "";
