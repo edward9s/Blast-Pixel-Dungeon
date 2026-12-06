@@ -394,6 +394,21 @@ def patch(root: Path) -> None:
             public ClericSpell blastQuickSpell() {
                 return quickSpell;
             }
+
+            public void blastDefaultSpell(Hero hero) {
+                ClericSpell spell;
+                switch (hero.subClass) {
+                    case PRIEST:
+                        spell = com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Radiance.INSTANCE;
+                        break;
+                    case PALADIN:
+                        spell = com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Smite.INSTANCE;
+                        break;
+                    default:
+                        spell = GuidingLight.INSTANCE;
+                }
+                if (quickSpell != spell) setQuickSpell(spell);
+            }
         """),
         (spells / "TargetedClericSpell.java", "\tprotected abstract void onTargetSelected", r"""
             public void blastCastAt(HolyTome tome, Hero hero, int cell) {
@@ -430,6 +445,22 @@ def patch(root: Path) -> None:
     updates[rose] = patch_rose(rose.read_text(encoding="utf-8"))
     hourglass = artifacts / "TimekeepersHourglass.java"
     updates[hourglass] = patch_hourglass(hourglass.read_text(encoding="utf-8"))
+    hero_class = root / "actors/hero/HeroClass.java"
+    updates[hero_class] = replace(hero_class.read_text(encoding="utf-8"),
+                                  "\t\tHolyTome tome = new HolyTome();\n",
+                                  "\t\tHolyTome tome = new HolyTome();\n"
+                                  "\t\ttome.blastDefaultSpell(hero);\n")
+    mask = root / "items/TengusMask.java"
+    mask_source = replace(mask.read_text(encoding="utf-8"),
+                          "import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;\n",
+                          "import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;\n"
+                          "import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;\n")
+    updates[mask] = replace(mask_source, "\t\tTalent.initSubclassTalents(curUser);\n",
+                            "\t\tTalent.initSubclassTalents(curUser);\n"
+                            "\t\tif (way == HeroSubClass.PRIEST || way == HeroSubClass.PALADIN) {\n"
+                            "\t\t\tHolyTome tome = curUser.belongings.getItem(HolyTome.class);\n"
+                            "\t\t\tif (tome != null) tome.blastDefaultSpell(curUser);\n"
+                            "\t\t}\n")
     for path, source in updates.items():
         path.write_text(source, encoding="utf-8")
 

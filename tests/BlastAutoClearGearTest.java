@@ -274,9 +274,15 @@ public final class BlastAutoClearGearTest {
         hero.belongings.ring = new RingOfHaste();
         TimekeepersHourglass hourglass = new TimekeepersHourglass();
         hero.belongings.backpack.items.add(hourglass);
+        check(!BlastAutoClearGear.equipAccessories(hero) && !hourglass.isIdentified()
+                        && hero.belongings.artifact == cloak && hero.belongings.misc == tome,
+                "Do not temporarily remove either starting artifact before its talent is learned");
+        LinkedHashMap<Talent, Integer> talents = new LinkedHashMap<>();
+        hero.talents.add(talents);
+        talents.put(Talent.LIGHT_READING, 1);
         check(BlastAutoClearGear.equipAccessories(hero) && hourglass.isIdentified()
                         && hero.belongings.artifact == cloak && hero.belongings.misc == tome,
-                "Identify the hourglass through a temporary swap even if both original artifacts resist normal replacement");
+                "Identify through the tome once its talent permits backpack use");
     }
 
     private static void checkRoseIdentification() {
