@@ -13,6 +13,7 @@ final class BlastAutoProgressGuard {
 
     private final int[] positions = new int[HISTORY_SIZE];
     private final Intent[] arrivals = new Intent[HISTORY_SIZE];
+    private final String[] decisions = new String[HISTORY_SIZE];
     private final int[] blockedCells = new int[MAX_BLOCKED_CELLS];
     private final Intent[] blockedIntents = new Intent[MAX_BLOCKED_CELLS];
     private final int[] blockTurns = new int[MAX_BLOCKED_CELLS];
@@ -25,10 +26,16 @@ final class BlastAutoProgressGuard {
     private int failedCell = -1;
     private Intent failedIntent = Intent.OTHER;
     private int failedMoves;
+    private int cycleOrigin = -1;
+    private int cycleCell = -1;
+    private int cycleTurns;
+    private String lastDecision;
 
     void reset() {
         clearHistory();
         blockedCount = 0;
+        cycleOrigin = cycleCell = -1;
+        cycleTurns = 0;
         failedCell = -1;
         failedIntent = Intent.OTHER;
         failedMoves = 0;
@@ -47,13 +54,20 @@ final class BlastAutoProgressGuard {
     /** Compare the actual location with the previously requested movement. */
     void observe(int position) {
         expireTransientBlocks();
+        if (cycleTurns > 0 && (position != cycleOrigin || --cycleTurns == 0)) {
+            cycleOrigin = cycleCell = -1;
+            cycleTurns = 0;
+        }
         if (lastDestination < 0) return;
         if (position == lastDestination && position != lastOrigin) {
             failedCell = -1;
             failedIntent = Intent.OTHER;
             failedMoves = 0;
-            if (historySize == 0) append(lastOrigin, Intent.OTHER);
-            append(position, lastIntent);
+            if (historySize == 0 || positions[historySize - 1] != lastOrigin) {
+                historySize = 0;
+                append(lastOrigin, Intent.OTHER, "origin");
+            }
+            append(position, lastIntent, lastDecision);
             detectLoop();
         } else {
             if (position == lastOrigin && lastIntent != Intent.OTHER
@@ -87,8 +101,17 @@ final class BlastAutoProgressGuard {
         nextIntent = intent;
     }
 
+    /** Waiting or a queued pickup does not itself prove movement progress. */
+    void preserveHistory() {
+        nextIntent = Intent.OTHER;
+    }
+
     /** A nonmovement action breaks a move-only loop; it may have made progress. */
     void record(int origin, int destination) {
+        record(origin, destination, nextIntent.name());
+    }
+
+    void record(int origin, int destination, String decision) {
         if (destination < 0 || destination == origin) {
             clearHistory();
             return;
@@ -96,6 +119,7 @@ final class BlastAutoProgressGuard {
         lastOrigin = origin;
         lastDestination = destination;
         lastIntent = nextIntent;
+        lastDecision = decision;
         nextIntent = Intent.OTHER;
     }
 
@@ -148,14 +172,28 @@ final class BlastAutoProgressGuard {
         return filtered;
     }
 
-    private void append(int position, Intent intent) {
+    boolean cycleActive(int position) {
+        return cycleTurns > 0 && position == cycleOrigin;
+    }
+
+    /** Shared exclusion for a confirmed two-cell cycle; emergency routes use the raw map. */
+    boolean[] avoidCycle(boolean[] safe, int position) {
+        if (!cycleActive(position) || !safe[cycleCell]) return safe;
+        boolean[] filtered = safe.clone();
+        filtered[cycleCell] = false;
+        return filtered;
+    }
+
+    private void append(int position, Intent intent, String decision) {
         if (historySize == HISTORY_SIZE) {
             System.arraycopy(positions, 1, positions, 0, HISTORY_SIZE - 1);
             System.arraycopy(arrivals, 1, arrivals, 0, HISTORY_SIZE - 1);
+            System.arraycopy(decisions, 1, decisions, 0, HISTORY_SIZE - 1);
             historySize--;
         }
         positions[historySize] = position;
         arrivals[historySize] = intent;
+        decisions[historySize] = decision;
         historySize++;
     }
 
@@ -171,6 +209,15 @@ final class BlastAutoProgressGuard {
                 }
             }
             if (!repeated) continue;
+            if (period == 2) {
+                int end = historySize - 1;
+                cycleOrigin = positions[end];
+                cycleCell = positions[end - 1];
+                cycleTurns = TRANSIENT_BLOCK_TURNS;
+                BlastLog.debug("auto-movement-cycle from=" + cycleOrigin + " to=" + cycleCell
+                        + " outbound=" + decisions[end - 1] + " inbound=" + decisions[end]
+                        + " outboundIntent=" + arrivals[end - 1] + " inboundIntent=" + arrivals[end]);
+            }
             // Block one repeated idle step without blocking combat or retreats.
             for (int index = historySize - period; index < historySize; index++) {
                 Intent intent = arrivals[index];
@@ -182,6 +229,7 @@ final class BlastAutoProgressGuard {
                 historySize = 0;
                 return;
             }
+            if (period == 2) historySize = 0;
             break;
         }
     }

@@ -697,8 +697,12 @@ public final class BlastAutoPlay {
             BlastAutoShop.logControl(hero, "deferred-by-" + debugDecision);
         }
         HeroAction action = hero.curAction;
-        if (!(action instanceof HeroAction.PickUp) && !"vault-timed-wait".equals(debugDecision)) {
-            progress.record(hero.pos, action instanceof HeroAction.Move ? action.dst : -1);
+        if (!(action instanceof HeroAction.PickUp) && !"vault-timed-wait".equals(debugDecision)
+                && !"vault-wait".equals(debugDecision)
+                && !"movement-cycle-wait".equals(debugDecision)) {
+            progress.record(hero.pos, action instanceof HeroAction.Move ? action.dst : -1, debugDecision);
+        } else {
+            progress.preserveHistory();
         }
         if (action instanceof HeroAction.Move && BlastSettings.debugLog()) {
             BlastAutoToxicRoom.logDoorMove(hero.pos, action.dst, debugDecision);
@@ -831,6 +835,8 @@ public final class BlastAutoPlay {
         if (!hero.rooted && hero.buff(Burning.class) != null && !hero.flying) {
             int waterCell = BlastAutoEnvironment.nearbyWater(hero.pos, Dungeon.level.water, safe, distances);
             if (waterCell >= 0) {
+                debugDecision = "burning-water-retreat";
+                progress.intent(BlastAutoProgressGuard.Intent.RETREAT);
                 hero.curAction = new HeroAction.Move(firstStep(waterCell, safe, distances));
                 return false;
             }
@@ -916,6 +922,13 @@ public final class BlastAutoPlay {
             roaming.clearDestination();
             return flightAction == BlastAutoSpecialRooms.Action.USE;
         }
+
+        // Keep emergency/flight navigation unfiltered. Ordinary tasks share the
+        // confirmed cycle exclusion, including combat and optional exploration.
+        boolean[] tacticalSafe = safe;
+        int[] tacticalDistances = distances;
+        safe = progress.avoidCycle(safe, hero.pos);
+        distances = navigationDistances(hero.pos, tacticalSafe, tacticalDistances, safe);
 
         // Wait for delayed summons, then let existing indestructible combat handle them.
         BlastPerformance.phase("summoning-wait");
@@ -1076,23 +1089,29 @@ public final class BlastAutoPlay {
                 && lastAttacker.isAlive() && lastAttacker.isInvulnerable(Hero.class)
                 && !(lastAttacker instanceof NPC)
                 && (!(lastAttacker instanceof Mob) || isAwake((Mob) lastAttacker))) {
-            int step = retreatStep(hero, lastAttacker.pos, safe, distances);
-            if (BlastAutoMobility.escapeThreat(hero, lastAttacker.pos, step, safe)) {
+            int step = retreatStep(hero, lastAttacker.pos, tacticalSafe, tacticalDistances);
+            if (BlastAutoMobility.escapeThreat(hero, lastAttacker.pos, step, tacticalSafe)) {
                 debugDecision = "artifact-enemy-escape";
                 return true;
             }
-            if (step >= 0) hero.curAction = new HeroAction.Move(step);
+            if (step >= 0) {
+                progress.intent(BlastAutoProgressGuard.Intent.RETREAT);
+                hero.curAction = new HeroAction.Move(step);
+            }
             return false;
         }
 
         // Avoid an adjacent invulnerable foe; a distant one cannot pre-empt combat.
         if (invulnerable != null && Dungeon.level.adjacent(hero.pos, invulnerable.pos)) {
-            int step = retreatStep(hero, invulnerable.pos, safe, distances);
-            if (BlastAutoMobility.escapeThreat(hero, invulnerable.pos, step, safe)) {
+            int step = retreatStep(hero, invulnerable.pos, tacticalSafe, tacticalDistances);
+            if (BlastAutoMobility.escapeThreat(hero, invulnerable.pos, step, tacticalSafe)) {
                 debugDecision = "artifact-enemy-escape";
                 return true;
             }
-            if (step >= 0) hero.curAction = new HeroAction.Move(step);
+            if (step >= 0) {
+                progress.intent(BlastAutoProgressGuard.Intent.RETREAT);
+                hero.curAction = new HeroAction.Move(step);
+            }
             return false;
         }
 
@@ -1129,7 +1148,7 @@ public final class BlastAutoPlay {
         // Each idle task sees only its own failed steps; hazardous retreats affect all.
         // Complete the crystal-path room before ordinary pickup or roaming.
         boolean[] crystalSafe = BlastAutoCrystalRooms.hasRoute()
-                ? safeCells(hero, hazards, specialBarriers, false, true) : safe;
+                ? progress.avoidCycle(safeCells(hero, hazards, specialBarriers, false, true), hero.pos) : safe;
         boolean[] idleSafe = progress.safeFor(
                 crystalSafe, hero.pos, BlastAutoProgressGuard.Intent.CRYSTAL);
         int[] idleDistances = navigationDistances(hero.pos, safe, distances, idleSafe);
@@ -1482,7 +1501,10 @@ public final class BlastAutoPlay {
                 progress.intent(BlastAutoProgressGuard.Intent.TRAVEL);
                 return quest == BlastAutoQuests.Action.USE;
             }
-            BlastAutoClear.Action clearAction = BlastAutoClear.chooseAction(hero, travelSafe, travelDistances);
+            // A temporary cycle exclusion must not make a floor look exhausted.
+            BlastAutoClear.Action clearAction = !progress.cycleActive(hero.pos)
+                    ? BlastAutoClear.chooseAction(hero, travelSafe, travelDistances)
+                    : BlastAutoClear.Action.NONE;
             // Keep the current patrol route while the next required trade is blocked.
             if (clearAction != BlastAutoClear.Action.NONE && clearAction != BlastAutoClear.Action.SHOP_BLOCKED) {
                 roaming.clearDestination();
@@ -1534,8 +1556,8 @@ public final class BlastAutoPlay {
             } else {
                 // Check the unfiltered navigation map too: a temporary progress-guard
                 // exclusion must not be mistaken for exhausted exploration.
-                int rawFrontier = idleSafe == safe && idleDistances == distances ? frontier
-                        : roaming.chooseFrontier(hero.pos, level.width(), safe, distances,
+                int rawFrontier = idleSafe == tacticalSafe && idleDistances == tacticalDistances ? frontier
+                        : roaming.chooseFrontier(hero.pos, level.width(), tacticalSafe, tacticalDistances,
                                 level.visited, level.visited, hero.fieldOfView, level.solid);
                 boolean activeHazard = false;
                 for (Blob hazard : hazards) {
@@ -1569,7 +1591,7 @@ public final class BlastAutoPlay {
                         return false;
                     }
                 }
-                if (rawFrontier < 0 && !activeHazard) {
+                if (rawFrontier < 0 && !activeHazard && !progress.cycleActive(hero.pos)) {
                     boolean[] travelSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.TRAVEL);
                     int[] travelDistances = navigationDistances(hero.pos, safe, distances, travelSafe);
                     BlastAutoClear.Action action = BlastAutoClear.chooseAction(hero,
@@ -1604,7 +1626,10 @@ public final class BlastAutoPlay {
             progress.intent(BlastAutoProgressGuard.Intent.ROAM);
             hero.curAction = new HeroAction.Move(step);
         } else {
-            int staging = BlastAutoVault.stagingCell(hero, Dungeon.level, safe, distances);
+            boolean[] stagingSafe = Dungeon.level instanceof VaultLevel
+                    ? progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.VAULT) : safe;
+            int[] stagingDistances = navigationDistances(hero.pos, safe, distances, stagingSafe);
+            int staging = BlastAutoVault.stagingCell(hero, Dungeon.level, stagingSafe, stagingDistances);
             if (staging >= 0 && !hero.rooted) {
                 roaming.clearDestination();
                 if (staging == hero.pos) {
@@ -1613,12 +1638,20 @@ public final class BlastAutoPlay {
                     return true;
                 }
                 debugDecision = "vault-stage";
-                hero.curAction = new HeroAction.Move(firstStep(staging, safe, distances));
+                progress.intent(BlastAutoProgressGuard.Intent.VAULT);
+                hero.curAction = new HeroAction.Move(firstStep(staging, stagingSafe, stagingDistances));
                 return false;
             }
             // If electricity blocks all remaining exploration, let the field expire.
             if (BlastAutoEnvironment.activeElectricity(hazards) != null) {
                 debugDecision = "electricity-wait";
+                hero.spendAndNext(Actor.TICK);
+                return true;
+            }
+            // The exclusion is temporary. If it cuts the only route, wait for
+            // the bounded retry rather than stopping auto-play or leaving the floor.
+            if (progress.cycleActive(hero.pos)) {
+                debugDecision = "movement-cycle-wait";
                 hero.spendAndNext(Actor.TICK);
                 return true;
             }
@@ -2048,6 +2081,7 @@ public final class BlastAutoPlay {
         boolean[] route = safeCells(hero, hazards, specialBarriers, false, false, false,
                 cell -> (level.passable[cell] && !level.invalidHeroPos(cell))
                         || (mining && level.map[cell] == Terrain.MINE_BOULDER));
+        route = progress.avoidCycle(route, hero.pos);
         BlastPerformance.buildDistanceMap(hero.pos, route);
         return approachBoss(hero, target, armored, route, PathFinder.distance.clone());
     }
@@ -2069,6 +2103,7 @@ public final class BlastAutoPlay {
         Level level = Dungeon.level;
         boolean[] route = safeCells(hero, hazards, specialBarriers, false, false, false,
                 cell -> level.passable[cell] && !level.invalidHeroPos(cell));
+        route = progress.avoidCycle(route, hero.pos);
         BlastPerformance.buildDistanceMap(hero.pos, route);
         int[] distances = PathFinder.distance;
         int goal = nearCell(hero.pos, target.pos, route, distances);
@@ -2213,6 +2248,7 @@ public final class BlastAutoPlay {
         for (int cell = 0; cell < planned.length; cell++) {
             if (cell != hero.pos && !level.passable[cell]) planned[cell] = false;
         }
+        planned = progress.avoidCycle(planned, hero.pos);
         planned = progress.safeFor(planned, hero.pos, BlastAutoProgressGuard.Intent.VAULT);
         BlastPerformance.buildDistanceMap(hero.pos, planned);
         goal = objective.goal(hero, level, planned, PathFinder.distance);
@@ -2242,6 +2278,7 @@ public final class BlastAutoPlay {
         try {
         boolean[] passable = vaultTimedPassable(hero, -1);
         if (passable == null) return false;
+        passable = progress.avoidCycle(passable, hero.pos);
         Level level = Dungeon.level;
         BlastAutoVault.TimedRoutes routes = BlastAutoVault.timedRoutes(hero, level, passable);
         int step = BlastAutoVault.sentryApproachStep(hero, level, passable, routes);
