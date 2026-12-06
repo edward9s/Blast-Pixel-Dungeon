@@ -63,7 +63,7 @@ public final class BlastAutoTrapClearerTest {
         if (expected != actual) throw new AssertionError(name + ": " + expected + " != " + actual);
     }
 
-    private static void same(Item expected, Item actual, String name) {
+    private static void same(Object expected, Object actual, String name) {
         if (expected != actual) throw new AssertionError(name);
     }
 
@@ -230,6 +230,22 @@ public final class BlastAutoTrapClearerTest {
         verifyReusableToxicItems();
         Waterskin skin = new Waterskin();
         ChillingTrap cold = new ChillingTrap();
+        equal(1, BlastAutoTrapClearer.lastResortTrap(cold) ? 1 : 0, "last resort can step on cold trap");
+        equal(1, BlastAutoTrapClearer.lastResortTrap(new ExplosiveTrap()) ? 1 : 0,
+                "last resort can trigger ordinary explosive trap");
+        equal(0, BlastAutoTrapClearer.lastResortTrap(new GrimTrap()) ? 1 : 0,
+                "do not deliberately trigger instant death");
+        equal(0, BlastAutoTrapClearer.lastResortTrap(new PitfallTrap()) ? 1 : 0,
+                "do not deliberately collapse the floor");
+        same(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing.class,
+                BlastAutoTrapClearer.purityEffect(cold), "Purity covers cold traps");
+        same(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing.class,
+                BlastAutoTrapClearer.purityEffect(new FrostTrap()), "Purity covers frost traps");
+        same(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire.class,
+                BlastAutoTrapClearer.purityEffect(new BurningTrap()), "Purity covers fire traps");
+        same(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas.class,
+                BlastAutoTrapClearer.purityEffect(new ToxicTrap()), "Purity covers toxic traps");
+        same(null, BlastAutoTrapClearer.purityEffect(new ExplosiveTrap()), "Purity never covers explosions");
         same(skin, BlastAutoTrapClearer.chooseColdThrowItem(cold, skin, item -> false),
                 "cold trap can use a waterskin when food is reserved");
         same(null, BlastAutoTrapClearer.chooseColdThrowItem(cold, skin, item -> true),

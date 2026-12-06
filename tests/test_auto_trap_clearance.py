@@ -123,6 +123,36 @@ class AutoTrapClearanceTest(unittest.TestCase):
         self.assertIn("throwReaches(level, hero, trap, stand, trapCell)", CLEAR)
         self.assertIn("int minimum = minimumThrowDistance(trap);", CLEAR)
 
+    def test_corridor_crossing_fallback_order(self):
+        fallback = PLAY.split("Before abandoning unexplored ground", 1)[1]
+        self.assertLess(fallback.index("BlastAutoBarricade.openBlockedRoute"),
+                        fallback.index("BlastAutoTrapClearer.chooseLastResortStep"))
+        self.assertLess(fallback.index("BlastAutoTrapClearer.chooseLastResortStep"),
+                        fallback.index("BlastAutoClear.chooseAction"))
+        self.assertNotIn("PotionOfLevitation", CLEAR)
+        self.assertNotIn("continueCorridorFlight", PLAY)
+        self.assertIn("opensBlockedGround", CLEAR)
+        self.assertIn("new HeroAction.Move(bestTrap)", CLEAR)
+        self.assertIn("lastResortTrap(trap)", CLEAR)
+
+    def test_purity_fallback_uses_native_drink_and_step(self):
+        self.assertIn("trapAction == BlastAutoTrapClearer.Action.NONE && safeToUseItem", PLAY)
+        self.assertIn("BlastAutoTrapClearer.choosePurityAction(hero", PLAY)
+        self.assertIn("purity.execute(hero, Potion.AC_DRINK)", CLEAR)
+        self.assertIn("hero.buff(BlobImmunity.class)", CLEAR)
+        self.assertIn("hero.isImmune(purityEffect(bestTrap))", CLEAR)
+        self.assertIn("new HeroAction.Move(bestTrap.pos)", CLEAR)
+        self.assertIn("immunity.cooldown() <= 2f", CLEAR)
+        self.assertIn("return Action.DRINK;", CLEAR)
+        self.assertIn("Stylus stylus = hero.belongings.getItem(Stylus.class);", CLEAR)
+        self.assertIn("!Dungeon.quickslot.contains(stylus)", CLEAR)
+
+    def test_cold_wait_does_not_assume_bomb_protection_implies_cold_immunity(self):
+        self.assertNotIn("BlastTestBuffs.Indestructible", CLEAR)
+        self.assertNotIn("allowCloseColdThrow", CLEAR)
+        self.assertIn("rawFrontier < 0 && BlastAutoEnvironment.activeTrapFreezing(hazards)", PLAY)
+        self.assertIn('debugDecision = "cold-trap-wait";', PLAY)
+
     def test_corner_fire_and_frost_potion(self):
         self.assertIn("Exactly two walkable cardinal openings also includes L-shaped corridors", CLEAR)
         self.assertIn("return second < 0 ? 0 : separatedSide(first, second, cell", CLEAR)

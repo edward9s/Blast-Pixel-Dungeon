@@ -1382,14 +1382,26 @@ public final class BlastAutoPlay {
 
         // Clear reachable traps using the same ROAM navigation as the special-room check.
         debugDecision = "trap";
-        BlastAutoTrapClearer.Action trapAction =
-                BlastAutoTrapClearer.chooseAction(hero, idleSafe, idleDistances);
+        BlastAutoTrapClearer.Action trapAction = BlastAutoTrapClearer.Action.NONE;
+        // Once protected, finish the deliberate step before planning another throw.
+        if (safeToUseItem && hero.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BlobImmunity.class) != null) {
+            trapAction = BlastAutoTrapClearer.choosePurityAction(hero, idleSafe, idleDistances,
+                    hazards, specialBarriers);
+        }
+        if (trapAction == BlastAutoTrapClearer.Action.NONE) {
+            trapAction = BlastAutoTrapClearer.chooseAction(hero, idleSafe, idleDistances);
+        }
+        if (trapAction == BlastAutoTrapClearer.Action.NONE && safeToUseItem) {
+            trapAction = BlastAutoTrapClearer.choosePurityAction(hero, idleSafe, idleDistances,
+                    hazards, specialBarriers);
+        }
         if (trapAction != BlastAutoTrapClearer.Action.NONE) {
             roaming.clearDestination();
             if (trapAction == BlastAutoTrapClearer.Action.MOVE) {
                 progress.intent(BlastAutoProgressGuard.Intent.ROAM);
             }
-            return trapAction == BlastAutoTrapClearer.Action.THROW;
+            return trapAction == BlastAutoTrapClearer.Action.THROW
+                    || trapAction == BlastAutoTrapClearer.Action.DRINK;
         }
 
         // Barricades and webs block navigation but can be destroyed by ordinary bombs.
@@ -1474,6 +1486,31 @@ public final class BlastAutoPlay {
                     if (hazard != null) {
                         activeHazard = true;
                         break;
+                    }
+                }
+                if (rawFrontier < 0 && BlastAutoEnvironment.activeTrapFreezing(hazards)) {
+                    roaming.clearDestination();
+                    debugDecision = "cold-trap-wait";
+                    hero.spendAndNext(Actor.TICK);
+                    return true;
+                }
+                if (rawFrontier < 0) {
+                    // Before abandoning unexplored ground, exhaust the physical crossing options.
+                    BlastAutoBarricade.Action breach = BlastAutoBarricade.openBlockedRoute(
+                            hero, safe, distances, hazards, specialBarriers);
+                    if (breach != BlastAutoBarricade.Action.NONE) {
+                        roaming.clearDestination();
+                        debugDecision = "blocked-route-breach";
+                        progress.intent(BlastAutoProgressGuard.Intent.ROAM);
+                        return breach == BlastAutoBarricade.Action.DETONATE;
+                    }
+                    BlastAutoTrapClearer.Action crossing = BlastAutoTrapClearer.chooseLastResortStep(
+                            hero, safe, distances, hazards, specialBarriers);
+                    if (crossing != BlastAutoTrapClearer.Action.NONE) {
+                        roaming.clearDestination();
+                        debugDecision = "trap-last-resort";
+                        progress.intent(BlastAutoProgressGuard.Intent.ROAM);
+                        return false;
                     }
                 }
                 if (rawFrontier < 0 && !activeHazard) {

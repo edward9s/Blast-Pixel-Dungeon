@@ -13,6 +13,21 @@ public final class BlastAutoBarricadeTest {
     }
 
     public static void main(String[] args) {
+        com.watabou.utils.PathFinder.setMapSize(5, 5);
+        boolean[] ground = new boolean[25];
+        int[] distances = new int[25];
+        java.util.Arrays.fill(distances, Integer.MAX_VALUE);
+        ground[11] = ground[13] = true;
+        distances[11] = 1;
+        check(true, BlastAutoBarricade.connectsBlockedGround(12, distances, ground),
+                "breachable wall connects reachable and blocked ground");
+        distances[13] = 3;
+        check(false, BlastAutoBarricade.connectsBlockedGround(12, distances, ground),
+                "no blast if both sides already reachable");
+        distances[13] = Integer.MAX_VALUE;
+        ground[13] = false;
+        check(false, BlastAutoBarricade.connectsBlockedGround(12, distances, ground),
+                "no blast into solid or hazardous ground");
         check(true, BlastAutoBarricade.demolitionTarget(Terrain.BARRICADE, false, false),
                 "ordinary barricade remains an auto-demolition objective");
         check(true, BlastAutoBarricade.demolitionTarget(Terrain.BOOKSHELF, true, false),

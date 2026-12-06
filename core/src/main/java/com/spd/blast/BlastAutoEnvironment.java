@@ -17,6 +17,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.VaultFlameTraps;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Web;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BlobImmunity;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.CavesBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
@@ -45,6 +46,12 @@ public final class BlastAutoEnvironment {
 
     private BlastAutoEnvironment() {}
 
+    /** Scope the movement exception to native trap-created blobs, not bomb or boss effects. */
+    static boolean purityHazard(Class<? extends Blob> type) {
+        return type == Freezing.class || type == Fire.class || type == ToxicGas.class
+                || type == ConfusionGas.class || type == CorrosiveGas.class;
+    }
+
     /** Resolve active blobs once per actor turn, not once per cell. */
     static Blob[] activeHazards(Level level) {
         return activeHazards(level, false);
@@ -56,6 +63,9 @@ public final class BlastAutoEnvironment {
         for (Class<? extends Blob> type : HAZARD_TYPES) {
             if (type == VaultFlameTraps.class && (planFlames || (Dungeon.hero != null
                     && Dungeon.hero.isImmune(VaultFlameTraps.class)))) continue;
+            if (BlastSettings.autoClear() && Dungeon.hero != null && purityHazard(type)
+                    && Dungeon.hero.buff(BlobImmunity.class) != null
+                    && Dungeon.hero.isImmune(type)) continue;
             Blob blob = level.blobs.get(type);
             if (blob == null || blob.volume <= 0) continue;
             if (blob.cur == null || blob.cur.length != level.length()) {
@@ -111,6 +121,15 @@ public final class BlastAutoEnvironment {
             queue[end++] = cell;
         }
         return end;
+    }
+
+    /** Native trap freezing decays; do not patrol while it blocks the remaining frontier. */
+    static boolean activeTrapFreezing(Blob[] hazards) {
+        for (Blob blob : hazards) {
+            if (blob == null) break;
+            if (blob.getClass() == Freezing.class) return true;
+        }
+        return false;
     }
 
     /** Positive blob volume at a cell marks it unsuitable for automatic movement. */

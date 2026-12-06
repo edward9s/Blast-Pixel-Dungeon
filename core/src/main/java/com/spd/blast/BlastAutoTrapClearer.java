@@ -7,6 +7,11 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ConfusionGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BlobImmunity;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfPurity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
@@ -92,7 +97,7 @@ final class BlastAutoTrapClearer {
     private static int heldDoor = -1;
     private static int heldDoorTrap = -1;
 
-    enum Action { NONE, MOVE, THROW }
+    enum Action { NONE, MOVE, THROW, DRINK }
 
     private BlastAutoTrapClearer() {}
 
@@ -895,6 +900,158 @@ final class BlastAutoTrapClearer {
         }
     }
 
+    /** Only traps whose native activation creates a Purity-immune blob. */
+    static Class<? extends Blob> purityEffect(Trap trap) {
+        if (coldTrap(trap)) return Freezing.class;
+        if (fireTrap(trap)) return Fire.class;
+        return spreadingGas(trap);
+    }
+
+    /** Approach on ordinary safe terrain, drink next to the trap, then use native movement. */
+    static Action choosePurityAction(Hero hero, boolean[] safe, int[] distances,
+                                     Blob[] hazards, boolean[] barriers) {
+        if (!BlastSettings.autoClear() || hero.rooted || hero.flying
+                || hero.belongings.lostInventory()) return Action.NONE;
+        Level level = Dungeon.level;
+        BlobImmunity immunity = hero.buff(BlobImmunity.class);
+        PotionOfPurity purity = hero.belongings.getItem(PotionOfPurity.class);
+        if ((immunity == null || immunity.cooldown() <= 2f)
+                && (purity == null || purity.quantity() <= 0)) return Action.NONE;
+
+        boolean[] looted = BlastAutoSpecialRooms.lootedRoomCells(level, hero, distances);
+        int bestStand = -1;
+        Trap bestTrap = null;
+        int shortest = Integer.MAX_VALUE;
+        for (Trap trap : level.traps.valueList()) {
+            int cell = trap.pos;
+            Class<? extends Blob> effect = purityEffect(trap);
+            if (effect == null || !level.insideMap(cell) || !canTrigger(trap, level.map[cell])
+                    || (looted != null && looted[cell])
+                    || !(level.visited[cell] || level.mapped[cell] || hero.fieldOfView[cell])
+                    || !(level.passable[cell] || level.avoid[cell]) || level.solid[cell]
+                    || level.pit[cell] || barriers[cell] || Actor.findChar(cell) != null
+                    || level.plants.get(cell) != null || BlastAutoPlay.attackWarningAt(cell)) continue;
+            if (immunity != null && !hero.isImmune(effect)) continue;
+            // Do not override unrelated hazards or a warning on the landing tile.
+            boolean blocked = false;
+            for (Blob hazard : hazards) {
+                if (hazard == null) break;
+                if (hazard.cur[cell] > 0
+                        && !BlastAutoEnvironment.purityHazard(hazard.getClass())) {
+                    blocked = true;
+                    break;
+                }
+            }
+            if (blocked) continue;
+            for (int offset : PathFinder.NEIGHBOURS8) {
+                int stand = cell + offset;
+                if (!level.insideMap(stand) || !safe[stand] || distances[stand] >= shortest) continue;
+                if (stand != hero.pos && !level.passable[stand]) continue;
+                bestTrap = trap;
+                bestStand = stand;
+                shortest = distances[stand];
+            }
+        }
+        if (bestTrap == null) return Action.NONE;
+        if (bestStand != hero.pos) {
+            hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(bestStand, safe, distances));
+            return Action.MOVE;
+        }
+        // Recheck the actual buff and its duration on the turn before stepping.
+        if (immunity == null || immunity.cooldown() <= 2f) {
+            if (purity == null || purity.quantity() <= 0) return Action.NONE;
+            BlastLog.debug("auto-trap action=drink-purity trap=" + bestTrap.pos);
+            purity.execute(hero, Potion.AC_DRINK);
+            return Action.DRINK;
+        }
+        if (!hero.isImmune(purityEffect(bestTrap))) return Action.NONE;
+        hero.curAction = new HeroAction.Move(bestTrap.pos);
+        BlastLog.debug("auto-trap action=purity-step trap=" + bestTrap.pos);
+        return Action.MOVE;
+    }
+
+    /** A last-resort ground step cannot deliberately trigger an instant-death or collapse trap. */
+    static boolean lastResortTrap(Trap trap) {
+        return trap != null && trap.active && trap.disarmedByActivation
+                && !(trap instanceof GrimTrap || trap instanceof PitfallTrap
+                        || trap instanceof TenguDartTrap || trap instanceof GnollRockfallTrap);
+    }
+
+    private static boolean crossingCell(Hero hero, Level level, int cell,
+                                        Blob[] hazards, boolean[] barriers) {
+        return level.insideMap(cell) && !level.solid[cell] && !level.pit[cell]
+                && (level.passable[cell] || level.avoid[cell])
+                && !barriers[cell] && !BlastAutoPlay.attackWarningAt(cell)
+                && !BlastAutoEnvironment.hazardousAt(cell, hazards)
+                && level.plants.get(cell) == null
+                && (Actor.findChar(cell) == null || cell == hero.pos);
+    }
+
+    private static boolean landingCell(Hero hero, Level level, int cell,
+                                       Blob[] hazards, boolean[] barriers) {
+        Trap trap = level.traps.get(cell);
+        return crossingCell(hero, level, cell, hazards, barriers)
+                && level.passable[cell] && (trap == null || !trap.active);
+    }
+
+    /** Test whether the trapped route leads to currently inaccessible ground. */
+    private static boolean opensBlockedGround(Hero hero, Level level, int trapCell, int stand,
+                                               int[] distances, Blob[] hazards, boolean[] barriers) {
+        boolean[] seen = new boolean[level.length()];
+        int[] queue = new int[level.length()];
+        int head = 0, tail = 1;
+        queue[0] = trapCell;
+        seen[trapCell] = true;
+        seen[stand] = true;
+        while (head < tail) {
+            int cell = queue[head++];
+            for (int offset : PathFinder.NEIGHBOURS8) {
+                int next = cell + offset;
+                if (!level.insideMap(next) || seen[next]
+                        || !crossingCell(hero, level, next, hazards, barriers)) continue;
+                seen[next] = true;
+                if (landingCell(hero, level, next, hazards, barriers)) {
+                    if (distances[next] == Integer.MAX_VALUE) return true;
+                    continue;
+                }
+                Trap trap = level.traps.get(next);
+                if (lastResortTrap(trap) && canDouse(trap, level.map[next])) queue[tail++] = next;
+            }
+        }
+        return false;
+    }
+
+    /** Run only when ordinary exploration and safe route recovery are exhausted. */
+    static Action chooseLastResortStep(Hero hero, boolean[] safe, int[] distances,
+                                       Blob[] hazards, boolean[] barriers) {
+        if (!BlastSettings.autoClear() || hero.rooted || hero.flying) return Action.NONE;
+        Level level = Dungeon.level;
+        int bestStand = -1, bestTrap = -1, shortest = Integer.MAX_VALUE;
+        for (Trap trap : level.traps.valueList()) {
+            int cell = trap.pos;
+            if (!lastResortTrap(trap) || !canDouse(trap, level.map[cell])
+                    || !(level.visited[cell] || level.mapped[cell] || hero.fieldOfView[cell])
+                    || !crossingCell(hero, level, cell, hazards, barriers)) continue;
+            for (int offset : PathFinder.NEIGHBOURS8) {
+                int stand = cell + offset;
+                if (!level.insideMap(stand) || !safe[stand] || distances[stand] >= shortest
+                        || !landingCell(hero, level, stand, hazards, barriers)) continue;
+                if (!opensBlockedGround(hero, level, cell, stand, distances, hazards, barriers)) continue;
+                bestStand = stand;
+                bestTrap = cell;
+                shortest = distances[stand];
+            }
+        }
+        if (bestStand < 0) return Action.NONE;
+        if (bestStand != hero.pos) {
+            hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(bestStand, safe, distances));
+            return Action.MOVE;
+        }
+        hero.curAction = new HeroAction.Move(bestTrap);
+        BlastLog.debug("auto-trap action=last-resort-step cell=" + bestTrap);
+        return Action.MOVE;
+    }
+
     static Action chooseAction(Hero hero, boolean[] safe, int[] distances) {
         return chooseAction(hero, safe, distances, false);
     }
@@ -1095,6 +1252,14 @@ final class BlastAutoTrapClearer {
                 item = chooseColdThrowItem(chosen, hero.belongings.getItem(Waterskin.class),
                         candidate -> candidate.isEquipped(hero) || Dungeon.quickslot.contains(candidate));
             }
+        }
+        // Cold does not destroy a stylus, and it can also hold a nearby door open.
+        if (!bestCorrosion && !aimedOnly && item == null && coldTrap(chosen)
+                && !hero.belongings.lostInventory()) {
+            Heap heap = level.heaps.get(bestTarget);
+            Stylus stylus = hero.belongings.getItem(Stylus.class);
+            if ((heap == null || heap.type == Heap.Type.HEAP) && stylus != null
+                    && stylus.quantity() > 0 && !Dungeon.quickslot.contains(stylus)) item = stylus;
         }
         boolean noThrowable = !bestCorrosion && (item == null || item.quantity() <= 0);
         if (!aimedOnly && (noThrowable || chosen.getClass() == PitfallTrap.class
