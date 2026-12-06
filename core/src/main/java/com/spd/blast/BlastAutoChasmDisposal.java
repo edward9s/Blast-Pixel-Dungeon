@@ -130,6 +130,7 @@ final class BlastAutoChasmDisposal {
                     || BlastAutoToxicRoom.holdingDoorOpen(cell)) continue;
             for (Item item : heap.items) {
                 if (!canForwardFloorItem(hero, item) || BlastAutoCrystalRooms.isStaged(item)
+                        || BlastAutoPickup.waitingForRetry(item)
                         || BlastAutoPickup.canCollectFromHeap(hero, item, BlastAutoPickupPolicy::isInstantPickup))
                     continue;
                 selectedHeap = heap;
