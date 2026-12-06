@@ -101,6 +101,11 @@ final class BlastAutoProgressGuard {
         nextIntent = intent;
     }
 
+    /** Waiting or a queued pickup does not itself prove movement progress. */
+    void preserveHistory() {
+        nextIntent = Intent.OTHER;
+    }
+
     /** A nonmovement action breaks a move-only loop; it may have made progress. */
     void record(int origin, int destination) {
         record(origin, destination, nextIntent.name());
@@ -167,9 +172,13 @@ final class BlastAutoProgressGuard {
         return filtered;
     }
 
+    boolean cycleActive(int position) {
+        return cycleTurns > 0 && position == cycleOrigin;
+    }
+
     /** Shared exclusion for a confirmed two-cell cycle; emergency routes use the raw map. */
     boolean[] avoidCycle(boolean[] safe, int position) {
-        if (cycleTurns == 0 || position != cycleOrigin || !safe[cycleCell]) return safe;
+        if (!cycleActive(position) || !safe[cycleCell]) return safe;
         boolean[] filtered = safe.clone();
         filtered[cycleCell] = false;
         return filtered;
@@ -220,6 +229,7 @@ final class BlastAutoProgressGuard {
                 historySize = 0;
                 return;
             }
+            if (period == 2) historySize = 0;
             break;
         }
     }
