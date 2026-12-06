@@ -17,6 +17,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.DarkGold;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.DwarfToken;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.EscapeCrystal;
@@ -218,6 +219,16 @@ public final class BlastAutoQuests {
         VaultFinalRoom room = (VaultFinalRoom) level.room(VaultFinalRoom.class);
         if (room == null) throw new IllegalStateException("Vault has no final room");
 
+        if (hero.belongings.getItem(ImpStatue.class) != null) {
+            // Reveal the final rewards before finishVault chooses one and exits.
+            for (Heap heap : level.heaps.valueList()) {
+                if (heap.type == Heap.Type.HEAP && room.inside(level.cellToPoint(heap.pos))
+                        && !(heap.seen || hero.fieldOfView[heap.pos]))
+                    return new VaultObjective(heap.pos, 0);
+            }
+            return null;
+        }
+
         for (Mob mob : level.mobs) {
             if (!mob.isAlive() || !(mob instanceof VaultTokenDoor)) continue;
             DwarfToken tokens = hero.belongings.getItem(DwarfToken.class);
@@ -234,19 +245,10 @@ public final class BlastAutoQuests {
         if (!room.elementalWasSummoned())
             return new VaultObjective(level.pointToCell(room.lockedDoor), 3);
 
-        if (hero.belongings.getItem(ImpStatue.class) == null) {
-            for (Heap heap : level.heaps.valueList()) {
-                if (!room.inside(level.cellToPoint(heap.pos))) continue;
-                for (Item item : heap.items) {
-                    if (item instanceof ImpStatue) return new VaultObjective(heap.pos, 0);
-                }
-            }
-        } else {
-            // Reveal the final rewards before finishVault chooses one and exits.
-            for (Heap heap : level.heaps.valueList()) {
-                if (heap.type == Heap.Type.HEAP && room.inside(level.cellToPoint(heap.pos))
-                        && !(heap.seen || hero.fieldOfView[heap.pos]))
-                    return new VaultObjective(heap.pos, 0);
+        for (Heap heap : level.heaps.valueList()) {
+            if (!room.inside(level.cellToPoint(heap.pos))) continue;
+            for (Item item : heap.items) {
+                if (item instanceof ImpStatue) return new VaultObjective(heap.pos, 0);
             }
         }
         return null;
@@ -289,8 +291,7 @@ public final class BlastAutoQuests {
         VaultFinalRoom room = (VaultFinalRoom) ((VaultLevel) level).room(VaultFinalRoom.class);
         if (room == null || !room.elementalWasSummoned()) return Action.NONE;
         for (Mob mob : level.mobs) {
-            if (mob.isAlive() && (mob instanceof VaultTokenDoor || mob instanceof VaultBossElemental))
-                return Action.NONE;
+            if (mob.isAlive() && mob instanceof VaultBossElemental) return Action.NONE;
         }
         EscapeCrystal crystal = hero.belongings.getItem(EscapeCrystal.class);
         if (crystal == null) return Action.NONE;
@@ -301,46 +302,64 @@ public final class BlastAutoQuests {
         }
         Heap targetHeap = null;
         Item target = best;
-        if (room != null) {
-            // Inspect the whole reward chamber before committing to an irreversible exit.
-            for (Heap heap : level.heaps.valueList()) {
-                if (heap.type == Heap.Type.HEAP && room.inside(level.cellToPoint(heap.pos))
-                        && !(heap.seen || hero.fieldOfView[heap.pos])) return Action.NONE;
+        Item targetSpare = null;
+        boolean targetCollectible = false;
+        for (Heap heap : level.heaps.valueList()) {
+            if (heap.type != Heap.Type.HEAP) continue;
+            int cell = heap.pos;
+            boolean finalReward = room.inside(level.cellToPoint(cell));
+            if (!BlastAutoPickup.knownLoot(heap.seen, hero.fieldOfView[cell])) {
+                // Inspect the whole reward chamber before committing to an irreversible exit.
+                if (finalReward) return Action.NONE;
+                continue;
             }
-            for (Heap heap : level.heaps.valueList()) {
-                if (heap.type != Heap.Type.HEAP || !room.inside(level.cellToPoint(heap.pos))) continue;
-                for (Item item : heap.items) {
-                    if (crystal.blastCanPreserve(item) && rewardPriority(item) > 0
-                            && betterReward(item, target)) {
-                        target = item;
-                        targetHeap = heap;
-                    }
-                }
+            if (!finalReward && (!safe[cell] || distances[cell] == Integer.MAX_VALUE)) continue;
+            for (Item item : heap.items) {
+                if (rewardPriority(item) <= 0 || !crystal.blastCanPreserve(item)
+                        || !betterReward(item, target)) continue;
+                boolean collectible = BlastAutoPickup.canCollectFromHeap(
+                        hero, item, BlastAutoPickupPolicy::isInstantPickup);
+                Item spare = collectible ? null : vaultRewardSpare(hero, best, item);
+                if (!finalReward && !collectible && spare == null) continue;
+                target = item;
+                targetHeap = heap;
+                targetSpare = spare;
+                targetCollectible = collectible;
             }
         }
         if (targetHeap != null) {
             int cell = targetHeap.pos;
             if (!safe[cell] || distances[cell] == Integer.MAX_VALUE) return Action.NONE;
-            if (!BlastAutoPickup.canCollectFromHeap(hero, target, BlastAutoPickupPolicy::isInstantPickup)) {
-                if (hero.belongings.backpack.items.size() < hero.belongings.backpack.capacity())
-                    return Action.NONE;
-                // Free a low-priority spare using the native drop, not a deletion.
-                for (Item spare : hero.belongings.backpack.items.toArray(new Item[0])) {
-                    if (spare == best || spare.unique || spare.isEquipped(hero)
-                            || Dungeon.quickslot.contains(spare) || spare instanceof DwarfToken
-                            || rewardPriority(spare) >= rewardPriority(target)) continue;
-                    spare.execute(hero, Item.AC_DROP);
+            if (hero.pos != cell) {
+                hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(cell, safe, distances));
+                return Action.MOVE;
+            }
+            if (!targetCollectible) {
+                if (targetSpare != null) {
+                    targetSpare.execute(hero, Item.AC_DROP);
                     return Action.USE;
                 }
-                BlastLog.debug("auto-quest action=vault-reward-blocked reason=full");
+                BlastLog.debug("auto-quest action=vault-reward-blocked cell=" + cell);
                 return Action.NONE;
             }
-            if (hero.pos == cell) BlastAutoPickup.preparePickup(hero, targetHeap, target);
-            else hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(cell, safe, distances));
+            BlastAutoPickup.preparePickup(hero, targetHeap, target);
             return Action.MOVE;
         }
         if (best == null) return Action.NONE;
         BlastLog.debug("auto-quest action=vault-return score=4000 reward=" + best.getClass().getSimpleName());
         return crystal.blastEscape(hero, best) ? Action.USE : Action.NONE;
+    }
+
+    private static Item vaultRewardSpare(Hero hero, Item best, Item reward) {
+        Bag backpack = hero.belongings.backpack;
+        if (backpack.items.size() < backpack.capacity() || BlastAutoPickup.waitingForRetry(reward))
+            return null;
+        for (Item spare : backpack.items) {
+            if (spare != best && !spare.unique && !spare.isEquipped(hero)
+                    && !Dungeon.quickslot.contains(spare) && !(spare instanceof DwarfToken)
+                    && !(spare instanceof Bag) && rewardPriority(spare) < rewardPriority(reward))
+                return spare;
+        }
+        return null;
     }
 }

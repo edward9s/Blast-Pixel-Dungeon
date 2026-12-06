@@ -42,9 +42,11 @@ class AutoQuestTests(unittest.TestCase):
         self.assertIn("return super.activateTransition(hero, transition);", result)
 
     def test_vault_requires_native_full_score(self):
-        self.assertIn("hero.belongings.getItem(ImpStatue.class) == null", QUESTS)
-        self.assertIn("!room.elementalWasSummoned()", QUESTS)
-        self.assertIn("mob instanceof VaultTokenDoor || mob instanceof VaultBossElemental", QUESTS)
+        finish = QUESTS.split("private static Action finishVault(", 1)[1]
+        self.assertIn("hero.belongings.getItem(ImpStatue.class) == null", finish)
+        self.assertIn("!room.elementalWasSummoned()", finish)
+        self.assertIn("mob.isAlive() && mob instanceof VaultBossElemental", finish)
+        self.assertNotIn("VaultTokenDoor", finish)
         self.assertIn("score != 4000", PATCH)
         self.assertIn("canPreserve(reward, score)", PATCH)
         self.assertIn("leaveVault(reward, score);", PATCH)
@@ -62,6 +64,8 @@ class AutoQuestTests(unittest.TestCase):
         objective = QUESTS.split("static VaultObjective vaultObjective(Hero hero)", 1)[1].split(
             "static int rewardPriority", 1)[0]
         self.assertIn("tokens.quantity() >= 10", objective)
+        self.assertLess(objective.index("getItem(ImpStatue.class) != null"),
+                        objective.index("mob instanceof VaultTokenDoor"))
         self.assertIn("mob instanceof VaultMirror", objective)
         self.assertIn("level.pointToCell(room.lockedDoor), 3", objective)
         self.assertIn("if (level.locked) return null", objective)
