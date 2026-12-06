@@ -62,7 +62,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfPrismaticLight;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfTransfusion;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
-import com.shatteredpixel.shatteredpixeldungeon.ui.QuickSlotButton;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -77,19 +76,24 @@ final class BlastAutoCombat {
     private BlastAutoCombat() {}
 
     static Action chooseAction(Hero hero, boolean[] safe, int[] distances) {
-        ArrayList<Mob> targets = enemies(hero);
-        if (targets.isEmpty()) return Action.NONE;
+        long profileStart = BlastPerformance.start();
+        try {
+            ArrayList<Mob> targets = enemies(hero);
+            if (targets.isEmpty()) return Action.NONE;
 
-        Action attack = attackFromTargets(hero, targets);
-        if (attack != Action.NONE) return attack;
+            Action attack = attackFromTargets(hero, targets);
+            if (attack != Action.NONE) return attack;
 
-        if (hero.rooted) return Action.NONE;
-        for (Mob target : targets) {
-            if (!hero.fieldOfView[target.pos] && !BlastAutoBlacksmith.isQuestGuardian(target)) continue;
-            Action approach = approachTarget(hero, target, safe, distances);
-            if (approach != Action.NONE) return approach;
+            if (hero.rooted) return Action.NONE;
+            for (Mob target : targets) {
+                if (!hero.fieldOfView[target.pos] && !BlastAutoBlacksmith.isQuestGuardian(target)) continue;
+                Action approach = approachTarget(hero, target, safe, distances);
+                if (approach != Action.NONE) return approach;
+            }
+            return Action.NONE;
+        } finally {
+            BlastPerformance.end("combat-action", profileStart);
         }
-        return Action.NONE;
     }
 
     static Mob cavesBossTarget(Hero hero) {
@@ -156,42 +160,52 @@ final class BlastAutoCombat {
     }
 
     private static Action attackFromTargets(Hero hero, ArrayList<Mob> targets) {
-        if (targets.isEmpty()) return Action.NONE;
-        // Reuse equipment candidates across targets; safety and damage stay target-dependent.
-        CombatEquipment equipment = new CombatEquipment(hero);
-        // Preserve threat priority, but try another enemy before spending a turn moving.
-        for (Mob target : targets) {
-            Action action = chooseAttack(hero, target, equipment);
-            if (action != Action.NONE) return action;
+        long profileStart = BlastPerformance.start();
+        try {
+            if (targets.isEmpty()) return Action.NONE;
+            // Reuse equipment candidates across targets; safety and damage stay target-dependent.
+            CombatEquipment equipment = new CombatEquipment(hero);
+            // Preserve threat priority, but try another enemy before spending a turn moving.
+            for (Mob target : targets) {
+                Action action = chooseAttack(hero, target, equipment);
+                if (action != Action.NONE) return action;
+            }
+            return Action.NONE;
+        } finally {
+            BlastPerformance.end("combat-attack-targets", profileStart);
         }
-        return Action.NONE;
     }
 
     private static Action chooseAttack(Hero hero, Mob target, CombatEquipment equipment) {
+        BlastAutoAim aimSearch = new BlastAutoAim(hero, target);
         boolean visible = hero.fieldOfView[target.pos];
         if (hero.buff(MagicImmune.class) == null && !(target instanceof CrystalMimic)) {
             for (Wand wand : equipment.wands(hero)) {
                 if (!(wand instanceof WandOfCorruption) || !wand.blastAutoCanZap(hero)
                         || !((WandOfCorruption) wand).blastAutoCanConvert(target)) continue;
-                int aim = QuickSlotButton.autoAim(target, wand);
-                if (aim >= 0 && zap(hero, target, new Choice(null, wand, aim, 0f)) != Action.NONE) {
-                    return Action.STARTED;
+                int aim = aimSearch.find(wand);
+                if (aim >= 0) {
+                    aimSearch.clear();
+                    if (zap(hero, target, new Choice(null, wand, aim, 0f)) != Action.NONE) {
+                        return Action.STARTED;
+                    }
                 }
             }
         }
         boolean regeneratingLasher = target instanceof RotLasher
                 && !Dungeon.level.adjacent(hero.pos, target.pos);
-        Choice wand = bestWand(hero, target, equipment);
+        Choice wand = bestWand(hero, target, equipment, aimSearch);
         if (regeneratingLasher && wand != null && !outpacesLasherHealing(wand.damage, target.HP)) {
             wand = null;
         }
         if (BlastAutoPlay.highEvasion(hero, target) && wand != null) {
+            aimSearch.clear();
             Action action = zap(hero, target, wand);
             if (action != Action.NONE) return action;
             wand = null;
         }
 
-        Choice missile = bestMissile(hero, target, equipment);
+        Choice missile = bestMissile(hero, target, equipment, aimSearch);
         if (regeneratingLasher && missile != null
                 && !outpacesLasherHealing(missile.damage - ROT_LASHER_AVERAGE_ARMOR, target.HP)) {
             BlastLog.debug("auto-combat target=RotLasher@" + target.pos
@@ -208,10 +222,13 @@ final class BlastAutoCombat {
                 && hero.buff(MagicImmune.class) == null) {
             for (Wand candidate : equipment.wands(hero)) {
                 if (!(candidate instanceof WandOfFrost)) continue;
-                Choice frost = evaluateWand(hero, target, candidate, null);
-                if (frost != null && zap(hero, target, frost) != Action.NONE) {
-                    BlastLog.debug("auto-crystal-mimic action=slow target=" + target.pos);
-                    return Action.STARTED;
+                Choice frost = evaluateWand(hero, target, candidate, null, aimSearch);
+                if (frost != null) {
+                    aimSearch.clear();
+                    if (zap(hero, target, frost) != Action.NONE) {
+                        BlastLog.debug("auto-crystal-mimic action=slow target=" + target.pos);
+                        return Action.STARTED;
+                    }
                 }
             }
         }
@@ -242,18 +259,23 @@ final class BlastAutoCombat {
     }
 
     static Action approachTarget(Hero hero, Mob target, boolean[] safe, int[] distances) {
-        Action bomb = approachBombRange(hero, target, safe, distances);
-        if (bomb != Action.NONE) return bomb;
-        int destination = BlastAutoPlay.nearCell(hero.pos, target.pos, safe, distances);
-        if (destination < 0 || distances[destination] <= 0
-                || distances[destination] == Integer.MAX_VALUE) return Action.NONE;
-        int step = BlastAutoPlay.firstStep(destination, safe, distances);
-        BlastAutoPlay.rememberCombatTarget(target);
-        hero.curAction = new HeroAction.Move(step);
-        if (target instanceof RotLasher) {
-            BlastLog.debug("auto-combat target=RotLasher@" + target.pos + " action=approach to=" + step);
+        long profileStart = BlastPerformance.start();
+        try {
+            Action bomb = approachBombRange(hero, target, safe, distances);
+            if (bomb != Action.NONE) return bomb;
+            int destination = BlastAutoPlay.nearCell(hero.pos, target.pos, safe, distances);
+            if (destination < 0 || distances[destination] <= 0
+                    || distances[destination] == Integer.MAX_VALUE) return Action.NONE;
+            int step = BlastAutoPlay.firstStep(destination, safe, distances);
+            BlastAutoPlay.rememberCombatTarget(target);
+            hero.curAction = new HeroAction.Move(step);
+            if (target instanceof RotLasher) {
+                BlastLog.debug("auto-combat target=RotLasher@" + target.pos + " action=approach to=" + step);
+            }
+            return Action.QUEUED;
+        } finally {
+            BlastPerformance.end("combat-approach", profileStart);
         }
-        return Action.QUEUED;
     }
 
     private static Action approachBombRange(Hero hero, Mob target,
@@ -270,19 +292,24 @@ final class BlastAutoCombat {
     }
 
     static ArrayList<Mob> enemies(Hero hero) {
-        ArrayList<Mob> targets = new ArrayList<>();
-        for (Mob mob : Dungeon.level.mobs) {
-            if (canTarget(hero, mob)) targets.add(mob);
+        long profileStart = BlastPerformance.start();
+        try {
+            ArrayList<Mob> targets = new ArrayList<>();
+            for (Mob mob : Dungeon.level.mobs) {
+                if (canTarget(hero, mob)) targets.add(mob);
+            }
+            targets.sort(Comparator.comparing((Mob mob) -> !hero.fieldOfView[mob.pos])
+                    .thenComparing(mob -> !(mob instanceof CrystalMimic))
+                    .thenComparingInt(mob -> BlastAutoPlay.combatPriority(mob,
+                            !BlastAutoSacrifice.isRangedEnemy(mob.getClass())
+                            && Dungeon.level.adjacent(hero.pos, mob.pos)
+                            && mob.state == mob.HUNTING && mob.isTargeting(hero)))
+                    .thenComparingInt(mob -> mob instanceof RotHeart ? 0 : 1)
+                    .thenComparingInt(mob -> Dungeon.level.distance(hero.pos, mob.pos)));
+            return targets;
+        } finally {
+            BlastPerformance.end("combat-target-list", profileStart);
         }
-        targets.sort(Comparator.comparing((Mob mob) -> !hero.fieldOfView[mob.pos])
-                .thenComparing(mob -> !(mob instanceof CrystalMimic))
-                .thenComparingInt(mob -> BlastAutoPlay.combatPriority(mob,
-                        !BlastAutoSacrifice.isRangedEnemy(mob.getClass())
-                        && Dungeon.level.adjacent(hero.pos, mob.pos)
-                        && mob.state == mob.HUNTING && mob.isTargeting(hero)))
-                .thenComparingInt(mob -> mob instanceof RotHeart ? 0 : 1)
-                .thenComparingInt(mob -> Dungeon.level.distance(hero.pos, mob.pos)));
-        return targets;
     }
 
     private static boolean canTarget(Hero hero, Mob mob) {
@@ -354,37 +381,47 @@ final class BlastAutoCombat {
         return a.damage >= b.damage ? a : b;
     }
 
-    private static Choice bestMissile(Hero hero, Mob target, CombatEquipment equipment) {
-        if (hero.belongings.lostInventory() || hero.pos == target.pos) return null;
-        Choice best = null;
-        // Spirit arrows can keep a regenerating lasher alive indefinitely.
-        if (equipment.arrow != null && hero.fieldOfView[target.pos] && !(target instanceof RotLasher)) {
-            float damage = weaponCollateralSafe(hero, target, equipment.arrow, true)
-                    ? physicalDamage(hero, target, equipment.arrow, equipment.bow) : 0f;
-            if (damage > 0f) {
-                int aim = QuickSlotButton.autoAim(target, equipment.arrow);
-                if (aim >= 0) best = new Choice(equipment.arrow, null, aim, damage);
+    private static Choice bestMissile(Hero hero, Mob target, CombatEquipment equipment, BlastAutoAim aimSearch) {
+        long profileStart = BlastPerformance.start();
+        try {
+            if (hero.belongings.lostInventory() || hero.pos == target.pos) return null;
+            Choice best = null;
+            // Spirit arrows can keep a regenerating lasher alive indefinitely.
+            if (equipment.arrow != null && hero.fieldOfView[target.pos] && !(target instanceof RotLasher)) {
+                float damage = weaponCollateralSafe(hero, target, equipment.arrow, true)
+                        ? physicalDamage(hero, target, equipment.arrow, equipment.bow) : 0f;
+                if (damage > 0f) {
+                    int aim = aimSearch.find(equipment.arrow);
+                    if (aim >= 0) best = new Choice(equipment.arrow, null, aim, damage);
+                }
             }
-        }
-        for (MissileWeapon weapon : equipment.missiles(hero)) {
-            if (!hero.belongings.backpack.contains(weapon) || weapon.quantity() <= 0) continue;
-            float damage = weaponCollateralSafe(hero, target, weapon, true)
-                    ? physicalDamage(hero, target, weapon, weapon) : 0f;
-            if (damage > 0f && (best == null || damage > best.damage)) {
-                int aim = QuickSlotButton.autoAim(target, weapon);
-                if (aim >= 0) best = new Choice(weapon, null, aim, damage);
+            for (MissileWeapon weapon : equipment.missiles(hero)) {
+                if (!hero.belongings.backpack.contains(weapon) || weapon.quantity() <= 0) continue;
+                float damage = weaponCollateralSafe(hero, target, weapon, true)
+                        ? physicalDamage(hero, target, weapon, weapon) : 0f;
+                if (damage > 0f && (best == null || damage > best.damage)) {
+                    int aim = aimSearch.find(weapon);
+                    if (aim >= 0) best = new Choice(weapon, null, aim, damage);
+                }
             }
+            return best;
+        } finally {
+            BlastPerformance.end("combat-missile-scoring", profileStart);
         }
-        return best;
     }
 
-    private static Choice bestWand(Hero hero, Mob target, CombatEquipment equipment) {
-        if (hero.buff(MagicImmune.class) != null || hero.pos == target.pos) return null;
-        Choice best = null;
-        for (Wand wand : equipment.wands(hero)) {
-            best = evaluateWand(hero, target, wand, best);
+    private static Choice bestWand(Hero hero, Mob target, CombatEquipment equipment, BlastAutoAim aimSearch) {
+        long profileStart = BlastPerformance.start();
+        try {
+            if (hero.buff(MagicImmune.class) != null || hero.pos == target.pos) return null;
+            Choice best = null;
+            for (Wand wand : equipment.wands(hero)) {
+                best = evaluateWand(hero, target, wand, best, aimSearch);
+            }
+            return best;
+        } finally {
+            BlastPerformance.end("combat-wand-scoring", profileStart);
         }
-        return best;
     }
 
     static boolean supportsWand(Wand wand) {
@@ -401,16 +438,17 @@ final class BlastAutoCombat {
                 || wand instanceof WandOfLivingEarth || wand instanceof WandOfFireblast);
     }
 
-    private static Choice evaluateWand(Hero hero, Mob target, Wand wand, Choice best) {
+    private static Choice evaluateWand(Hero hero, Mob target, Wand wand, Choice best, BlastAutoAim aimSearch) {
         if (wand == null || !wand.blastAutoCanZap(hero)) return best;
 
         int aim;
         float damage;
         if (wand instanceof WandOfCorrosion) {
-            if (!corrosionSafe(hero, target)) return best;
-            aim = QuickSlotButton.autoAim(target, wand);
             // Conservative estimate of two damage ticks, not the whole gas lifetime.
             damage = 2f * Math.max(1, 2 + wand.buffedLvl());
+            if (best != null && damage <= best.damage) return best;
+            if (!corrosionSafe(hero, target)) return best;
+            aim = aimSearch.find(wand);
         } else if (isDamageWand(wand)) {
             // Transfusion heals charmed targets even when they are undead.
             if (wand instanceof WandOfTransfusion && (!target.properties().contains(Char.Property.UNDEAD)
@@ -420,6 +458,11 @@ final class BlastAutoCombat {
             WandEmpower empower = hero.buff(WandEmpower.class);
             if (empower != null) damage += empower.dmgBoost;
 
+            // No supported damage wand can increase its estimate beyond this
+            // bound. Preserve the earlier candidate on equal damage.
+            float upperBound = wand instanceof WandOfPrismaticLight ? damage * 1.333f : damage;
+            if (best != null && upperBound <= best.damage) return best;
+
             if (wand instanceof WandOfDisintegration) {
                 // A piercing beam does not stop at its victim.
                 aim = target.pos;
@@ -428,7 +471,7 @@ final class BlastAutoCombat {
                 aim = target.pos;
                 if (!BlastAutoWands.fireSafe(hero, target, (WandOfFireblast) wand)) return best;
             } else {
-                aim = QuickSlotButton.autoAim(target, wand);
+                aim = aimSearch.find(wand);
                 if (aim < 0) return best;
                 if (wand instanceof WandOfBlastWave
                         && !blastWaveSafe(hero, target, wand, aim)) return best;
