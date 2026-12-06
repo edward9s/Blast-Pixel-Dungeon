@@ -173,8 +173,8 @@ final class BlastAutoAlchemy {
         if ((potKnown || toolkitReady) && Dungeon.isChallenged(Challenges.NO_HEALING)
                 && energizeBlockedHealing(hero)) return true;
 
-        if (allowToolkitSwap && (BlastAutoTrinkets.brew(hero, potKnown, toolkit)
-                || clearBackpack(hero, potKnown, toolkit))) return true;
+        if (allowToolkitSwap && BlastAutoTrinkets.brew(hero, potKnown, toolkit)) return true;
+        if (clearBackpack(hero, potKnown, toolkit)) return true;
 
         if ((potKnown || toolkitReady) && (energize(hero, hero.belongings.getItem(BlastPhasePotion.class))
                 || energize(hero, hero.belongings.getItem(BlastBombproofScroll.class)))) return true;
@@ -326,28 +326,25 @@ final class BlastAutoAlchemy {
     private static boolean clearBackpack(Hero hero, boolean potKnown, AlchemistsToolkit toolkit) {
         Bag backpack = hero.belongings.backpack;
         if (backpack.items.size() < backpack.capacity() || hero.belongings.lostInventory()) return false;
-        boolean early = BlastAutoChasmDisposal.earlyInventory(hero);
-        boolean noHolder = hero.belongings.getItem(ScrollHolder.class) == null;
-        Potion potion = BlastAutoEquipment.potionForSpace(hero);
-        if (early && hero.belongings.getItem(PotionBandolier.class) == null
-                && potion != null && potion.energyVal() > 0) {
-            if (!potKnown && prepareToolkit(hero, toolkit)) return true;
-            return energize(hero, potion);
+        // Each specialized bag controls only its own space-management recipe.
+        if (hero.belongings.getItem(PotionBandolier.class) == null) {
+            Potion potion = BlastAutoEquipment.potionForSpace(hero);
+            if (potion != null && potion.energyVal() > 0) {
+                if (!potKnown && prepareToolkit(hero, toolkit)) return true;
+                return energize(hero, potion);
+            }
         }
+        if (hero.belongings.getItem(ScrollHolder.class) != null) return false;
         Scroll scroll = null;
         for (Item item : backpack.items) {
             if (!(item instanceof Scroll) || item instanceof ScrollOfUpgrade
-                    || (!(early && noHolder) && (item instanceof ScrollOfTransmutation
-                        || item instanceof ScrollOfRemoveCurse))
                     || item.quantity() <= 0 || Dungeon.quickslot.contains(item)) continue;
             Runestone output = STONE.outputFor((Scroll) item);
             if (output != null && fitsWithoutMainSlot(backpack, output)
                     && (scroll == null || item.quantity() < scroll.quantity())) scroll = (Scroll) item;
         }
-        if (scroll != null) potion = null;
-        if (scroll == null && (potion == null || potion.energyVal() <= 0)) return false;
+        if (scroll == null) return false;
         if (!potKnown && prepareToolkit(hero, toolkit)) return true;
-        if (scroll == null) return energize(hero, potion);
 
         int quantity = scroll.quantity();
         Item result = STONE.brew(ingredients(scroll));
