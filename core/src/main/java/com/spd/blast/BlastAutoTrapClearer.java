@@ -1171,6 +1171,14 @@ final class BlastAutoTrapClearer {
                         candidate -> candidate.isEquipped(hero) || Dungeon.quickslot.contains(candidate));
             }
         }
+        // Cold does not destroy a stylus, and it can also hold a nearby door open.
+        if (!bestCorrosion && !aimedOnly && item == null && coldTrap(chosen)
+                && !hero.belongings.lostInventory()) {
+            Heap heap = level.heaps.get(bestTarget);
+            Stylus stylus = hero.belongings.getItem(Stylus.class);
+            if ((heap == null || heap.type == Heap.Type.HEAP) && stylus != null
+                    && stylus.quantity() > 0 && !Dungeon.quickslot.contains(stylus)) item = stylus;
+        }
         boolean noThrowable = !bestCorrosion && (item == null || item.quantity() <= 0);
         if (!aimedOnly && (noThrowable || chosen.getClass() == PitfallTrap.class
                 || chosen.getClass() == StormTrap.class)) {
