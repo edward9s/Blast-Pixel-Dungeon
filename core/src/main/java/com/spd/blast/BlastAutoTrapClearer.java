@@ -995,14 +995,13 @@ final class BlastAutoTrapClearer {
     }
 
     /** Test whether the trapped route leads to currently inaccessible ground. */
-    private static boolean opensBlockedGround(Hero hero, Level level, int trapCell, int stand,
-                                               int[] distances, Blob[] hazards, boolean[] barriers) {
-        boolean[] seen = new boolean[level.length()];
-        int[] queue = new int[level.length()];
+    private static boolean opensBlockedGround(Hero hero, Level level, int trapCell,
+                                               int[] distances, Blob[] hazards, boolean[] barriers,
+                                               boolean[] seen, int[] queue) {
+        Arrays.fill(seen, false);
         int head = 0, tail = 1;
         queue[0] = trapCell;
         seen[trapCell] = true;
-        seen[stand] = true;
         while (head < tail) {
             int cell = queue[head++];
             for (int offset : PathFinder.NEIGHBOURS8) {
@@ -1027,20 +1026,33 @@ final class BlastAutoTrapClearer {
         if (!BlastSettings.autoClear() || hero.rooted || hero.flying) return Action.NONE;
         Level level = Dungeon.level;
         int bestStand = -1, bestTrap = -1, shortest = Integer.MAX_VALUE;
+        boolean[] seen = null;
+        int[] queue = null;
         for (Trap trap : level.traps.valueList()) {
             int cell = trap.pos;
             if (!lastResortTrap(trap) || !canDouse(trap, level.map[cell])
                     || !(level.visited[cell] || level.mapped[cell] || hero.fieldOfView[cell])
                     || !crossingCell(hero, level, cell, hazards, barriers)) continue;
+            int approach = -1;
+            int approachDistance = shortest;
             for (int offset : PathFinder.NEIGHBOURS8) {
                 int stand = cell + offset;
-                if (!level.insideMap(stand) || !safe[stand] || distances[stand] >= shortest
+                if (!level.insideMap(stand) || !safe[stand] || distances[stand] >= approachDistance
                         || !landingCell(hero, level, stand, hazards, barriers)) continue;
-                if (!opensBlockedGround(hero, level, cell, stand, distances, hazards, barriers)) continue;
-                bestStand = stand;
-                bestTrap = cell;
-                shortest = distances[stand];
+                approach = stand;
+                approachDistance = distances[stand];
             }
+            if (approach < 0) continue;
+            // All valid approach cells are already reachable. The blocked-ground
+            // result is independent of which approach is selected.
+            if (seen == null) {
+                seen = new boolean[level.length()];
+                queue = new int[level.length()];
+            }
+            if (!opensBlockedGround(hero, level, cell, distances, hazards, barriers, seen, queue)) continue;
+            bestStand = approach;
+            bestTrap = cell;
+            shortest = approachDistance;
         }
         if (bestStand < 0) return Action.NONE;
         if (bestStand != hero.pos) {
