@@ -1455,7 +1455,46 @@ public final class BlastAutoPlay {
             idleDistances = navigationDistances(hero.pos, roamSafe, roamDistances, idleSafe);
         }
         debugDecision = "roam";
-        int step = roamStep(hero, idleSafe, idleDistances);
+        int step;
+        if (BlastSettings.autoClear() && safeToUseItem && Dungeon.branch == 0
+                && Dungeon.level instanceof com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel
+                && !Dungeon.level.locked && !BlastAutoClear.returning(hero)) {
+            Level level = Dungeon.level;
+            int frontier = roaming.chooseFrontier(hero.pos, level.width(), idleSafe, idleDistances,
+                    level.visited, level.visited, hero.fieldOfView, level.solid);
+            if (frontier >= 0) {
+                step = firstStep(frontier, idleSafe, idleDistances);
+            } else {
+                // Check the unfiltered navigation map too: a temporary progress-guard
+                // exclusion must not be mistaken for exhausted exploration.
+                int rawFrontier = roaming.chooseFrontier(hero.pos, level.width(), safe, distances,
+                        level.visited, level.visited, hero.fieldOfView, level.solid);
+                boolean activeHazard = false;
+                for (Blob hazard : hazards) {
+                    if (hazard != null) {
+                        activeHazard = true;
+                        break;
+                    }
+                }
+                if (rawFrontier < 0 && !activeHazard) {
+                    boolean[] travelSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.TRAVEL);
+                    int[] travelDistances = navigationDistances(hero.pos, safe, distances, travelSafe);
+                    BlastAutoClear.Action action = BlastAutoClear.chooseAction(hero,
+                            travelSafe, travelDistances, true);
+                    if (action != BlastAutoClear.Action.NONE && action != BlastAutoClear.Action.SHOP_BLOCKED) {
+                        roaming.clearDestination();
+                        debugDecision = action == BlastAutoClear.Action.FALL ? "auto-clear-fall"
+                                : action == BlastAutoClear.Action.SHOP ? "auto-clear-shop" : "auto-clear-exhausted";
+                        progress.intent(BlastAutoProgressGuard.Intent.TRAVEL);
+                        return action == BlastAutoClear.Action.FALL
+                                || (action == BlastAutoClear.Action.SHOP && hero.curAction == null);
+                    }
+                }
+                step = roamStep(hero, idleSafe, idleDistances);
+            }
+        } else {
+            step = roamStep(hero, idleSafe, idleDistances);
+        }
         if (safeToUseItem && step >= 0
                 && BlastAutoMobility.shortcut(hero, roaming.destination(), idleSafe, idleDistances)) {
             debugDecision = "artifact-shortcut";
