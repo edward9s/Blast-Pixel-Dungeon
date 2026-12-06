@@ -128,6 +128,7 @@ final class BlastAutoClearGear {
     }
 
     static ScrollOfRemoveCurse removeCurseScroll(Hero hero) {
+        // The real item class is sufficient; identification is not required.
         ScrollOfRemoveCurse scroll = hero.belongings.getItem(ScrollOfRemoveCurse.class);
         return scroll != null && scroll.quantity() > 0 ? scroll : null;
     }
@@ -140,6 +141,14 @@ final class BlastAutoClearGear {
     }
 
     static boolean cleanse(Hero hero) {
+        return cleanse(hero, false);
+    }
+
+    static boolean cleanseArtifacts(Hero hero) {
+        return cleanse(hero, true);
+    }
+
+    private static boolean cleanse(Hero hero, boolean artifactsOnly) {
         if (hero.belongings.lostInventory() || hero.buff(Blindness.class) != null
                 || hero.buff(MagicImmune.class) != null) return false;
         ScrollOfRemoveCurse scroll = removeCurseScroll(hero);
@@ -148,6 +157,7 @@ final class BlastAutoClearGear {
         Item target = null;
         int bestPriority = 0;
         for (Item item : hero.belongings) {
+            if (artifactsOnly && !(item instanceof Artifact)) continue;
             int priority = cleansePriority(hero, item);
             if (priority > bestPriority || (priority > 0 && priority == bestPriority
                     && item instanceof Ring && target instanceof Ring
