@@ -698,8 +698,11 @@ public final class BlastAutoPlay {
         }
         HeroAction action = hero.curAction;
         if (!(action instanceof HeroAction.PickUp) && !"vault-timed-wait".equals(debugDecision)
-                && !"vault-wait".equals(debugDecision)) {
+                && !"vault-wait".equals(debugDecision)
+                && !"movement-cycle-wait".equals(debugDecision)) {
             progress.record(hero.pos, action instanceof HeroAction.Move ? action.dst : -1, debugDecision);
+        } else {
+            progress.preserveHistory();
         }
         if (action instanceof HeroAction.Move && BlastSettings.debugLog()) {
             BlastAutoToxicRoom.logDoorMove(hero.pos, action.dst, debugDecision);
@@ -1499,7 +1502,7 @@ public final class BlastAutoPlay {
                 return quest == BlastAutoQuests.Action.USE;
             }
             // A temporary cycle exclusion must not make a floor look exhausted.
-            BlastAutoClear.Action clearAction = safe == tacticalSafe
+            BlastAutoClear.Action clearAction = !progress.cycleActive(hero.pos)
                     ? BlastAutoClear.chooseAction(hero, travelSafe, travelDistances)
                     : BlastAutoClear.Action.NONE;
             // Keep the current patrol route while the next required trade is blocked.
@@ -1588,7 +1591,7 @@ public final class BlastAutoPlay {
                         return false;
                     }
                 }
-                if (rawFrontier < 0 && !activeHazard && safe == tacticalSafe) {
+                if (rawFrontier < 0 && !activeHazard && !progress.cycleActive(hero.pos)) {
                     boolean[] travelSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.TRAVEL);
                     int[] travelDistances = navigationDistances(hero.pos, safe, distances, travelSafe);
                     BlastAutoClear.Action action = BlastAutoClear.chooseAction(hero,
@@ -1623,7 +1626,8 @@ public final class BlastAutoPlay {
             progress.intent(BlastAutoProgressGuard.Intent.ROAM);
             hero.curAction = new HeroAction.Move(step);
         } else {
-            boolean[] stagingSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.VAULT);
+            boolean[] stagingSafe = Dungeon.level instanceof VaultLevel
+                    ? progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.VAULT) : safe;
             int[] stagingDistances = navigationDistances(hero.pos, safe, distances, stagingSafe);
             int staging = BlastAutoVault.stagingCell(hero, Dungeon.level, stagingSafe, stagingDistances);
             if (staging >= 0 && !hero.rooted) {
@@ -1641,6 +1645,13 @@ public final class BlastAutoPlay {
             // If electricity blocks all remaining exploration, let the field expire.
             if (BlastAutoEnvironment.activeElectricity(hazards) != null) {
                 debugDecision = "electricity-wait";
+                hero.spendAndNext(Actor.TICK);
+                return true;
+            }
+            // The exclusion is temporary. If it cuts the only route, wait for
+            // the bounded retry rather than stopping auto-play or leaving the floor.
+            if (progress.cycleActive(hero.pos)) {
+                debugDecision = "movement-cycle-wait";
                 hero.spendAndNext(Actor.TICK);
                 return true;
             }
