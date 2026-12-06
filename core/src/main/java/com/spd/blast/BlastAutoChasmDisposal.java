@@ -62,6 +62,7 @@ final class BlastAutoChasmDisposal {
             return Action.NONE;
         }
         Action action = throwOrMove(hero, safe, distances, spare, false);
+        if (action == Action.NONE) action = sendDown(hero, spare);
         earlyClearing = action != Action.NONE;
         return action;
     }
@@ -86,19 +87,17 @@ final class BlastAutoChasmDisposal {
         return best;
     }
 
-    /** Last resort when there is no reachable chasm. Use the native ground drop. */
-    static boolean discardFoodIfFull(Hero hero) {
+    /** Use the same saved next-floor queue as native chasm drops. */
+    private static Action sendDown(Hero hero, Item item) {
+        if (!earlyInventory(hero) || !canThrow(hero)) return Action.NONE;
         Bag backpack = hero.belongings.backpack;
-        if (backpack.items.size() < backpack.capacity() || !canThrow(hero)) return false;
-        Item food = earlyFood(hero);
-        Level level = Dungeon.level;
-        if (food == null || level.heaps.get(hero.pos) != null
-                || level.traps.get(hero.pos) != null || level.plants.get(hero.pos) != null) return false;
-        if (BlastAutoEquipment.sellSpares(hero, null)) return true;
-        BlastAutoPickup.discardFood(hero, food);
-        BlastLog.debug("auto-gear action=discard-food item=" + food.getClass().getSimpleName());
-        food.doDrop(hero);
-        return true;
+        if (!backpack.items.contains(item) || item.quantity() <= 0 || item.isEquipped(hero)
+                || Dungeon.quickslot.contains(item)) throw new IllegalStateException("Invalid deferred item");
+        Dungeon.dropToChasm(item.detachAll(backpack));
+        BlastLog.debug("auto-gear action=send-next-floor item=" + item.getClass().getSimpleName()
+                + " quantity=" + item.quantity() + " depth=" + (Dungeon.depth + 1));
+        hero.spendAndNext(Actor.TICK);
+        return Action.THROW;
     }
 
     private static boolean canThrow(Hero hero) {
@@ -113,11 +112,26 @@ final class BlastAutoChasmDisposal {
         if ((!clearing && !full) || !canThrow(hero)) return Action.NONE;
 
         Item spare = full ? earlyUpgrade(hero) : null;
-        if (spare != null) return throwOrMove(hero, safe, distances, spare, false);
+        if (spare != null) {
+            Action action = throwOrMove(hero, safe, distances, spare, false);
+            return action == Action.NONE ? sendDown(hero, spare) : action;
+        }
         spare = BlastAutoEquipment.spareForChasm(hero);
-        if (spare == null && full) spare = earlyFood(hero);
+        if (spare != null) {
+            Action action = throwOrMove(hero, safe, distances, spare, true);
+            if (action == Action.NONE && full && earlyInventory(hero)
+                    && !(spare instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion))
+                action = sendDown(hero, spare);
+            if (action == Action.THROW) clearing = true;
+            if (action != Action.NONE) return action;
+        }
+        spare = full ? earlyFood(hero) : null;
         if (spare == null) return skip("no-eligible-spare");
         Action action = throwOrMove(hero, safe, distances, spare, true);
+        if (action == Action.NONE) {
+            if (BlastAutoEquipment.sellSpares(hero, null)) return Action.SELL;
+            action = sendDown(hero, spare);
+        }
         if (action == Action.THROW && !(spare instanceof Food)) clearing = true;
         return action;
     }
