@@ -1384,6 +1384,10 @@ public final class BlastAutoPlay {
         debugDecision = "trap";
         BlastAutoTrapClearer.Action trapAction =
                 BlastAutoTrapClearer.chooseAction(hero, idleSafe, idleDistances);
+        if (trapAction == BlastAutoTrapClearer.Action.NONE && safeToUseItem) {
+            trapAction = BlastAutoTrapClearer.choosePurityAction(hero, idleSafe, idleDistances,
+                    hazards, specialBarriers);
+        }
         if (trapAction != BlastAutoTrapClearer.Action.NONE) {
             roaming.clearDestination();
             if (trapAction == BlastAutoTrapClearer.Action.MOVE) {
