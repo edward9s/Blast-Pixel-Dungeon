@@ -18,7 +18,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
-import com.shatteredpixel.shatteredpixeldungeon.items.quest.DarkGold;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.DwarfToken;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.EscapeCrystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.ImpStatue;
@@ -128,11 +127,14 @@ public final class BlastAutoQuests {
     }
 
     public static boolean miningFinished(Hero hero) {
-        DarkGold gold = hero.belongings.getItem(DarkGold.class);
-        return Dungeon.level instanceof MiningLevel && BlastAutoBlacksmith.active()
-                && Blacksmith.Quest.bossBeaten() && BlastAutoBlacksmith.goldCollected()
-                && gold != null && gold.quantity() >= 40
+        return BlastAutoBlacksmith.active() && Blacksmith.Quest.bossBeaten()
+                && BlastAutoBlacksmith.fullReward(hero)
                 && hero.belongings.getItem(Pickaxe.class) != null;
+    }
+
+    static boolean miningReturnTransition(LevelTransition transition) {
+        return transition.destDepth == Dungeon.depth && transition.destBranch == 0
+                && transition.type == LevelTransition.Type.BRANCH_ENTRANCE;
     }
 
     static Action chooseTravel(Hero hero, boolean[] safe, int[] distances) {
@@ -157,10 +159,9 @@ public final class BlastAutoQuests {
         int goal = -1;
         int shortest = Integer.MAX_VALUE;
         for (LevelTransition transition : level.transitions) {
-            if (transition.destDepth != Dungeon.depth
-                    || transition.destBranch != (mining ? 0 : 1)
-                    || transition.type != (mining ? LevelTransition.Type.BRANCH_ENTRANCE
-                                                   : LevelTransition.Type.BRANCH_EXIT)) continue;
+            if (mining ? !miningReturnTransition(transition)
+                    : transition.destDepth != Dungeon.depth || transition.destBranch != 1
+                        || transition.type != LevelTransition.Type.BRANCH_EXIT) continue;
             int cell = transition.cell();
             if (level.insideMap(cell) && level.passable[cell] && safe[cell]
                     && distances[cell] < shortest) {
