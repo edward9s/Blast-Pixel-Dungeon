@@ -128,6 +128,7 @@ public final class BlastAutoPickupTest {
         };
         level.setSize(7, 7);
         level.heaps = new SparseArray<>();
+        level.traps = new SparseArray<>();
         Hero hero = Dungeon.hero = new Hero();
         hero.pos = 24;
         hero.fieldOfView = level.heroFOV;
@@ -160,8 +161,25 @@ public final class BlastAutoPickupTest {
             throw new AssertionError("A lit bomb must not attract auto-pickup");
         }
 
+        BlastAutoGoal carried = BlastAutoPickup.findGoal(hero, safe, distances, BLAST_INSTANT, null, null);
+        PotionOfHealing other = new PotionOfHealing();
+        potions.items.addFirst(other);
+        if (BlastAutoPickup.findGoal(hero, safe, distances, BLAST_INSTANT, carried, null) != carried) {
+            throw new AssertionError("Another eligible item on top must not replace the retained item");
+        }
+
         bombs.items.clear();
-        bombs.items.add(new TengusMask());
+        TengusMask mask = new TengusMask();
+        bombs.items.add(mask);
+        if (BlastAutoPickup.findGoal(hero, safe, distances, BLAST_INSTANT, carried, null).item != mask) {
+            throw new AssertionError("A progression pickup must preempt ordinary retained loot");
+        }
+        bombs.items.clear();
+        potions.items.remove(carried.item);
+        if (BlastAutoPickup.findGoal(hero, safe, distances, BLAST_INSTANT, carried, null).item != other) {
+            throw new AssertionError("The retained item must be forgotten when it disappears");
+        }
+        bombs.items.add(mask);
         if (!BlastAutoPickup.chooseAction(hero, safe, distances, BLAST_INSTANT)
                 || !(hero.curAction instanceof HeroAction.Move) || hero.curAction.dst != hero.pos - 1) {
             throw new AssertionError("Progression rewards must precede closer ordinary loot");

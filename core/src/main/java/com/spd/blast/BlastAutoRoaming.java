@@ -28,6 +28,10 @@ final class BlastAutoRoaming {
         return destination;
     }
 
+    boolean hasFrontier() {
+        return frontierDestination;
+    }
+
     void clearDestination() {
         destination = -1;
         frontierDestination = false;
@@ -60,13 +64,7 @@ final class BlastAutoRoaming {
 
         // Only a topology change reopens frontiers that failed to reveal new ground.
         // Temporary movement failures are owned by BlastAutoProgressGuard.
-        if (exhaustedFrontiers == null) {
-            exhaustedFrontiers = new boolean[length];
-            solidSnapshot = solid.clone();
-        } else if (!Arrays.equals(solidSnapshot, solid)) {
-            Arrays.fill(exhaustedFrontiers, false);
-            System.arraycopy(solid, 0, solidSnapshot, 0, length);
-        }
+        refreshFrontiers(solid);
 
         arrive(position, width, visited, mapped, visible);
 
@@ -238,6 +236,29 @@ final class BlastAutoRoaming {
             }
             return route;
         }
+    }
+
+    boolean pendingFrontier(int cell, int position, int width, boolean[] visited,
+                            boolean[] mapped, boolean[] visible, boolean[] solid) {
+        boolean unknown = hasUnknownNeighbor(cell, width, visited, mapped, visible);
+        if (cell != position && unknown) return true;
+        if (cell == position && unknown) {
+            refreshFrontiers(solid);
+            exhaustedFrontiers[cell] = true;
+        }
+        if (destination == cell) clearDestination();
+        return false;
+    }
+
+    private void refreshFrontiers(boolean[] solid) {
+        if (exhaustedFrontiers == null) {
+            exhaustedFrontiers = new boolean[solid.length];
+            solidSnapshot = solid.clone();
+        } else if (!Arrays.equals(solidSnapshot, solid)) {
+            Arrays.fill(exhaustedFrontiers, false);
+            System.arraycopy(solid, 0, solidSnapshot, 0, solid.length);
+        }
+
     }
 
     private void arrive(int position, int width, boolean[] visited, boolean[] mapped, boolean[] visible) {
