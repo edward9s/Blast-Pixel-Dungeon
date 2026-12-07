@@ -21,7 +21,8 @@ class SacrificeDiscoveryTests(unittest.TestCase):
     def test_active_lure_retains_priority_before_combat(self):
         self.assertLess(PLAY.index("BlastAutoSacrifice.chooseAction(hero"),
                         PLAY.index("BlastAutoCombat.chooseAction(hero"))
-        self.assertIn("return searchOutside(hero, room, safe, distances);", SACRIFICE)
+        self.assertIn("return autoClear ? Action.NONE : searchOutside(hero, room, safe, distances);",
+                      SACRIFICE)
         self.assertIn("return Action.QUEUED;", SACRIFICE)
 
     def test_patrol_uses_completed_room_exclusion_and_progress_guard(self):
@@ -49,7 +50,7 @@ class SacrificeDiscoveryTests(unittest.TestCase):
         self.assertLess(PLAY.index("BlastAutoInteract.chooseAction(hero"),
                         PLAY.index("BlastAutoSacrifice.patrol(hero"))
         self.assertLess(PLAY.index("BlastAutoSacrifice.patrol(hero"),
-                        PLAY.index("int step = roamStep(hero"))
+                        PLAY.index("step = roamStep(hero"))
         self.assertIn('debugDecision = "sacrifice-patrol";', PLAY)
 
 

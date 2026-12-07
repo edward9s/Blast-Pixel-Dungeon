@@ -69,7 +69,7 @@ public final class BlastAutoSacrifice {
      * Uses the existing safe-cell and distance maps. WAIT has already advanced
      * the actor, QUEUED has queued a normal HeroAction; NONE keeps original combat.
      */
-    static Action chooseAction(Hero hero, boolean[] safe, int[] distances) {
+    static Action chooseAction(Hero hero, boolean[] safe, int[] distances, boolean cycling) {
         Level level = Dungeon.level;
         if (currentHero != hero || currentLevel != level) {
             reset();
@@ -155,9 +155,13 @@ public final class BlastAutoSacrifice {
             return Action.QUEUED;
         }
 
-        // A stalled lure changes tactics instead of allowing ordinary attacks.
+        boolean autoClear = BlastSettings.autoClear();
+        if (autoClear && cycling && Actor.now() >= repositionUntil) {
+            pauseLure();
+        }
+        // Auto-clear can make floor progress while an optional lure is stalled.
         if (Actor.now() < repositionUntil) {
-            return searchOutside(hero, room, safe, distances);
+            return autoClear ? Action.NONE : searchOutside(hero, room, safe, distances);
         }
 
         // A following enemy must be brought back regardless of its distance.
@@ -184,8 +188,8 @@ public final class BlastAutoSacrifice {
         if (site < 0) {
             trackedEnemy = null;
             waitingSince = Float.NaN;
-            // If the altar cannot be reached, defend against adjacent attackers.
-            if (immediateMeleeThreat) return Action.NONE;
+            // In auto-clear, explore or use the stairs without hunting for offerings.
+            if (autoClear || immediateMeleeThreat) return Action.NONE;
             Action approach = approachUnengagedEnemy(hero, fire.cur, safe, distances);
             // Without a lure target, let ordinary pickup and interaction run
             // before wandering around the sacrifice room's exterior.
@@ -212,16 +216,20 @@ public final class BlastAutoSacrifice {
         trackedEnemy = target;
         previousDistance = distance;
         if (shouldReposition(Actor.now() - waitingSince, stalledTurns)) {
-            trackedEnemy = null;
-            waitingSince = Float.NaN;
-            repositionUntil = Actor.now() + REPOSITION_TICKS;
-            patrollingOutside = false;
-            outsideRoaming.clearDestination();
-            return searchOutside(hero, room, safe, distances);
+            pauseLure();
+            return autoClear ? Action.NONE : searchOutside(hero, room, safe, distances);
         }
 
         hero.spendAndNext(Actor.TICK);
         return Action.WAIT;
+    }
+
+    private static void pauseLure() {
+        trackedEnemy = null;
+        waitingSince = Float.NaN;
+        repositionUntil = Actor.now() + REPOSITION_TICKS;
+        patrollingOutside = false;
+        outsideRoaming.clearDestination();
     }
 
     /** Execute a deferred patrol after ordinary floor pickup and interaction. */

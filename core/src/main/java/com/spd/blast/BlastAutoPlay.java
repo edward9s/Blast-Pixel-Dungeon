@@ -970,7 +970,8 @@ public final class BlastAutoPlay {
         // Keep sacrificial-fire luring ahead of bomb attacks on other enemies.
         BlastPerformance.phase("sacrifice");
         debugDecision = "sacrifice";
-        BlastAutoSacrifice.Action sacrifice = BlastAutoSacrifice.chooseAction(hero, safe, distances);
+        BlastAutoSacrifice.Action sacrifice = BlastAutoSacrifice.chooseAction(hero,
+                safe, distances, progress.cycleActive(hero.pos));
         if (sacrifice == BlastAutoSacrifice.Action.WAIT) return true;
         if (sacrifice == BlastAutoSacrifice.Action.QUEUED) return false;
 

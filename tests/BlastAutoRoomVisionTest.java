@@ -4,6 +4,7 @@ import com.badlogic.gdx.Preferences;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.VaultFlameTraps;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BlobImmunity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -13,6 +14,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Guard;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultLaser;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultSentry;
@@ -39,6 +41,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.HallsLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.VaultFinalRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.treasure.VaultFlamesTreasureRoom;
@@ -48,6 +51,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretHoardR
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretSummoningRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.CrystalChoiceRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SacrificeRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.TrapsRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.EmptyRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisintegrationTrap;
@@ -787,6 +791,56 @@ public final class BlastAutoRoomVisionTest {
         BlastSettings.setAutoClear(false);
     }
 
+    private static void sacrificeAllowsDescent() {
+        Dungeon.depth = 8;
+        Dungeon.branch = 0;
+        Level level = new Hall(new SacrificeRoom());
+        Hero hero = hero(level, TREASURE);
+        BlastAutoPlay.restorePause(hero, false);
+        Actor.add(hero);
+        Arrays.fill(level.visited, true);
+        Level.set(TREASURE, Terrain.EXIT, level);
+        level.cleanWalls();
+        level.transitions = new ArrayList<>();
+        level.transitions.add(new LevelTransition(level, TREASURE, LevelTransition.Type.REGULAR_EXIT,
+                9, 0, LevelTransition.Type.REGULAR_ENTRANCE));
+        SacrificialFire fire = new SacrificialFire();
+        int flame = START + 3;
+        fire.seed(level, flame, 14);
+        level.blobs.put(SacrificialFire.class, fire);
+
+        boolean[] passable = level.passable.clone();
+        PathFinder.buildDistanceMap(hero.pos, passable);
+        check(BlastAutoSacrifice.chooseAction(hero, passable, PathFinder.distance, false)
+                        == BlastAutoSacrifice.Action.PATROL,
+                "Ordinary auto-play can still patrol for sacrificial targets");
+        BlastSettings.setAutoClear(true);
+        check(!BlastAutoPlay.chooseAction(hero) && hero.curAction instanceof HeroAction.LvlTransition
+                        && hero.curAction.dst == TREASURE,
+                "An unfinished optional sacrifice does not keep a cleared floor occupied");
+
+        hero.pos = START;
+        Guard enemy = new Guard();
+        enemy.pos = START - 1;
+        enemy.aggro(hero);
+        enemy.state = enemy.HUNTING;
+        level.mobs.add(enemy);
+        Actor.add(enemy);
+        hero.fieldOfView[enemy.pos] = true;
+        passable[enemy.pos] = false;
+        PathFinder.buildDistanceMap(hero.pos, passable);
+        check(BlastAutoSacrifice.chooseAction(hero, passable, PathFinder.distance, false)
+                        == BlastAutoSacrifice.Action.QUEUED,
+                "An active pursuer can still be lured to the fire in auto-clear");
+        check(BlastAutoSacrifice.chooseAction(hero, passable, PathFinder.distance, true)
+                        == BlastAutoSacrifice.Action.NONE,
+                "A movement cycle yields to ordinary combat and progression");
+        check(BlastAutoSacrifice.chooseAction(hero, passable, PathFinder.distance, false)
+                        == BlastAutoSacrifice.Action.NONE,
+                "The lure stays deferred after the cycle's cell is left");
+        BlastSettings.setAutoClear(false);
+    }
+
     public static void main(String[] args) throws ReflectiveOperationException {
         Game.version = "test";
         HashMap<String, Object> preferences = new HashMap<>();
@@ -819,6 +873,7 @@ public final class BlastAutoRoomVisionTest {
         crystalRetreat();
         roseGhostSwap();
         returnCorpseDust();
+        sacrificeAllowsDescent();
         System.out.println("BlastAutoRoomVisionTest passed");
     }
 }
