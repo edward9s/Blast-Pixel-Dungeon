@@ -12,6 +12,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Levitation;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Speed;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
@@ -145,8 +146,12 @@ public final class BlastAutoRoomVisionTest {
     }
 
     private static Hero hero(Level level, int position) {
+        return hero(level, position, 1f);
+    }
+
+    private static Hero hero(Level level, int position, float speed) {
         Hero hero = new Hero() {
-            @Override public float speed() { return 1f; }
+            @Override public float speed() { return speed; }
         };
         Dungeon.hero = hero;
         hero.pos = position;
@@ -803,7 +808,7 @@ public final class BlastAutoRoomVisionTest {
                 return START;
             }
         };
-        Hero hero = hero(level, TREASURE);
+        Hero hero = hero(level, TREASURE, 4f);
         BlastAutoPlay.restorePause(hero, false);
         Actor.add(hero);
         Arrays.fill(level.visited, true);
@@ -839,6 +844,7 @@ public final class BlastAutoRoomVisionTest {
         level.mobs.remove(offering);
 
         hero.pos = START;
+        Buff.affect(hero, Speed.class);
         Guard enemy = new Guard();
         enemy.pos = START - 1;
         enemy.aggro(hero);
@@ -853,12 +859,39 @@ public final class BlastAutoRoomVisionTest {
         check(BlastAutoBombAI.findTarget(hero, new Bomb(), false, false, false) == null,
                 "Ordinary bombs do not kill an offering outside the flame");
         check(BlastAutoSacrifice.chooseAction(hero, passable, PathFinder.distance, false)
-                        == BlastAutoSacrifice.Action.QUEUED,
-                "An active pursuer can still be lured to the fire in auto-clear");
-        hero.fieldOfView[enemy.pos] = false;
+                        == BlastAutoSacrifice.Action.QUEUED && hero.curAction.dst == DOOR,
+                "Take the first step while the pursuer is close enough");
+        hero.pos = hero.curAction.dst;
+        hero.spendAndNext(1f / hero.speed());
+        hero.curAction = null;
+        PathFinder.buildDistanceMap(hero.pos, passable);
+        float beforeWait = hero.cooldown();
         check(BlastAutoSacrifice.chooseAction(hero, passable, PathFinder.distance, false)
-                        == BlastAutoSacrifice.Action.QUEUED,
-                "A known pursuer is led toward the fire even when it goes out of view");
+                        == BlastAutoSacrifice.Action.WAIT && hero.curAction == null
+                            && hero.cooldown() == beforeWait + Actor.TICK,
+                "A fast hero waits a full game tick before getting too far ahead");
+
+        hero.fieldOfView[enemy.pos] = false;
+        enemy.clearEnemy();
+        Guard other = new Guard();
+        other.pos = flame + WIDTH;
+        Level.set(other.pos, Terrain.EMPTY, level);
+        hero.fieldOfView[other.pos] = true;
+        other.aggro(hero);
+        level.mobs.add(other);
+        check(BlastAutoSacrifice.chooseAction(hero, passable, PathFinder.distance, false)
+                        == BlastAutoSacrifice.Action.WAIT && hero.curAction == null,
+                "Wait for the same pursuer through a brief loss of sight and aggro");
+        level.mobs.remove(other);
+        passable[enemy.pos] = true;
+        enemy.pos = START;
+        enemy.aggro(hero);
+        hero.fieldOfView[enemy.pos] = true;
+        passable[enemy.pos] = false;
+        PathFinder.buildDistanceMap(hero.pos, passable);
+        check(BlastAutoSacrifice.chooseAction(hero, passable, PathFinder.distance, false)
+                        == BlastAutoSacrifice.Action.QUEUED && hero.curAction.dst == START + 2,
+                "Resume leading when the same enemy closes the gap");
         check(BlastAutoSacrifice.chooseAction(hero, passable, PathFinder.distance, true)
                         == BlastAutoSacrifice.Action.PATROL
                         && BlastAutoSacrifice.patrol(hero, passable, PathFinder.distance, true)

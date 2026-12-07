@@ -38,6 +38,7 @@ public final class BlastAutoSacrifice {
 
     enum Action { NONE, QUEUED, WAIT, PATROL }
 
+    private static final int MAX_LURE_GAP = 2;
     private static final int MAX_STALLED_TURNS = 3;
     private static final float MAX_WAIT_TICKS = 12f;
     private static final float REPOSITION_TICKS = 8f;
@@ -150,8 +151,9 @@ public final class BlastAutoSacrifice {
             return Action.QUEUED;
         }
 
+        boolean paceLure = BlastSettings.autoClear();
         // Give the pursuer time to close the gap before retrying a repeated route.
-        if (cycling && BlastSettings.autoClear()) return Action.PATROL;
+        if (cycling && paceLure) return Action.PATROL;
         if (Actor.now() < repositionUntil) {
             return searchOutside(hero, room, safe, distances);
         }
@@ -169,11 +171,14 @@ public final class BlastAutoSacrifice {
                 if (!eligible(hero, mob)) continue;
                 boolean hunting = mob.state == mob.HUNTING && mob.isTargeting(hero);
                 boolean visible = hero.fieldOfView[mob.pos];
-                if (!visible && (mob != trackedEnemy || !hunting)) continue;
+                boolean tracked = mob == trackedEnemy;
+                if (!visible && !(tracked && (hunting || paceLure))) continue;
                 int enemyCell = visible ? mob.pos : trackedCell;
-                if (!shouldLure(hunting, visible && nearFlame(fire.cur, level.width(), enemyCell))) continue;
+                if (!shouldLure(hunting || (paceLure && tracked),
+                        visible && nearFlame(fire.cur, level.width(), enemyCell))) continue;
+                if (paceLure && target == trackedEnemy && target != null && !tracked) continue;
                 int score = distances[cell] + level.distance(cell, enemyCell);
-                if (score < bestScore) {
+                if (score < bestScore || (paceLure && tracked && target != trackedEnemy)) {
                     bestScore = score;
                     site = cell;
                     target = mob;
@@ -193,20 +198,25 @@ public final class BlastAutoSacrifice {
             return approach != Action.NONE ? approach : Action.PATROL;
         }
 
+        int distance = level.distance(hero.pos, targetCell);
         if (hero.pos != site) {
-            hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(site, safe, distances));
-            trackedEnemy = target;
-            trackedCell = targetCell;
-            stalledTurns = 0;
-            waitingSince = Float.NaN;
-            patrollingOutside = false;
-            outsideRoaming.clearDestination();
-            return Action.QUEUED;
+            int step = BlastAutoPlay.firstStep(site, safe, distances);
+            if (!paceLure || canLead(hero, target, fire.cur, distance, step)) {
+                hero.curAction = new HeroAction.Move(step);
+                trackedEnemy = target;
+                trackedCell = targetCell;
+                stalledTurns = 0;
+                waitingSince = Float.NaN;
+                patrollingOutside = false;
+                outsideRoaming.clearDestination();
+                return Action.QUEUED;
+            }
         }
 
-        if (Float.isNaN(waitingSince)) waitingSince = Actor.now();
-        int distance = level.distance(hero.pos, targetCell);
-        if (trackedEnemy != target || distance < previousDistance) {
+        if (trackedEnemy != target || Float.isNaN(waitingSince)) {
+            waitingSince = Actor.now();
+            stalledTurns = 0;
+        } else if (distance < previousDistance) {
             stalledTurns = 0;
         } else {
             stalledTurns++;
@@ -223,8 +233,18 @@ public final class BlastAutoSacrifice {
             return searchOutside(hero, room, safe, distances);
         }
 
-        hero.spendAndNext(Actor.TICK);
+        if (paceLure) hero.spendAndNextConstant(Actor.TICK);
+        else hero.spendAndNext(Actor.TICK);
         return Action.WAIT;
+    }
+
+    private static boolean canLead(Hero hero, Mob target, int[] flames, int distance, int step) {
+        Level level = Dungeon.level;
+        if (!hero.fieldOfView[target.pos]) return false;
+        if (!shouldLure(target.state == target.HUNTING && target.isTargeting(hero),
+                nearFlame(flames, level.width(), target.pos))) return false;
+        int nextDistance = level.distance(step, target.pos);
+        return nextDistance <= MAX_LURE_GAP || nextDistance < distance;
     }
 
     /** Execute a deferred patrol after ordinary floor pickup and interaction. */
@@ -237,7 +257,7 @@ public final class BlastAutoSacrifice {
             // Floor one has no normal respawns before the amulet. Use the
             // altar's usual spawn distance, with one living offering at a time.
             if (empty ? Dungeon.depth != 1 || currentLevel.spawnMob(4) : cycling) {
-                hero.spendAndNext(Actor.TICK);
+                hero.spendAndNextConstant(Actor.TICK);
                 return Action.WAIT;
             }
         }
