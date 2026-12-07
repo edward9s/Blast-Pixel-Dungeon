@@ -13,6 +13,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.PlateArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Swiftness;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.TengusMask;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
@@ -287,7 +288,7 @@ public final class BlastAutoBackpackSpaceTest {
 
         BlastSettings.setAutoClear(false);
         check(disposal.chooseAction(hero, safe, distances) == BlastAutoChasmDisposal.Action.NONE
-                        && disposal.chooseConsumables(hero, safe, distances) == BlastAutoChasmDisposal.Action.NONE
+                        && disposal.chooseOverflow(hero, safe, distances) == BlastAutoChasmDisposal.Action.NONE
                         && hero.belongings.contains(spare) && hero.belongings.contains(upgrade)
                         && hero.belongings.contains(food) && Dungeon.droppedItems.get(11) == null,
                 "Ordinary auto-play does not transfer items without a chasm");
@@ -297,7 +298,7 @@ public final class BlastAutoBackpackSpaceTest {
                         && Dungeon.droppedItems.get(11).get(0) == spare,
                 "Auto-clear queues the original spare on the next floor");
         floor.fill();
-        check(disposal.chooseConsumables(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
+        check(disposal.chooseOverflow(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
                         && !hero.belongings.contains(upgrade)
                         && Dungeon.droppedItems.get(11).get(1) == upgrade && upgrade.quantity() == 3,
                 "The full upgrade scroll stack is queued intact");
@@ -305,7 +306,7 @@ public final class BlastAutoBackpackSpaceTest {
         backpack.items.remove(backpack.items.size() - 1);
         backpack.items.remove(backpack.items.size() - 1);
         floor.fill(new PotionBandolier(), new ScrollHolder());
-        check(disposal.chooseConsumables(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
+        check(disposal.chooseOverflow(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
                         && !hero.belongings.contains(food)
                         && Dungeon.droppedItems.get(11).get(2) == food && food.quantity() == 2
                         && floor.heaps.get(hero.pos) == null,
@@ -326,8 +327,8 @@ public final class BlastAutoBackpackSpaceTest {
         Food food = new Food();
         food.quantity(3);
         ScrollOfRemoveCurse cleanse = new ScrollOfRemoveCurse();
-        heap.items.add(armor);
         heap.items.add(food);
+        heap.items.add(armor);
         heap.items.add(cleanse);
         floor.heaps.put(heap.pos, heap);
         boolean[] safe = new boolean[floor.length()];
@@ -338,20 +339,106 @@ public final class BlastAutoBackpackSpaceTest {
         BlastAutoChasmDisposal disposal = new BlastAutoChasmDisposal();
 
         BlastSettings.setAutoClear(false);
-        check(disposal.chooseFloorTransfer(hero, safe, distances) == BlastAutoChasmDisposal.Action.NONE,
+        check(disposal.chooseOverflow(hero, safe, distances) == BlastAutoChasmDisposal.Action.NONE,
                 "Ordinary auto-play cannot forward ground loot directly");
         BlastSettings.setAutoClear(true);
-        check(disposal.chooseFloorTransfer(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
+        check(disposal.chooseOverflow(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
                         && Dungeon.droppedItems.get(6).get(0) == armor
                         && armor.trueLevel() == 2 && !heap.items.contains(armor)
                         && !hero.belongings.contains(armor),
                 "A full backpack does not strand gear on the chasm-free fifth floor");
-        check(disposal.chooseFloorTransfer(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
+        check(disposal.chooseOverflow(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
                         && Dungeon.droppedItems.get(6).get(1) == food && food.quantity() == 3,
                 "A blocked food stack is forwarded without pickup");
-        check(disposal.chooseFloorTransfer(hero, safe, distances) == BlastAutoChasmDisposal.Action.NONE
+        check(disposal.chooseOverflow(hero, safe, distances) == BlastAutoChasmDisposal.Action.NONE
                         && heap.items.contains(cleanse),
                 "The fallback does not transfer Remove Curse scrolls");
+    }
+
+    private static void protectedEquipmentBeforeFood() {
+        Floor floor = new Floor(false);
+        Hero hero = floor.hero;
+        hero.belongings.armor = new LeatherArmor();
+        PlateArmor spare = new PlateArmor();
+        spare.inscribe(new Swiftness());
+        spare.level(2);
+        Food food = new Food();
+        floor.fill(food, spare);
+        Arrays.fill(floor.map, Terrain.EMPTY);
+        boolean[] safe = new boolean[floor.length()];
+        int[] distances = new int[floor.length()];
+        Arrays.fill(distances, Integer.MAX_VALUE);
+        safe[hero.pos] = true;
+        distances[hero.pos] = 0;
+        BlastAutoChasmDisposal disposal = new BlastAutoChasmDisposal();
+
+        BlastSettings.setAutoClear(false);
+        check(BlastAutoEquipment.spareForChasm(hero) == null,
+                "Ordinary auto-play keeps protected gear");
+        BlastSettings.setAutoClear(true);
+        check(BlastAutoEquipment.spareForChasm(hero) == spare,
+                "Protected spare equipment is transferable rather than sacrificing food");
+        check(disposal.chooseAction(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
+                        && Dungeon.droppedItems.get(11).get(0) == spare
+                        && spare.trueLevel() == 2 && spare.glyph instanceof Swiftness
+                        && hero.belongings.contains(food),
+                "The next-floor transfer preserves the spare's level and glyph and retains food");
+        check(disposal.chooseOverflow(hero, safe, distances) == BlastAutoChasmDisposal.Action.NONE,
+                "Do not defer food after equipment frees a slot");
+    }
+
+    private static void distantEquipmentBeforeAllFood() {
+        Floor floor = new Floor(false);
+        Hero hero = floor.hero;
+        Dungeon.depth = 5;
+        Arrays.fill(floor.map, Terrain.EMPTY);
+        Food carriedFood = new Food();
+        ScrollOfUpgrade upgrade = new ScrollOfUpgrade();
+        floor.fill(carriedFood, upgrade);
+
+        Heap nearby = new Heap();
+        nearby.pos = hero.pos;
+        nearby.seen = true;
+        Food nearbyFood = new Food();
+        nearby.items.add(nearbyFood);
+        floor.heaps.put(nearby.pos, nearby);
+
+        Heap distant = new Heap();
+        distant.pos = hero.pos + 1;
+        distant.seen = true;
+        PlateArmor armor = new PlateArmor();
+        distant.items.add(armor);
+        floor.heaps.put(distant.pos, distant);
+
+        boolean[] safe = new boolean[floor.length()];
+        int[] distances = new int[floor.length()];
+        Arrays.fill(distances, Integer.MAX_VALUE);
+        safe[nearby.pos] = safe[distant.pos] = true;
+        distances[nearby.pos] = 0;
+        distances[distant.pos] = 1;
+        BlastAutoChasmDisposal disposal = new BlastAutoChasmDisposal();
+
+        BlastSettings.setAutoClear(true);
+        check(disposal.chooseOverflow(hero, safe, distances) == BlastAutoChasmDisposal.Action.MOVE
+                        && hero.curAction instanceof HeroAction.Move
+                        && hero.curAction.dst == distant.pos
+                        && hero.belongings.contains(carriedFood) && nearby.items.contains(nearbyFood),
+                "Distant blocked equipment outranks nearby food and carried consumables");
+        hero.pos = distant.pos;
+        distances[nearby.pos] = 1;
+        distances[distant.pos] = 0;
+        check(disposal.chooseOverflow(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
+                        && Dungeon.droppedItems.get(6).get(0) == armor,
+                "Forward the distant equipment first");
+        check(disposal.chooseOverflow(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
+                        && Dungeon.droppedItems.get(6).get(1) == upgrade
+                        && hero.belongings.contains(carriedFood) && nearby.items.contains(nearbyFood),
+                "Defer the carried upgrade before any food");
+        floor.fill();
+        check(disposal.chooseOverflow(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
+                        && Dungeon.droppedItems.get(6).get(2) == carriedFood
+                        && nearby.items.contains(nearbyFood),
+                "Only now defer food, preferring the carried stack that frees space");
     }
 
     public static void main(String[] args) {
@@ -367,6 +454,8 @@ public final class BlastAutoBackpackSpaceTest {
             inventoryPriority();
             transferWithoutChasm();
             forwardFloorOverflow();
+            protectedEquipmentBeforeFood();
+            distantEquipmentBeforeAllFood();
         } finally {
             BlastSettings.setAutoClear(false);
             Dungeon.customSeedText = "";
