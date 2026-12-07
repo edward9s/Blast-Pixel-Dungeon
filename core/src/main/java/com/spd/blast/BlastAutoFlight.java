@@ -20,9 +20,11 @@ public final class BlastAutoFlight {
     private BlastAutoFlight() {}
 
     private static boolean available(Hero hero) {
-        return BlastSettings.autoClear() && Dungeon.branch == 0
-                && Dungeon.level instanceof RegularLevel && !Dungeon.level.locked
-                && !hero.rooted && !hero.flying && !hero.belongings.lostInventory();
+        return BlastSettings.autoClear()
+                && ((Dungeon.branch == 0 && Dungeon.level instanceof RegularLevel)
+                    || (BlastAutoQuests.automaticTransition(hero) && !BlastAutoClear.returning(hero)
+                        && BlastAutoQuests.miningFinished(hero)))
+                && !Dungeon.level.locked && !hero.rooted && !hero.flying && !hero.belongings.lostInventory();
     }
 
     static boolean ground(Level level, int cell) {
@@ -97,6 +99,17 @@ public final class BlastAutoFlight {
         int goal = roaming.chooseFrontier(hero.pos, level.width(), goals, distances,
                 level.visited, level.visited, hero.fieldOfView, level.solid);
         return begin(hero, goal, flight, distances);
+    }
+
+    /** Reuse the bounded crossing planner only for the completed mining quest's return stair. */
+    static boolean miningExit(Hero hero, boolean[] safe, int[] walking,
+                              Blob[] hazards, boolean[] barriers) {
+        if (!BlastAutoQuests.miningFinished(hero)) return false;
+        for (LevelTransition transition : Dungeon.level.transitions) {
+            if (BlastAutoQuests.miningReturnTransition(transition)
+                    && start(hero, transition.cell(), safe, walking, hazards, barriers)) return true;
+        }
+        return false;
     }
 
     static boolean stairs(Hero hero, boolean[] safe, int[] walking,

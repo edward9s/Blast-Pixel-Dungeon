@@ -31,9 +31,24 @@ class AutoQuestTests(unittest.TestCase):
         self.assertIn("reward.doPickUp( Dungeon.hero )", PATCH)
 
     def test_mining_uses_native_completion(self):
-        self.assertIn("Blacksmith.Quest.bossBeaten() && BlastAutoBlacksmith.goldCollected()", QUESTS)
-        self.assertIn("gold.quantity() >= 40", QUESTS)
-        self.assertIn("hero.belongings.getItem(Pickaxe.class) != null", QUESTS)
+        mining = (JAVA / "BlastAutoBlacksmith.java").read_text(encoding="utf-8")
+        finish = QUESTS.split("public static boolean miningFinished(Hero hero)", 1)[1].split(
+            "static boolean miningReturnTransition", 1)[0]
+        self.assertIn("Blacksmith.Quest.bossBeaten()", finish)
+        self.assertIn("BlastAutoBlacksmith.fullReward(hero)", finish)
+        self.assertIn("hero.belongings.getItem(Pickaxe.class) != null", finish)
+        self.assertNotIn("goldCollected()", finish)
+        self.assertIn("GOLD_FOR_FULL_REWARD = 40", mining)
+        self.assertIn("gold.quantity() >= GOLD_FOR_FULL_REWARD", mining)
+        self.assertIn("BlastSettings.autoClear() && fullReward(hero)", mining)
+        self.assertLess(PLAY.index('debugDecision = "auto-mining-return"'),
+                        PLAY.index("BlastAutoPickup.chooseAction(hero"))
+        self.assertLess(PLAY.index('debugDecision = "auto-mining-return"'),
+                        PLAY.index("BlastAutoBlacksmith.mine(hero"))
+        flight = (JAVA / "BlastAutoFlight.java").read_text(encoding="utf-8")
+        self.assertIn("BlastAutoQuests.miningFinished(hero)", flight)
+        self.assertIn("BlastAutoQuests.miningReturnTransition(transition)", flight)
+        self.assertIn("BlastAutoFlight.miningExit(hero, tacticalSafe, tacticalDistances", PLAY)
         result = patch_mining("\t\t\tString warnText;")
         self.assertIn("BlastAutoQuests.miningFinished(hero)", result)
         self.assertIn("Blacksmith.Quest.complete();", result)

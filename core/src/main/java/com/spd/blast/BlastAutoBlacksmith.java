@@ -54,7 +54,8 @@ final class BlastAutoBlacksmith {
 
     static boolean mine(Hero hero, boolean[] safe, int[] distances) {
         Level level = Dungeon.level;
-        if (!active() || hero.belongings.getItem(Pickaxe.class) == null) return false;
+        if (!active() || hero.belongings.getItem(Pickaxe.class) == null
+                || (BlastSettings.autoClear() && fullReward(hero))) return false;
         int target = -1;
         int stand = -1;
         int shortest = Integer.MAX_VALUE;
@@ -83,7 +84,7 @@ final class BlastAutoBlacksmith {
         Level level = Dungeon.level;
         if (!active() || Blacksmith.Quest.Type() != Blacksmith.Quest.CRYSTAL
                 || Blacksmith.Quest.bossBeaten() || hero.belongings.getItem(Pickaxe.class) == null
-                || !goldCollected()) return false;
+                || (!(BlastSettings.autoClear() && fullReward(hero)) && !goldCollected())) return false;
         for (Mob mob : level.mobs) {
             if (mob instanceof CrystalGuardian && mob.isAlive()) return false;
         }
@@ -146,9 +147,13 @@ final class BlastAutoBlacksmith {
         return true;
     }
 
-    static boolean enoughGoldForGeomancer(Hero hero) {
+    static boolean fullReward(Hero hero) {
         DarkGold gold = hero.belongings.getItem(DarkGold.class);
-        return (gold != null && gold.quantity() >= GOLD_FOR_FULL_REWARD) || goldCollected();
+        return gold != null && gold.quantity() >= GOLD_FOR_FULL_REWARD;
+    }
+
+    static boolean enoughGoldForGeomancer(Hero hero) {
+        return fullReward(hero) || goldCollected();
     }
 
     static boolean goldCollected() {
