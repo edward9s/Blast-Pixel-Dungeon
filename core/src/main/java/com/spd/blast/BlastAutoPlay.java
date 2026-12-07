@@ -24,6 +24,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Sheep;
 import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose.GhostHero;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
@@ -1237,10 +1239,13 @@ public final class BlastAutoPlay {
         debugDecision = "artifact-feed";
         if (safeToUseItem && BlastAutoArtifacts.feed(hero)) return true;
 
-        // Clear spare equipment before consuming supplies, regardless of specialized bags.
+        // Select spare gear once. Weapons and armor precede alchemy; accessories follow it.
+        Item spareGear = null;
+        boolean[] gearSafe = null;
+        int[] gearDistances = null;
         if (safeToUseItem && chasmDisposal.needsGearCleanup(hero)) {
-            boolean[] gearSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.INTERACT);
-            int[] gearDistances = navigationDistances(hero.pos, safe, distances, gearSafe);
+            gearSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.INTERACT);
+            gearDistances = navigationDistances(hero.pos, safe, distances, gearSafe);
             // Preserve the existing auto-clear preference for a reachable shop.
             if (BlastSettings.autoClear()
                     && hero.belongings.backpack.items.size() >= hero.belongings.backpack.capacity()
@@ -1251,12 +1256,16 @@ public final class BlastAutoPlay {
                 roaming.clearDestination();
                 return hero.curAction == null;
             }
-            BlastAutoChasmDisposal.Action disposal = chasmDisposal.chooseAction(hero, gearSafe, gearDistances);
-            if (disposal != BlastAutoChasmDisposal.Action.NONE) {
-                debugDecision = disposal == BlastAutoChasmDisposal.Action.SELL ? "sell-gear" : "throw-spare-chasm";
-                roaming.clearDestination();
-                progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
-                return disposal != BlastAutoChasmDisposal.Action.MOVE;
+            spareGear = chasmDisposal.selectGear(hero);
+            if (spareGear instanceof MeleeWeapon || spareGear instanceof Armor) {
+                BlastAutoChasmDisposal.Action disposal = chasmDisposal.chooseAction(hero, gearSafe, gearDistances, spareGear);
+                spareGear = null;
+                if (disposal != BlastAutoChasmDisposal.Action.NONE) {
+                    debugDecision = disposal == BlastAutoChasmDisposal.Action.SELL ? "sell-gear" : "throw-spare-chasm";
+                    roaming.clearDestination();
+                    progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
+                    return disposal != BlastAutoChasmDisposal.Action.MOVE;
+                }
             }
         }
 
@@ -1268,6 +1277,16 @@ public final class BlastAutoPlay {
         if (allowToolkitSwap) {
             debugDecision = "auto-clear-gear";
             if (BlastAutoClearGear.equipAccessories(hero)) return true;
+        }
+
+        if (spareGear != null) {
+            BlastAutoChasmDisposal.Action disposal = chasmDisposal.chooseAction(hero, gearSafe, gearDistances, spareGear);
+            if (disposal != BlastAutoChasmDisposal.Action.NONE) {
+                debugDecision = disposal == BlastAutoChasmDisposal.Action.SELL ? "sell-gear" : "throw-spare-chasm";
+                roaming.clearDestination();
+                progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
+                return disposal != BlastAutoChasmDisposal.Action.MOVE;
+            }
         }
 
         BlastPerformance.phase("artifact-training");
@@ -1304,22 +1323,6 @@ public final class BlastAutoPlay {
             return hero.curAction == null;
         }
 
-        // Defer upgrade scrolls or food only if auto-clear still needs space after alchemy.
-        if (safeToUseItem && BlastSettings.autoClear()) {
-            BlastAutoChasmDisposal.Action disposal =
-                    chasmDisposal.chooseConsumables(hero, idleSafe, idleDistances);
-            if (disposal == BlastAutoChasmDisposal.Action.SELL) {
-                debugDecision = "sell-gear";
-                return true;
-            }
-            if (disposal != BlastAutoChasmDisposal.Action.NONE) {
-                debugDecision = "throw-spare-chasm";
-                roaming.clearDestination();
-                progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
-                return disposal == BlastAutoChasmDisposal.Action.THROW;
-            }
-        }
-
         // Collect reachable floor loot after visible enemies have been handled.
         idleSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.PICKUP);
         idleDistances = navigationDistances(hero.pos, safe, distances, idleSafe);
@@ -1331,21 +1334,21 @@ public final class BlastAutoPlay {
             return false;
         }
 
-        // No ordinary pickup can proceed: forward eligible floor overflow without picking it up.
-        if (safeToUseItem && BlastSettings.autoClear()) {
-            BlastAutoChasmDisposal.Action transfer = chasmDisposal.chooseFloorTransfer(hero, idleSafe, idleDistances);
-            if (transfer != BlastAutoChasmDisposal.Action.NONE) {
-                debugDecision = "forward-floor-item";
-                roaming.clearDestination();
-                progress.intent(BlastAutoProgressGuard.Intent.PICKUP);
-                return transfer == BlastAutoChasmDisposal.Action.THROW;
-            }
-        }
-
-        // Give reachable resale loot a chance to join the backpack's sale.
+        // Give reachable resale loot a chance to join the backpack's sale before deferring food.
         BlastPerformance.phase("sell-gear");
         debugDecision = "sell-gear";
         if (BlastAutoEquipment.sellSpares(hero, null)) return true;
+
+        // All normal inventory actions failed. Choose one overflow item by type, not distance alone.
+        if (safeToUseItem && BlastSettings.autoClear()) {
+            BlastAutoChasmDisposal.Action transfer = chasmDisposal.chooseOverflow(hero, idleSafe, idleDistances);
+            if (transfer != BlastAutoChasmDisposal.Action.NONE) {
+                debugDecision = transfer == BlastAutoChasmDisposal.Action.SELL ? "sell-gear" : "inventory-overflow";
+                roaming.clearDestination();
+                progress.intent(BlastAutoProgressGuard.Intent.PICKUP);
+                return transfer != BlastAutoChasmDisposal.Action.MOVE;
+            }
+        }
 
         idleSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.INTERACT);
         idleDistances = navigationDistances(hero.pos, safe, distances, idleSafe);

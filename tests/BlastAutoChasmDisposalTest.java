@@ -99,7 +99,7 @@ public final class BlastAutoChasmDisposalTest {
         BlastAutoChasmDisposal.Action act() {
             hero.curAction = null;
             PathFinder.buildDistanceMap(hero.pos, passable);
-            return disposal.chooseAction(hero, passable, PathFinder.distance);
+            return disposal.chooseAction(hero, passable, PathFinder.distance, disposal.selectGear(hero));
         }
 
         void addShop() {
