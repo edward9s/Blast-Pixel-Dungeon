@@ -3,6 +3,7 @@ package com.spd.blast;
 import com.badlogic.gdx.Preferences;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.VaultFlameTraps;
@@ -25,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
+import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
@@ -86,7 +88,7 @@ public final class BlastAutoRoomVisionTest {
     private static final int TREASURE = START + 7;
     private static final Blob[] NO_HAZARDS = new Blob[0];
 
-    private static final class Hall extends HallsLevel {
+    private static class Hall extends HallsLevel {
         Hall(Room room) {
             rooms = new ArrayList<>();
             rooms.add(room);
@@ -791,10 +793,16 @@ public final class BlastAutoRoomVisionTest {
         BlastSettings.setAutoClear(false);
     }
 
-    private static void sacrificeAllowsDescent() {
+    private static void sacrificePreservesOfferings() {
         Dungeon.depth = 8;
         Dungeon.branch = 0;
-        Level level = new Hall(new SacrificeRoom());
+        int[] spawnAttempts = {0};
+        Level level = new Hall(new SacrificeRoom()) {
+            @Override public int randomRespawnCell(Char mob) {
+                spawnAttempts[0]++;
+                return START;
+            }
+        };
         Hero hero = hero(level, TREASURE);
         BlastAutoPlay.restorePause(hero, false);
         Actor.add(hero);
@@ -815,9 +823,20 @@ public final class BlastAutoRoomVisionTest {
                         == BlastAutoSacrifice.Action.PATROL,
                 "Ordinary auto-play can still patrol for sacrificial targets");
         BlastSettings.setAutoClear(true);
-        check(!BlastAutoPlay.chooseAction(hero) && hero.curAction instanceof HeroAction.LvlTransition
-                        && hero.curAction.dst == TREASURE,
-                "An unfinished optional sacrifice does not keep a cleared floor occupied");
+        check(BlastAutoClear.chooseAction(hero, passable, PathFinder.distance) == BlastAutoClear.Action.NONE,
+                "Wait on the floor while the known altar still needs offerings");
+        check(BlastAutoSacrifice.patrol(hero, passable, PathFinder.distance, false)
+                        == BlastAutoSacrifice.Action.WAIT && spawnAttempts[0] == 0,
+                "Give native respawning time when the floor has no enemies");
+        Dungeon.depth = 1;
+        check(BlastAutoSacrifice.patrol(hero, passable, PathFinder.distance, false)
+                        == BlastAutoSacrifice.Action.WAIT && spawnAttempts[0] == 1
+                            && level.mobs.size() == 1,
+                "Spawn one offering through the native API when floor one is empty");
+        Mob offering = level.mobs.iterator().next();
+        check(offering.pos == START && BlastAutoPlay.isAutoAttackExcluded(offering),
+                "Preserve the floor-one monster until it reaches the altar");
+        level.mobs.remove(offering);
 
         hero.pos = START;
         Guard enemy = new Guard();
@@ -829,15 +848,36 @@ public final class BlastAutoRoomVisionTest {
         hero.fieldOfView[enemy.pos] = true;
         passable[enemy.pos] = false;
         PathFinder.buildDistanceMap(hero.pos, passable);
+        check(!BlastAutoCombat.enemies(hero).contains(enemy) && !BlastAutoPlay.canSummonAttack(enemy),
+                "Ordinary combat and summoned allies leave the offering alive");
+        check(BlastAutoBombAI.findTarget(hero, new Bomb(), false, false, false) == null,
+                "Ordinary bombs do not kill an offering outside the flame");
         check(BlastAutoSacrifice.chooseAction(hero, passable, PathFinder.distance, false)
                         == BlastAutoSacrifice.Action.QUEUED,
                 "An active pursuer can still be lured to the fire in auto-clear");
-        check(BlastAutoSacrifice.chooseAction(hero, passable, PathFinder.distance, true)
-                        == BlastAutoSacrifice.Action.NONE,
-                "A movement cycle yields to ordinary combat and progression");
+        hero.fieldOfView[enemy.pos] = false;
         check(BlastAutoSacrifice.chooseAction(hero, passable, PathFinder.distance, false)
-                        == BlastAutoSacrifice.Action.NONE,
-                "The lure stays deferred after the cycle's cell is left");
+                        == BlastAutoSacrifice.Action.QUEUED,
+                "A known pursuer is led toward the fire even when it goes out of view");
+        check(BlastAutoSacrifice.chooseAction(hero, passable, PathFinder.distance, true)
+                        == BlastAutoSacrifice.Action.PATROL
+                        && BlastAutoSacrifice.patrol(hero, passable, PathFinder.distance, true)
+                            == BlastAutoSacrifice.Action.WAIT && spawnAttempts[0] == 1,
+                "A movement cycle gives the enemy time to reach the hero");
+
+        enemy.pos = flame - 1;
+        hero.fieldOfView[enemy.pos] = true;
+        check(BlastAutoPlay.isAutoAttackExcluded(enemy), "Wait for the flame to mark the offering");
+        Buff.affect(enemy, SacrificialFire.Marked.class);
+        check(!BlastAutoPlay.isAutoAttackExcluded(enemy), "A marked offering can be killed at the altar");
+        Actor.remove(enemy);
+        level.mobs.remove(enemy);
+        fire.fullyClear();
+        Dungeon.depth = 8;
+        hero.pos = TREASURE;
+        check(!BlastAutoPlay.chooseAction(hero) && hero.curAction instanceof HeroAction.LvlTransition
+                        && hero.curAction.dst == TREASURE,
+                "Automatic descent resumes after the sacrifice");
         BlastSettings.setAutoClear(false);
     }
 
@@ -873,7 +913,7 @@ public final class BlastAutoRoomVisionTest {
         crystalRetreat();
         roseGhostSwap();
         returnCorpseDust();
-        sacrificeAllowsDescent();
+        sacrificePreservesOfferings();
         System.out.println("BlastAutoRoomVisionTest passed");
     }
 }

@@ -10,7 +10,7 @@ PLAY = (ROOT / "core/src/main/java/com/spd/blast/BlastAutoPlay.java").read_text(
 
 class SacrificeDiscoveryTests(unittest.TestCase):
     def test_discovery_gate_precedes_sacrifice_actions(self):
-        gate = "knownFireCell(fire.cur, level.visited, level.mapped, hero.fieldOfView)"
+        gate = "SacrificialFire fire = knownFire(hero);"
         self.assertIn(gate, SACRIFICE)
         self.assertLess(SACRIFICE.index(gate), SACRIFICE.index("BlastAutoBombAI.actAgainstSacrifice"))
         self.assertLess(SACRIFICE.index(gate), SACRIFICE.index("approachUnengagedEnemy(hero"))
@@ -21,8 +21,7 @@ class SacrificeDiscoveryTests(unittest.TestCase):
     def test_active_lure_retains_priority_before_combat(self):
         self.assertLess(PLAY.index("BlastAutoSacrifice.chooseAction(hero"),
                         PLAY.index("BlastAutoCombat.chooseAction(hero"))
-        self.assertIn("return autoClear ? Action.NONE : searchOutside(hero, room, safe, distances);",
-                      SACRIFICE)
+        self.assertIn("return searchOutside(hero, room, safe, distances);", SACRIFICE)
         self.assertIn("return Action.QUEUED;", SACRIFICE)
 
     def test_patrol_uses_completed_room_exclusion_and_progress_guard(self):
@@ -39,7 +38,7 @@ class SacrificeDiscoveryTests(unittest.TestCase):
         deferred = PLAY.split('debugDecision = "sacrifice-patrol";', 1)[1].split(
             'debugDecision = "attacker";', 1)[0]
         self.assertIn("progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.ROAM)", deferred)
-        self.assertIn("patrol(hero, patrolSafe, patrolDistances)", deferred)
+        self.assertIn("patrolSafe, patrolDistances, progress.cycleActive(hero.pos)", deferred)
         self.assertIn("progress.intent(BlastAutoProgressGuard.Intent.ROAM)", deferred)
 
     def test_idle_patrol_runs_after_pickup_and_interaction(self):

@@ -23,6 +23,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Shaman;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Warlock;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogFist;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
@@ -45,6 +46,7 @@ public final class BlastAutoSacrifice {
     private static Hero currentHero;
     private static Level currentLevel;
     private static Mob trackedEnemy;
+    private static int trackedCell = -1;
     private static int previousDistance;
     private static int stalledTurns;
     private static float repositionUntil;
@@ -57,6 +59,7 @@ public final class BlastAutoSacrifice {
         currentHero = null;
         currentLevel = null;
         trackedEnemy = null;
+        trackedCell = -1;
         previousDistance = Integer.MAX_VALUE;
         stalledTurns = 0;
         repositionUntil = 0f;
@@ -78,29 +81,21 @@ public final class BlastAutoSacrifice {
         }
         if (hero.rooted) return Action.NONE;
 
-        SacrificialFire fire = (SacrificialFire) level.blobs.get(SacrificialFire.class);
-        if (fire == null || fire.volume <= 0) return Action.NONE;
-        if (fire.cur == null || fire.cur.length != level.length()
-                || safe.length != level.length() || distances.length != level.length()) {
+        SacrificialFire fire = knownFire(hero);
+        if (fire == null) return Action.NONE;
+        if (safe.length != level.length() || distances.length != level.length()) {
             throw new IllegalStateException("Invalid sacrificial fire navigation state");
         }
         if (!(level instanceof RegularLevel)) return Action.NONE;
         SacrificeRoom room = (SacrificeRoom) ((RegularLevel) level).room(SacrificeRoom.class);
         if (room == null || room.entrance() == null) return Action.NONE;
 
-        // The fire object exists from level generation. Only activate after the
-        // hero has actually acquired the location through sight or mapping.
-        // Visited/mapped cells retain that knowledge after the fire leaves view.
-        if (knownFireCell(fire.cur, level.visited, level.mapped, hero.fieldOfView) < 0) {
-            return Action.NONE;
-        }
-
         // Visible ranged opponents and thieves remain urgent combat exceptions.
         boolean visibleThief = false;
         boolean immediateMeleeThreat = false;
         for (Mob mob : level.mobs) {
             if (!mob.isAlive() || mob.alignment != Char.Alignment.ENEMY
-                    || BlastAutoPlay.isAutoAttackExcluded(mob)
+                    || BlastAutoPlay.isProtectedMob(mob)
                     || mob.invisible > 0 || !hero.fieldOfView[mob.pos]
                     || hero.isCharmedBy(mob)) continue;
             if (isRangedEnemy(mob.getClass())) {
@@ -136,7 +131,7 @@ public final class BlastAutoSacrifice {
         Mob attackable = null;
         int attackDistance = Integer.MAX_VALUE;
         for (Mob mob : level.mobs) {
-            if (!eligible(hero, mob) || !readyToSacrifice(
+            if (!hero.fieldOfView[mob.pos] || !eligible(hero, mob) || !readyToSacrifice(
                         nearFlame(fire.cur, level.width(), mob.pos),
                         mob.buff(SacrificialFire.Marked.class) != null)
                     || !hero.canAttack(mob)) continue;
@@ -155,32 +150,34 @@ public final class BlastAutoSacrifice {
             return Action.QUEUED;
         }
 
-        boolean autoClear = BlastSettings.autoClear();
-        if (autoClear && cycling && Actor.now() >= repositionUntil) {
-            pauseLure();
-        }
-        // Auto-clear can make floor progress while an optional lure is stalled.
+        // Give the pursuer time to close the gap before retrying a repeated route.
+        if (cycling && BlastSettings.autoClear()) return Action.PATROL;
         if (Actor.now() < repositionUntil) {
-            return autoClear ? Action.NONE : searchOutside(hero, room, safe, distances);
+            return searchOutside(hero, room, safe, distances);
         }
 
         // A following enemy must be brought back regardless of its distance.
         int site = -1;
         Mob target = null;
+        int targetCell = -1;
         int bestScore = Integer.MAX_VALUE;
         for (int cell = 0; cell < fire.cur.length; cell++) {
             if (fire.cur[cell] <= 0 || !safe[cell]
                     || distances[cell] == Integer.MAX_VALUE
                     || !knownCell(level.visited, level.mapped, hero.fieldOfView, cell)) continue;
             for (Mob mob : level.mobs) {
-                if (!eligible(hero, mob) || !shouldLure(
-                        mob.state == mob.HUNTING && mob.isTargeting(hero),
-                        nearFlame(fire.cur, level.width(), mob.pos))) continue;
-                int score = distances[cell] + level.distance(cell, mob.pos);
+                if (!eligible(hero, mob)) continue;
+                boolean hunting = mob.state == mob.HUNTING && mob.isTargeting(hero);
+                boolean visible = hero.fieldOfView[mob.pos];
+                if (!visible && (mob != trackedEnemy || !hunting)) continue;
+                int enemyCell = visible ? mob.pos : trackedCell;
+                if (!shouldLure(hunting, visible && nearFlame(fire.cur, level.width(), enemyCell))) continue;
+                int score = distances[cell] + level.distance(cell, enemyCell);
                 if (score < bestScore) {
                     bestScore = score;
                     site = cell;
                     target = mob;
+                    targetCell = enemyCell;
                 }
             }
         }
@@ -188,8 +185,8 @@ public final class BlastAutoSacrifice {
         if (site < 0) {
             trackedEnemy = null;
             waitingSince = Float.NaN;
-            // In auto-clear, explore or use the stairs without hunting for offerings.
-            if (autoClear || immediateMeleeThreat) return Action.NONE;
+            // If the altar cannot be reached, leave urgent combat to the normal planner.
+            if (immediateMeleeThreat) return Action.NONE;
             Action approach = approachUnengagedEnemy(hero, fire.cur, safe, distances);
             // Without a lure target, let ordinary pickup and interaction run
             // before wandering around the sacrifice room's exterior.
@@ -198,7 +195,8 @@ public final class BlastAutoSacrifice {
 
         if (hero.pos != site) {
             hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(site, safe, distances));
-            trackedEnemy = null;
+            trackedEnemy = target;
+            trackedCell = targetCell;
             stalledTurns = 0;
             waitingSince = Float.NaN;
             patrollingOutside = false;
@@ -207,35 +205,41 @@ public final class BlastAutoSacrifice {
         }
 
         if (Float.isNaN(waitingSince)) waitingSince = Actor.now();
-        int distance = level.distance(hero.pos, target.pos);
+        int distance = level.distance(hero.pos, targetCell);
         if (trackedEnemy != target || distance < previousDistance) {
             stalledTurns = 0;
         } else {
             stalledTurns++;
         }
         trackedEnemy = target;
+        trackedCell = targetCell;
         previousDistance = distance;
         if (shouldReposition(Actor.now() - waitingSince, stalledTurns)) {
-            pauseLure();
-            return autoClear ? Action.NONE : searchOutside(hero, room, safe, distances);
+            trackedEnemy = null;
+            waitingSince = Float.NaN;
+            repositionUntil = Actor.now() + REPOSITION_TICKS;
+            patrollingOutside = false;
+            outsideRoaming.clearDestination();
+            return searchOutside(hero, room, safe, distances);
         }
 
         hero.spendAndNext(Actor.TICK);
         return Action.WAIT;
     }
 
-    private static void pauseLure() {
-        trackedEnemy = null;
-        waitingSince = Float.NaN;
-        repositionUntil = Actor.now() + REPOSITION_TICKS;
-        patrollingOutside = false;
-        outsideRoaming.clearDestination();
-    }
-
     /** Execute a deferred patrol after ordinary floor pickup and interaction. */
-    static Action patrol(Hero hero, boolean[] safe, int[] distances) {
+    static Action patrol(Hero hero, boolean[] safe, int[] distances, boolean cycling) {
         if (currentHero != hero || currentLevel != Dungeon.level) {
             throw new IllegalStateException("Sacrifice patrol without an active level");
+        }
+        if (BlastSettings.autoClear()) {
+            boolean empty = currentLevel.mobCount() == 0;
+            // Floor one has no normal respawns before the amulet. Use the
+            // altar's usual spawn distance, with one living offering at a time.
+            if (empty ? Dungeon.depth != 1 || currentLevel.spawnMob(4) : cycling) {
+                hero.spendAndNext(Actor.TICK);
+                return Action.WAIT;
+            }
         }
         SacrificeRoom room = (SacrificeRoom) ((RegularLevel) currentLevel).room(SacrificeRoom.class);
         return searchOutside(hero, room, safe, distances);
@@ -310,7 +314,7 @@ public final class BlastAutoSacrifice {
         Mob target = null;
         int nearest = Integer.MAX_VALUE;
         for (Mob mob : level.mobs) {
-            if (!eligible(hero, mob) || shouldLure(
+            if (!hero.fieldOfView[mob.pos] || !eligible(hero, mob) || shouldLure(
                     mob.state == mob.HUNTING && mob.isTargeting(hero),
                     nearFlame(flames, level.width(), mob.pos))) continue;
             int distance = level.distance(hero.pos, mob.pos);
@@ -359,9 +363,42 @@ public final class BlastAutoSacrifice {
 
     private static boolean eligible(Hero hero, Mob mob) {
         return mob.isAlive() && mob.alignment == Char.Alignment.ENEMY
-                && !BlastAutoPlay.isAutoAttackExcluded(mob)
-                && mob.invisible <= 0 && hero.fieldOfView[mob.pos]
+                && !BlastAutoPlay.isProtectedMob(mob)
+                && mob.invisible <= 0
                 && !hero.isCharmedBy(mob) && !mob.isInvulnerable(Hero.class);
+    }
+
+    static SacrificialFire knownFire(Hero hero) {
+        Level level = Dungeon.level;
+        if (hero == null || hero.fieldOfView == null || level == null || level.blobs == null) return null;
+        SacrificialFire fire = (SacrificialFire) level.blobs.get(SacrificialFire.class);
+        if (fire == null || fire.volume <= 0) return null;
+        // Immediately after loading, the blob may not have rebuilt its bounds yet.
+        if (fire.area.isEmpty()) {
+            return knownFireCell(fire.cur, level.visited, level.mapped, hero.fieldOfView) >= 0 ? fire : null;
+        }
+        int width = level.width();
+        for (int y = fire.area.top; y < fire.area.bottom; y++) {
+            for (int x = fire.area.left; x < fire.area.right; x++) {
+                int cell = y * width + x;
+                if (fire.cur[cell] > 0 && knownCell(level.visited, level.mapped, hero.fieldOfView, cell)) return fire;
+            }
+        }
+        return null;
+    }
+
+    /** Give monsters at the altar time to be marked and keep mobile melee offerings alive. */
+    static boolean reserve(Mob mob) {
+        if (mob.alignment != Char.Alignment.ENEMY || !mob.isAlive()
+                || (mob.EXP <= 0 && !(mob instanceof Wraith))) return false;
+        Hero hero = Dungeon.hero;
+        SacrificialFire fire = knownFire(hero);
+        if (fire == null || !BlastAutoQuests.automaticTransition(hero)) return false;
+        if (nearFlame(fire.cur, Dungeon.level.width(), mob.pos)) {
+            return mob.buff(SacrificialFire.Marked.class) == null;
+        }
+        return mob.state != mob.PASSIVE && !Char.hasProp(mob, Char.Property.IMMOVABLE)
+                && !(mob instanceof Thief) && !isRangedEnemy(mob.getClass());
     }
 
     /** Native SPD enemy types with ranged spells, projectiles, or area attacks. */

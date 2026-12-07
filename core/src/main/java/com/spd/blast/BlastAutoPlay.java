@@ -1442,7 +1442,8 @@ public final class BlastAutoPlay {
             debugDecision = "sacrifice-patrol";
             boolean[] patrolSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.ROAM);
             int[] patrolDistances = navigationDistances(hero.pos, safe, distances, patrolSafe);
-            BlastAutoSacrifice.Action patrol = BlastAutoSacrifice.patrol(hero, patrolSafe, patrolDistances);
+            BlastAutoSacrifice.Action patrol = BlastAutoSacrifice.patrol(hero,
+                    patrolSafe, patrolDistances, progress.cycleActive(hero.pos));
             if (patrol == BlastAutoSacrifice.Action.WAIT) return true;
             if (patrol == BlastAutoSacrifice.Action.QUEUED) {
                 progress.intent(BlastAutoProgressGuard.Intent.ROAM);
@@ -1458,7 +1459,8 @@ public final class BlastAutoPlay {
                     && lastAttacker.alignment != Char.Alignment.ALLY
                     && !(lastAttacker instanceof NPC)
                     && (!(lastAttacker instanceof Mob)
-                        || (!BlastAutoWandmaker.deferWraith(hero, (Mob) lastAttacker)
+                        || (!BlastAutoSacrifice.reserve((Mob) lastAttacker)
+                            && !BlastAutoWandmaker.deferWraith(hero, (Mob) lastAttacker)
                             && (lastAttacker.alignment != Char.Alignment.NEUTRAL
                                 || isAwake((Mob) lastAttacker))
                             && !avoidEvasiveNeutral(hero, (Mob) lastAttacker)))) {
@@ -1865,8 +1867,12 @@ public final class BlastAutoPlay {
                 && !isAutoAttackExcluded((Mob) enemy);
     }
 
-    /** Exclude service NPCs and demon spawners from all automatic attacks. */
     static boolean isAutoAttackExcluded(Mob mob) {
+        return isProtectedMob(mob) || BlastAutoSacrifice.reserve(mob);
+    }
+
+    /** Service NPCs and scripted targets are protected even during a sacrifice. */
+    static boolean isProtectedMob(Mob mob) {
         return mob instanceof NPC || mob instanceof DemonSpawner
                 || (BlastAutoBlacksmith.active()
                     && (mob instanceof CrystalSpire
