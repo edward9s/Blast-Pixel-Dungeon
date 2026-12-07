@@ -473,6 +473,7 @@ final class BlastAutoEquipment {
         Item accessory = null;
         Item ringToDefer = null;
         Item cursedGearToDefer = null;
+        Item equipmentToDefer = null;
         Bag backpack = hero.belongings.backpack;
         boolean autoClear = BlastSettings.autoClear();
         boolean canDefer = autoClear && backpack.items.size() >= backpack.capacity()
@@ -483,6 +484,10 @@ final class BlastAutoEquipment {
         for (Item item : backpack.items) {
             if (item.quantity() != 1 || item.isEquipped(hero) || item.unique
                     || Dungeon.quickslot.contains(item)) continue;
+            // Protected effects restrict sales, but need not prevent a reversible next-floor
+            // transfer when auto-clear has no space. Keep upgrades and imminent cleansing.
+            if (canDefer && equipmentToDefer == null && canDeferEquipment(hero, item))
+                equipmentToDefer = item;
             if (autoClear && BlastAutoClearGear.deferRing(item)) {
                 if (canDefer && (!item.cursed || canDeferCursedGear) && ringToDefer == null) ringToDefer = item;
                 continue;
@@ -518,8 +523,17 @@ final class BlastAutoEquipment {
                 accessory = item;
             }
         }
+        if (equipmentToDefer != null) return equipmentToDefer;
         if (ringToDefer != null) return ringToDefer;
         return accessory != null ? accessory : cursedGearToDefer;
+    }
+
+    /** Last-resort equipment candidate. Called only for eligible, unequipped main-pack items. */
+    private static boolean canDeferEquipment(Hero hero, Item item) {
+        if (!isEquipment(item) || item instanceof ClassArmor
+                || (item instanceof Armor && ((Armor) item).checkSeal() != null)
+                || roseSpare(hero, item) || isUpgrade(hero, item)) return false;
+        return !keepForCleansing(hero, item) || BlastAutoClearGear.removeCurseScroll(hero) == null;
     }
 
     private static boolean hasStrongerArmorWithSameGlyph(Hero hero, Armor spare, Armor worn) {
