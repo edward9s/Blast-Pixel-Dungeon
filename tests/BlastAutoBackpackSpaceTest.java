@@ -287,13 +287,13 @@ public final class BlastAutoBackpackSpaceTest {
         BlastAutoChasmDisposal disposal = new BlastAutoChasmDisposal();
 
         BlastSettings.setAutoClear(false);
-        check(disposal.chooseAction(hero, safe, distances) == BlastAutoChasmDisposal.Action.NONE
+        check(disposal.chooseAction(hero, safe, distances, disposal.selectGear(hero)) == BlastAutoChasmDisposal.Action.NONE
                         && disposal.chooseOverflow(hero, safe, distances) == BlastAutoChasmDisposal.Action.NONE
                         && hero.belongings.contains(spare) && hero.belongings.contains(upgrade)
                         && hero.belongings.contains(food) && Dungeon.droppedItems.get(11) == null,
                 "Ordinary auto-play does not transfer items without a chasm");
         BlastSettings.setAutoClear(true);
-        check(disposal.chooseAction(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
+        check(disposal.chooseAction(hero, safe, distances, disposal.selectGear(hero)) == BlastAutoChasmDisposal.Action.THROW
                         && !hero.belongings.contains(spare)
                         && Dungeon.droppedItems.get(11).get(0) == spare,
                 "Auto-clear queues the original spare on the next floor");
@@ -378,7 +378,7 @@ public final class BlastAutoBackpackSpaceTest {
         BlastSettings.setAutoClear(true);
         check(BlastAutoEquipment.spareForChasm(hero) == spare,
                 "Protected spare equipment is transferable rather than sacrificing food");
-        check(disposal.chooseAction(hero, safe, distances) == BlastAutoChasmDisposal.Action.THROW
+        check(disposal.chooseAction(hero, safe, distances, disposal.selectGear(hero)) == BlastAutoChasmDisposal.Action.THROW
                         && Dungeon.droppedItems.get(11).get(0) == spare
                         && spare.trueLevel() == 2 && spare.glyph instanceof Swiftness
                         && hero.belongings.contains(food),
