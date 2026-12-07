@@ -10,7 +10,7 @@ PLAY = (ROOT / "core/src/main/java/com/spd/blast/BlastAutoPlay.java").read_text(
 
 class SacrificeDiscoveryTests(unittest.TestCase):
     def test_discovery_gate_precedes_sacrifice_actions(self):
-        gate = "knownFireCell(fire.cur, level.visited, level.mapped, hero.fieldOfView)"
+        gate = "SacrificialFire fire = knownFire(hero);"
         self.assertIn(gate, SACRIFICE)
         self.assertLess(SACRIFICE.index(gate), SACRIFICE.index("BlastAutoBombAI.actAgainstSacrifice"))
         self.assertLess(SACRIFICE.index(gate), SACRIFICE.index("approachUnengagedEnemy(hero"))
@@ -38,7 +38,7 @@ class SacrificeDiscoveryTests(unittest.TestCase):
         deferred = PLAY.split('debugDecision = "sacrifice-patrol";', 1)[1].split(
             'debugDecision = "attacker";', 1)[0]
         self.assertIn("progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.ROAM)", deferred)
-        self.assertIn("patrol(hero, patrolSafe, patrolDistances)", deferred)
+        self.assertIn("patrolSafe, patrolDistances, progress.cycleActive(hero.pos)", deferred)
         self.assertIn("progress.intent(BlastAutoProgressGuard.Intent.ROAM)", deferred)
 
     def test_idle_patrol_runs_after_pickup_and_interaction(self):
@@ -49,7 +49,7 @@ class SacrificeDiscoveryTests(unittest.TestCase):
         self.assertLess(PLAY.index("BlastAutoInteract.chooseAction(hero"),
                         PLAY.index("BlastAutoSacrifice.patrol(hero"))
         self.assertLess(PLAY.index("BlastAutoSacrifice.patrol(hero"),
-                        PLAY.index("int step = roamStep(hero"))
+                        PLAY.index("step = roamStep(hero"))
         self.assertIn('debugDecision = "sacrifice-patrol";', PLAY)
 
 

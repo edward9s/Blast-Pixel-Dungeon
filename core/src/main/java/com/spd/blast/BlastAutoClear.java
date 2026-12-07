@@ -167,6 +167,7 @@ final class BlastAutoClear {
                 || hero.belongings.lostInventory()) return Action.NONE;
         boolean returning = returning(hero);
         if (!returning && BlastAutoQuests.pending(hero)) return Action.NONE;
+        if (!returning && BlastAutoSacrifice.knownFire(hero) != null) return Action.NONE;
         // Return travel follows the already explored dungeon; do not require
         // unexplored tiles on old floors or repeated farming to finish again.
         if (!returning && !exhausted && !explored(level, hero.fieldOfView,

@@ -114,7 +114,7 @@ public final class BlastAutoFlight {
 
     static boolean stairs(Hero hero, boolean[] safe, int[] walking,
                           Blob[] hazards, boolean[] barriers, boolean returning) {
-        if (!available(hero)) return false;
+        if (!available(hero) || (!returning && BlastAutoSacrifice.knownFire(hero) != null)) return false;
         Level level = Dungeon.level;
         int goal = -1, shortest = Integer.MAX_VALUE;
         boolean[] flight = null;
