@@ -12,6 +12,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SkeletonKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.CrystalVaultRoom;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.CrystalKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey;
@@ -84,8 +85,38 @@ public final class BlastAutoInteract {
         }
     }
 
+    static Heap localChest(Hero hero, Room room, boolean[] safe, int[] distances) {
+        Level level = Dungeon.level;
+        Heap nearest = null;
+        int shortest = Integer.MAX_VALUE;
+        for (Heap heap : level.heaps.valueList()) {
+            if (heap.type != Heap.Type.CHEST || !heap.seen
+                    || !room.inside(level.cellToPoint(heap.pos))) continue;
+            int stand = nearestStand(level, heap.pos, true, safe, distances);
+            if (stand < 0 || distances[stand] >= shortest) continue;
+            if (stand != hero.pos && (hero.rooted || !room.inside(level.cellToPoint(
+                    BlastAutoPlay.firstStep(stand, safe, distances))))) continue;
+            nearest = heap;
+            shortest = distances[stand];
+        }
+        return nearest;
+    }
+
+    static HeroAction chestAction(Hero hero, Heap heap, boolean[] safe, int[] distances) {
+        Level level = Dungeon.level;
+        if (heap.type != Heap.Type.CHEST || level.heaps.get(heap.pos) != heap) return null;
+        int stand = nearestStand(level, heap.pos, true, safe, distances);
+        if (stand == hero.pos) return new HeroAction.OpenChest(heap.pos);
+        if (stand < 0 || hero.rooted) return null;
+        return new HeroAction.Move(BlastAutoPlay.firstStep(stand, safe, distances));
+    }
+
     /** Chooses one safe native action using auto-play's existing distance map. */
     static boolean chooseAction(Hero hero, boolean[] safe, int[] distances) {
+        return chooseAction(hero, safe, distances, true);
+    }
+
+    static boolean chooseAction(Hero hero, boolean[] safe, int[] distances, boolean allowChest) {
         Level level = Dungeon.level;
         if (safe.length != level.length() || distances.length != level.length()) {
             throw new IllegalArgumentException("Invalid auto-interaction distance map");
@@ -141,12 +172,12 @@ public final class BlastAutoInteract {
         int target = -1;
         int stand = -1;
         int steps = Integer.MAX_VALUE;
-        boolean chest = false;
+        Heap chest = null;
         boolean artifact = false;
         int bestPriority = Integer.MIN_VALUE;
 
         for (Heap heap : level.heaps.valueList()) {
-            if (!heap.seen) continue;
+            if (!heap.seen || (!allowChest && heap.type == Heap.Type.CHEST)) continue;
             boolean locked = heap.type == Heap.Type.LOCKED_CHEST || heap.type == Heap.Type.CRYSTAL_CHEST;
             boolean useArtifact = locked && skeletonKey != null && skeletonKey.blastCanOpen(hero, heap.pos);
             if (!useArtifact && !canOpen(heap.type, goldenKeys, crystalKeys)) continue;
@@ -161,7 +192,7 @@ public final class BlastAutoInteract {
                 target = heap.pos;
                 stand = candidate;
                 steps = distances[candidate];
-                chest = true;
+                chest = heap;
                 artifact = useArtifact;
                 bestPriority = priority;
             }
@@ -182,7 +213,7 @@ public final class BlastAutoInteract {
                     target = cell;
                     stand = candidate;
                     steps = distances[candidate];
-                    chest = false;
+                    chest = null;
                     artifact = useArtifact;
                     bestPriority = priority;
                 }
@@ -190,15 +221,16 @@ public final class BlastAutoInteract {
         }
 
         if (target < 0) return false;
+        if (chest != null && chest.type == Heap.Type.CHEST) BlastAutoPlay.trackChest(hero, chest);
         if (hero.pos == stand) {
             if (artifact) {
                 if (!skeletonKey.blastOpen(hero, target)) {
                     throw new IllegalStateException("Selected artifact lock became unavailable: " + target);
                 }
-                if (!chest) planDoorEntry(hero, target);
+                if (chest == null) planDoorEntry(hero, target);
                 return true;
             }
-            hero.curAction = chest ? new HeroAction.OpenChest(target)
+            hero.curAction = chest != null ? new HeroAction.OpenChest(target)
                     : new HeroAction.Unlock(target);
         } else {
             hero.curAction = new HeroAction.Move(

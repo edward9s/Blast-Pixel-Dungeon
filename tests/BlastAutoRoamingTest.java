@@ -242,6 +242,21 @@ public final class BlastAutoRoamingTest {
         equal(32, handoff.select(interrupted, 24),
                 "farming cancels stale roaming destination");
 
+        Map resumed = new Map();
+        BlastAutoRoaming afterManual = new BlastAutoRoaming();
+        int frontier = resumed.select(afterManual, 24);
+        afterManual.reset();
+        if (!afterManual.pendingFrontier(frontier, 24, resumed.width, resumed.visited,
+                resumed.mapped, resumed.visible, resumed.solid)) {
+            throw new AssertionError("An unfinished frontier survives a roaming reset");
+        }
+        if (afterManual.pendingFrontier(frontier, frontier, resumed.width, resumed.visited,
+                resumed.mapped, resumed.visible, resumed.solid)) {
+            throw new AssertionError("An arrived frontier is no longer pending");
+        }
+        equal(32, resumed.select(afterManual, 24),
+                "an approached frontier that reveals no ground is exhausted");
+
         mining();
         legalMiningDetour();
         knownRockIsNotAnIdleDestination();

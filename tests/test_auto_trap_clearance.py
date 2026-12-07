@@ -20,7 +20,7 @@ class AutoTrapClearanceTest(unittest.TestCase):
         self.assertLess(PLAY.index('debugDecision = "trap";'), PLAY.index('debugDecision = "roam";'))
         # Farming may use its own restricted navigation grid; roaming must restore ROAM.
         roam_section = PLAY.split('debugDecision = "roam";', 1)[0]
-        self.assertIn("idleSafe = roamSafe;", roam_section.split(
+        self.assertIn("idleSafe = vaultRoamingMap(hero, roamSafe);", roam_section.split(
             'debugDecision = "farm";', 1)[1])
         self.assertIn("BlastAutoTrapClearer.chooseAction(hero, idleSafe, idleDistances)", PLAY)
         self.assertIn("trapAction == BlastAutoTrapClearer.Action.THROW", PLAY)
@@ -34,7 +34,7 @@ class AutoTrapClearanceTest(unittest.TestCase):
         self.assertIn("trap.getClass() == ToxicTrap.class", CLEAR)
         self.assertIn("boolean recovery = BlastAutoTrapClearer.recoverTrapItem(level.traps.get(cell), item);", PICKUP)
         self.assertIn("recovery || isPickupType(item, instantPickup)", PICKUP)
-        self.assertIn("!safe[cell] || distances[cell] == Integer.MAX_VALUE", PICKUP)
+        self.assertIn("safe[cell] && distances[cell] != Integer.MAX_VALUE", PICKUP)
 
     def test_cold_trap_recovery_fallback(self):
         self.assertIn("chooseColdThrowItem(chosen, hero.belongings.getItem(Waterskin.class)", CLEAR)

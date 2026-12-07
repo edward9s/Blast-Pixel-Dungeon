@@ -36,6 +36,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketCatalyst;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 
 import java.util.IdentityHashMap;
 import java.util.function.Predicate;
@@ -106,6 +107,14 @@ public final class BlastAutoPickup {
     /** One action at a time, using the existing distance map and native pickup. */
     public static boolean chooseAction(Hero hero, boolean[] safe, int[] distances,
                                        Predicate<Item> instantPickup) {
+        BlastAutoGoal goal = findGoal(hero, safe, distances, instantPickup, null, null);
+        if (goal == null) return false;
+        act(hero, goal, safe, distances);
+        return true;
+    }
+
+    static BlastAutoGoal findGoal(Hero hero, boolean[] safe, int[] distances,
+                                  Predicate<Item> instantPickup, BlastAutoGoal current, Room room) {
         Level level = Dungeon.level;
         if (currentHero != hero || currentLevel != level) {
             reset();
@@ -119,48 +128,78 @@ public final class BlastAutoPickup {
             throw new IllegalArgumentException("Invalid auto-pickup distance map");
         }
 
-        int nearest = -1;
         int shortest = Integer.MAX_VALUE;
-        int bestPriority = -1;
+        // Only a higher-priority pickup preempts a chest or exploration.
+        int bestPriority = current != null && current.kind != BlastAutoGoal.Kind.PICKUP ? 1 : 0;
         Bag backpack = hero.belongings.backpack;
         boolean lastSlot = backpack.capacity() - backpack.items.size() == 1;
         Item nearestItem = null;
         Heap nearestHeap = null;
+        boolean retained = false;
+        if (current != null && current.kind == BlastAutoGoal.Kind.PICKUP) {
+            int cell = current.cell;
+            if (level.heaps.get(cell) == current.heap
+                    && canApproach(hero, current.heap, safe, distances)
+                    && current.heap.items.contains(current.item)) {
+                boolean recovery = BlastAutoTrapClearer.recoverTrapItem(level.traps.get(cell), current.item);
+                if (eligible(hero, cell, current.item, recovery, lastSlot, instantPickup)) {
+                    nearestHeap = current.heap;
+                    nearestItem = current.item;
+                    bestPriority = recovery ? 2 : pickupPriority(current.item);
+                    shortest = distances[cell];
+                    retained = true;
+                }
+            }
+        }
+
         for (Heap heap : level.heaps.valueList()) {
-            if (heap.type != Heap.Type.HEAP || heap.isEmpty()) continue;
-
+            if (!canApproach(hero, heap, safe, distances)) continue;
             int cell = heap.pos;
-            if (!level.insideMap(cell) || BlastAutoTrapClearer.holdingDoorOpen(cell)
-                    || BlastAutoToxicRoom.holdingDoorOpen(cell)
-                    || !knownLoot(heap.seen, hero.fieldOfView[cell])
-                    || !safe[cell] || distances[cell] == Integer.MAX_VALUE) continue;
-
+            boolean outsideRoom = room != null && !room.inside(level.cellToPoint(cell));
             for (Item item : heap.items) {
                 boolean recovery = BlastAutoTrapClearer.recoverTrapItem(level.traps.get(cell), item);
                 int priority = recovery ? 2 : pickupPriority(item);
-                if (priority < bestPriority || (priority == bestPriority
-                        && distances[cell] >= shortest)) continue;
-                if (BlastAutoCrystalRooms.isStaged(item)
-                        || BlastAutoWandmaker.isPlacedCandle(level, cell, item)
-                        || !(recovery || isPickupType(item, instantPickup)
-                            || BlastAutoEquipment.canPickup(hero, item))
-                        || !canCollectFromHeap(hero, item, instantPickup)
-                        || (lastSlot && !BlastAutoEquipment.useLastSlot(hero, item))) continue;
-                nearest = cell;
+                if ((outsideRoom && priority == 0) || priority < bestPriority
+                        || (priority == bestPriority && (retained || distances[cell] >= shortest))
+                        || !eligible(hero, cell, item, recovery, lastSlot, instantPickup)) continue;
                 shortest = distances[cell];
                 bestPriority = priority;
                 nearestItem = item;
                 nearestHeap = heap;
+                retained = false;
             }
         }
 
-        if (nearest < 0) return false;
-        if (nearest == hero.pos) {
-            preparePickup(hero, nearestHeap, nearestItem);
+        if (retained) return current;
+        return nearestHeap == null ? null : BlastAutoGoal.pickup(nearestHeap, nearestItem);
+    }
+
+    private static boolean canApproach(Hero hero, Heap heap, boolean[] safe, int[] distances) {
+        Level level = Dungeon.level;
+        int cell = heap.pos;
+        return heap.type == Heap.Type.HEAP && !heap.isEmpty() && level.insideMap(cell)
+                && !BlastAutoTrapClearer.holdingDoorOpen(cell)
+                && !BlastAutoToxicRoom.holdingDoorOpen(cell)
+                && knownLoot(heap.seen, hero.fieldOfView[cell])
+                && safe[cell] && distances[cell] != Integer.MAX_VALUE;
+    }
+
+    private static boolean eligible(Hero hero, int cell, Item item, boolean recovery,
+                                    boolean lastSlot, Predicate<Item> instantPickup) {
+        return !BlastAutoCrystalRooms.isStaged(item)
+                && !BlastAutoWandmaker.isPlacedCandle(Dungeon.level, cell, item)
+                && (recovery || isPickupType(item, instantPickup)
+                    || BlastAutoEquipment.canPickup(hero, item))
+                && canCollectFromHeap(hero, item, instantPickup)
+                && (!lastSlot || BlastAutoEquipment.useLastSlot(hero, item));
+    }
+
+    static void act(Hero hero, BlastAutoGoal goal, boolean[] safe, int[] distances) {
+        if (goal.cell == hero.pos) {
+            preparePickup(hero, goal.heap, goal.item);
         } else {
-            hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(nearest, safe, distances));
+            hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(goal.cell, safe, distances));
         }
-        return true;
     }
 
     private static int pickupPriority(Item item) {

@@ -33,11 +33,11 @@ class NativeAutoPickupTests(unittest.TestCase):
             "static String nearbyDiagnostic(", 1
         )[0]
         self.assertIn("for (Item item : heap.items)", action)
-        self.assertIn("preparePickup(hero, nearestHeap, nearestItem);", action)
+        self.assertIn("preparePickup(hero, goal.heap, goal.item);", action)
         self.assertIn("attemptedAction = new HeroAction.PickUp(heap.pos);", PICKUP)
         self.assertIn("hero.curAction = attemptedAction;", PICKUP)
-        self.assertLess(action.index("if (nearest == hero.pos)"),
-                        action.index("preparePickup(hero, nearestHeap, nearestItem);"))
+        self.assertLess(action.index("if (goal.cell == hero.pos)"),
+                        action.index("preparePickup(hero, goal.heap, goal.item);"))
         self.assertIn("for (Item item : heap.items)", PICKUP)
         self.assertIn("heap.items.addFirst(item);", PICKUP)
 
