@@ -1,5 +1,6 @@
 package com.spd.blast;
 
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 
@@ -17,6 +18,25 @@ final class BlastAutoGoal {
         this.cell = cell;
         this.heap = heap;
         this.item = item;
+    }
+
+    Object key() {
+        switch (kind) {
+            case PICKUP: return item;
+            case CHEST: return heap;
+            default: return cell;
+        }
+    }
+
+    boolean present() {
+        if (kind == Kind.FRONTIER) return true;
+        if (Dungeon.level.heaps.get(cell) != heap || heap.pos != cell) return false;
+        return kind == Kind.CHEST ? heap.type == Heap.Type.CHEST
+                : heap.type == Heap.Type.HEAP && heap.items.contains(item);
+    }
+
+    String description() {
+        return kind.name() + "@" + cell + (item == null ? "" : "/" + item.getClass().getSimpleName());
     }
 
     static BlastAutoGoal pickup(Heap heap, Item item) {

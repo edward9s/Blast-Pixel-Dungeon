@@ -562,6 +562,41 @@ public final class BlastAutoRoomVisionTest {
         return mob;
     }
 
+    private static void retainedGoalWaitsForLaser() {
+        Vault level = new Vault(new VaultLaserTreasureRoom());
+        Hero hero = hero(level, DOOR);
+        Dungeon.branch = 1;
+        Arrays.fill(hero.fieldOfView, true);
+        BlastSettings.setAutoClear(true);
+        try {
+            int crossing = DOOR + 1;
+            Heap loot = new Heap();
+            loot.pos = crossing;
+            loot.seen = true;
+            loot.items.add(new Gold());
+            level.heaps.put(crossing, loot);
+
+            BlastAutoPlay.chooseAction(hero);
+            check(hero.curAction instanceof HeroAction.Move && hero.curAction.dst == crossing,
+                    "select the floor loot before a laser cuts its route");
+
+            VaultLaser laser = device(level, new VaultLaser(), crossing - WIDTH);
+            laser.laserDirs = new int[]{crossing};
+            laser.afterShotCooldown = 3;
+            laser.curCooldown = 1;
+            check(BlastAutoPlay.chooseAction(hero) && hero.curAction == null,
+                    "the retained loot goal waits while the laser crosses its only route");
+
+            laser.curCooldown = 3;
+            check(!BlastAutoPlay.chooseAction(hero)
+                            && hero.curAction instanceof HeroAction.Move && hero.curAction.dst == crossing,
+                    "the same loot goal resumes as soon as there is a safe window");
+        } finally {
+            Dungeon.branch = 0;
+            BlastSettings.setAutoClear(false);
+        }
+    }
+
     private static void directVaultSentries() throws ReflectiveOperationException {
         new Game(null, null);
         Method autoAction = BlastAutoPlay.class.getDeclaredMethod("chooseTimedVaultAction", Hero.class);
@@ -941,6 +976,7 @@ public final class BlastAutoRoomVisionTest {
         lootedRoomTrapClearing();
         vault();
         pausedVaultInteraction();
+        retainedGoalWaitsForLaser();
         directVaultSentries();
         lightTorch();
         crystalRetreat();

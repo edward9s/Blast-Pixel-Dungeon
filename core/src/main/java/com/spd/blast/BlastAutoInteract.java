@@ -90,7 +90,7 @@ public final class BlastAutoInteract {
         Heap nearest = null;
         int shortest = Integer.MAX_VALUE;
         for (Heap heap : level.heaps.valueList()) {
-            if (heap.type != Heap.Type.CHEST || !heap.seen
+            if (heap.type != Heap.Type.CHEST || !heap.seen || BlastAutoPlay.goalDeferred(heap)
                     || !room.inside(level.cellToPoint(heap.pos))) continue;
             int stand = nearestStand(level, heap.pos, true, safe, distances);
             if (stand < 0 || distances[stand] >= shortest) continue;
@@ -177,7 +177,8 @@ public final class BlastAutoInteract {
         int bestPriority = Integer.MIN_VALUE;
 
         for (Heap heap : level.heaps.valueList()) {
-            if (!heap.seen || (!allowChest && heap.type == Heap.Type.CHEST)) continue;
+            if (!heap.seen || heap.type == Heap.Type.CHEST
+                    && (!allowChest || BlastAutoPlay.goalDeferred(heap))) continue;
             boolean locked = heap.type == Heap.Type.LOCKED_CHEST || heap.type == Heap.Type.CRYSTAL_CHEST;
             boolean useArtifact = locked && skeletonKey != null && skeletonKey.blastCanOpen(hero, heap.pos);
             if (!useArtifact && !canOpen(heap.type, goldenKeys, crystalKeys)) continue;
@@ -221,7 +222,9 @@ public final class BlastAutoInteract {
         }
 
         if (target < 0) return false;
-        if (chest != null && chest.type == Heap.Type.CHEST) BlastAutoPlay.trackChest(hero, chest);
+        if (chest != null && chest.type == Heap.Type.CHEST) {
+            BlastAutoPlay.trackChest(hero, chest, hero.pos == stand);
+        }
         if (hero.pos == stand) {
             if (artifact) {
                 if (!skeletonKey.blastOpen(hero, target)) {
@@ -318,7 +321,7 @@ public final class BlastAutoInteract {
     }
 
     /** Containers allow standing on their cell; doors require an adjacent cell. */
-    private static int nearestStand(Level level, int target, boolean includeTarget,
+    static int nearestStand(Level level, int target, boolean includeTarget,
                                     boolean[] safe, int[] distances) {
         int stand = -1;
         int steps = Integer.MAX_VALUE;

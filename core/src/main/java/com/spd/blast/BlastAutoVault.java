@@ -225,9 +225,10 @@ final class BlastAutoVault {
     }
 
     private static boolean hasTreasureAction(Hero hero, Heap heap) {
-        if (heap.type == Heap.Type.CHEST) return true;
+        if (heap.type == Heap.Type.CHEST) return !BlastAutoPlay.goalDeferred(heap);
         return heap.type == Heap.Type.HEAP && BlastAutoPickup.firstEligibleItem(heap,
-                item -> (BlastAutoPickup.isPickupType(item, BlastAutoPickupPolicy::isInstantPickup)
+                item -> !BlastAutoPlay.goalDeferred(item)
+                        && (BlastAutoPickup.isPickupType(item, BlastAutoPickupPolicy::isInstantPickup)
                         || BlastAutoEquipment.canPickup(hero, item))
                         && BlastAutoPickup.canCollectFromHeap(hero, item,
                                 BlastAutoPickupPolicy::isInstantPickup)) != null;
