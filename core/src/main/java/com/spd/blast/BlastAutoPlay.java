@@ -55,7 +55,8 @@ public final class BlastAutoPlay {
     private static Hero currentHero;
     private static Level currentLevel;
     private static BlastAutoGoal goal;
-    private static final BlastAutoRoaming roaming = new BlastAutoRoaming();
+    private static final BlastAutoGoalProgress goalProgress = new BlastAutoGoalProgress();
+    private static final BlastAutoRoaming roaming = new BlastAutoRoaming(goalProgress::deferred);
     private static final BlastAutoProgressGuard progress = new BlastAutoProgressGuard();
     private static final BlastAutoHarvest harvesting = new BlastAutoHarvest();
     private static final BlastAutoArtifacts artifacts = new BlastAutoArtifacts();
@@ -216,6 +217,7 @@ public final class BlastAutoPlay {
         currentHero = null;
         currentLevel = null;
         goal = null;
+        goalProgress.reset();
         roaming.reset();
         progress.reset();
         harvesting.reset();
@@ -696,7 +698,9 @@ public final class BlastAutoPlay {
         try {
         resetForLevel(hero);
         progress.observe(hero.pos);
+        goalProgress.observe(hero.pos);
         BlastAutoPickup.advanceRetries();
+        validateGoal(hero, Dungeon.level);
         checkedShop = false;
         boolean started = chooseActionOnce(hero);
         if (!checkedShop && BlastSettings.debugLog()) {
@@ -705,7 +709,8 @@ public final class BlastAutoPlay {
         HeroAction action = hero.curAction;
         if (!(action instanceof HeroAction.PickUp) && !"vault-timed-wait".equals(debugDecision)
                 && !"vault-wait".equals(debugDecision)
-                && !"movement-cycle-wait".equals(debugDecision)) {
+                && !"movement-cycle-wait".equals(debugDecision)
+                && !"auto-goal-wait".equals(debugDecision)) {
             progress.record(hero.pos, action instanceof HeroAction.Move ? action.dst : -1, debugDecision);
         } else {
             progress.preserveHistory();
@@ -720,12 +725,31 @@ public final class BlastAutoPlay {
         }
     }
 
-    static void onPickupProgress() {
+    static void onPickupProgress(Item item) {
         progress.clearHistory();
+        goalProgress.completed("item-collected");
+        if (goal != null && goal.item == item) finishGoal("item-collected");
     }
 
-    static void trackChest(Hero hero, Heap chest) {
-        if (BlastAutoQuests.automaticTransition(hero)) goal = BlastAutoGoal.chest(chest);
+    static boolean goalDeferred(Object key) {
+        return goalProgress.deferred(key);
+    }
+
+    static void trackChest(Hero hero, Heap chest, boolean opensNow) {
+        if (!BlastAutoQuests.automaticTransition(hero)) return;
+        goal = BlastAutoGoal.chest(chest);
+        if (opensNow) goalProgress.opening(chest);
+    }
+
+    private static void clearGoal() {
+        if (goal != null && goal.kind == BlastAutoGoal.Kind.FRONTIER) roaming.clearDestination();
+        goal = null;
+        goalProgress.clear();
+    }
+
+    private static void finishGoal(String reason) {
+        BlastLog.debug("auto-goal target=" + goal.description() + " state=cleared reason=" + reason);
+        clearGoal();
     }
 
     private static boolean chooseActionOnce(Hero hero) {
@@ -1360,67 +1384,15 @@ public final class BlastAutoPlay {
             return hero.curAction == null;
         }
 
-        // Keep ordinary goals across combat, retreats and player actions.
         boolean trackGoal = BlastAutoQuests.automaticTransition(hero);
-        boolean[] roamSafe = null;
-        int[] roamDistances = null;
-        HeroAction chestAction = null;
-        Room roomWithChest = null;
-        Heap localChest = null;
-        if (trackGoal) {
-            Level level = Dungeon.level;
-            if (goal != null && goal.kind == BlastAutoGoal.Kind.FRONTIER) {
-                roamSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.ROAM);
-                roamDistances = navigationDistances(hero.pos, safe, distances, roamSafe);
-                boolean[] frontierSafe = vaultRoamingMap(hero, roamSafe);
-                int[] frontierDistances = navigationDistances(hero.pos, roamSafe, roamDistances, frontierSafe);
-                boolean[] mapped = explorationMemory(hero, level);
-                if (!roaming.pendingFrontier(goal.cell, hero.pos, level.width(),
-                        level.visited, mapped, hero.fieldOfView, level.solid)
-                        || frontierDistances[goal.cell] == Integer.MAX_VALUE) {
-                    goal = null;
-                    roaming.clearDestination();
-                }
-            }
-            if (goal != null && goal.kind == BlastAutoGoal.Kind.CHEST) {
-                chestAction = BlastAutoInteract.chestAction(hero, goal.heap, idleSafe, idleDistances);
-                if (chestAction == null) goal = null;
-            }
-            if ((goal == null || goal.kind == BlastAutoGoal.Kind.PICKUP) && level instanceof VaultLevel) {
-                Room room = ((VaultLevel) level).room(hero.pos);
-                if (room != null) {
-                    localChest = BlastAutoInteract.localChest(hero, room, idleSafe, idleDistances);
-                    if (localChest != null) {
-                        roomWithChest = room;
-                        chestAction = BlastAutoInteract.chestAction(hero, localChest, idleSafe, idleDistances);
-                    }
-                }
-            }
-        }
-
-        // Collect reachable floor loot after visible enemies have been handled.
         boolean[] pickupSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.PICKUP);
         int[] pickupDistances = navigationDistances(hero.pos, safe, distances, pickupSafe);
         BlastPerformance.phase("pickup");
         debugDecision = "pickup";
         if (trackGoal) {
-            BlastAutoGoal pickup = BlastAutoPickup.findGoal(hero, pickupSafe, pickupDistances,
-                    BlastAutoPickupPolicy::isInstantPickup, goal, roomWithChest);
-            if (pickup != null) {
-                if (goal != null && goal.kind == BlastAutoGoal.Kind.FRONTIER) roaming.clearDestination();
-                goal = pickup;
-                progress.intent(BlastAutoProgressGuard.Intent.PICKUP);
-                BlastAutoPickup.act(hero, goal, pickupSafe, pickupDistances);
-                return false;
-            }
-            if (goal != null && goal.kind == BlastAutoGoal.Kind.PICKUP) goal = null;
-            if (chestAction != null) {
-                if (localChest != null) trackChest(hero, localChest);
-                debugDecision = "auto-chest";
-                progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
-                hero.curAction = chestAction;
-                return false;
-            }
+            goalProgress.refresh(hero.pos, tacticalSafe, tacticalDistances);
+            if (chooseOrdinaryGoal(hero, pickupSafe, pickupDistances, idleSafe, idleDistances,
+                    safe, distances, tacticalSafe, tacticalDistances)) return hero.curAction == null;
         } else if (BlastAutoPickup.chooseAction(hero, pickupSafe, pickupDistances,
                 BlastAutoPickupPolicy::isInstantPickup)) {
             progress.intent(BlastAutoProgressGuard.Intent.PICKUP);
@@ -1465,7 +1437,7 @@ public final class BlastAutoPlay {
         BlastPerformance.phase("interact");
         debugDecision = "interact";
         if (BlastAutoInteract.chooseAction(hero, idleSafe, idleDistances,
-                !trackGoal || goal == null || goal.kind != BlastAutoGoal.Kind.FRONTIER)) {
+                !trackGoal || goal == null)) {
             progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
             return hero.curAction == null;
         }
@@ -1560,7 +1532,7 @@ public final class BlastAutoPlay {
 
         // When the treasure route is clear, use ordinary walking within the room.
         int treasureGoal = BlastAutoVault.timedTreasureGoal(hero, Dungeon.level, safe);
-        if (treasureGoal >= 0 && treasureGoal != hero.pos && !hero.rooted) {
+        if (goal == null && treasureGoal >= 0 && treasureGoal != hero.pos && !hero.rooted) {
             boolean[] route = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.VAULT);
             int[] routeDistances = navigationDistances(hero.pos, safe, distances, route);
             if (route[treasureGoal] && routeDistances[treasureGoal] != Integer.MAX_VALUE) {
@@ -1582,10 +1554,8 @@ public final class BlastAutoPlay {
         }
 
         // Approach solvable fire and trap rooms before ordinary trap clearing.
-        if (roamSafe == null) {
-            roamSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.ROAM);
-            roamDistances = navigationDistances(hero.pos, safe, distances, roamSafe);
-        }
+        boolean[] roamSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.ROAM);
+        int[] roamDistances = navigationDistances(hero.pos, safe, distances, roamSafe);
         idleSafe = roamSafe;
         idleDistances = roamDistances;
         BlastPerformance.phase("special-room");
@@ -1693,11 +1663,15 @@ public final class BlastAutoPlay {
         idleDistances = navigationDistances(hero.pos, roamSafe, roamDistances, idleSafe);
         BlastPerformance.phase("roam");
         debugDecision = "roam";
-        int step;
+        int step = -1;
         if (trackGoal && goal != null && goal.kind == BlastAutoGoal.Kind.FRONTIER
-                && idleDistances[goal.cell] != Integer.MAX_VALUE) {
-            step = firstStep(goal.cell, idleSafe, idleDistances);
-        } else if (BlastSettings.autoClear() && safeToUseItem && Dungeon.branch == 0
+                && !hero.rooted && idleDistances[goal.cell] != Integer.MAX_VALUE) {
+            int next = firstStep(goal.cell, idleSafe, idleDistances);
+            if (goalMove(hero, next, idleDistances[goal.cell], tacticalSafe, tacticalDistances)) step = next;
+        }
+        // An active goal owns ordinary navigation while its route is retried.
+        boolean chooseFrontier = step < 0 && (!trackGoal || goal == null);
+        if (chooseFrontier && BlastSettings.autoClear() && safeToUseItem && Dungeon.branch == 0
                 && Dungeon.level instanceof com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel
                 && !Dungeon.level.locked && !BlastAutoClear.returning(hero)) {
             Level level = Dungeon.level;
@@ -1708,9 +1682,9 @@ public final class BlastAutoPlay {
             } else {
                 // Check the unfiltered navigation map too: a temporary progress-guard
                 // exclusion must not be mistaken for exhausted exploration.
-                int rawFrontier = idleSafe == tacticalSafe && idleDistances == tacticalDistances ? frontier
-                        : roaming.chooseFrontier(hero.pos, level.width(), tacticalSafe, tacticalDistances,
-                                level.visited, level.visited, hero.fieldOfView, level.solid);
+                int rawFrontier = idleSafe == tacticalSafe && !goalProgress.hasDeferredFrontier() ? frontier
+                        : roaming.chooseUnfilteredFrontier(hero.pos, level.width(), tacticalSafe,
+                                tacticalDistances, level.visited, level.visited, hero.fieldOfView, level.solid);
                 boolean activeHazard = false;
                 for (Blob hazard : hazards) {
                     if (hazard != null) {
@@ -1772,7 +1746,7 @@ public final class BlastAutoPlay {
                 }
                 step = roamStep(hero, idleSafe, idleDistances);
             }
-        } else {
+        } else if (chooseFrontier) {
             if (safeToUseItem && BlastSettings.autoClear() && BlastAutoClear.returning(hero)
                     && BlastAutoFlight.stairs(hero, tacticalSafe, tacticalDistances,
                             hazards, specialBarriers, true)) {
@@ -1785,6 +1759,7 @@ public final class BlastAutoPlay {
         if (trackGoal && goal == null && step >= 0 && roaming.hasFrontier()
                 && !(Dungeon.level instanceof MiningLevel)) {
             goal = BlastAutoGoal.frontier(roaming.destination());
+            if (!goalMove(hero, step, idleDistances[goal.cell], tacticalSafe, tacticalDistances)) step = -1;
         }
         int destination = trackGoal && goal != null && goal.kind == BlastAutoGoal.Kind.FRONTIER
                 ? goal.cell : roaming.destination();
@@ -1833,9 +1808,134 @@ public final class BlastAutoPlay {
                 hero.spendAndNext(Actor.TICK);
                 return true;
             }
+            if (trackGoal && goal != null && !hero.rooted && safePosition) {
+                debugDecision = "auto-goal-wait";
+                hero.spendAndNext(Actor.TICK);
+                return true;
+            }
             debugDecision = "idle";
         }
         return false;
+    }
+
+    private static boolean chooseOrdinaryGoal(Hero hero, boolean[] pickupSafe, int[] pickupDistances,
+                                              boolean[] interactSafe, int[] interactDistances,
+                                              boolean[] safe, int[] distances,
+                                              boolean[] tacticalSafe, int[] tacticalDistances) {
+        Level level = Dungeon.level;
+        Heap localChest = null;
+        Room room = null;
+        if ((goal == null || goal.kind == BlastAutoGoal.Kind.PICKUP) && level instanceof VaultLevel) {
+            room = ((VaultLevel) level).room(hero.pos);
+            if (room != null) localChest = BlastAutoInteract.localChest(hero, room, interactSafe, interactDistances);
+        }
+
+        BlastAutoGoal pickup = BlastAutoPickup.findGoal(hero, pickupSafe, pickupDistances,
+                BlastAutoPickupPolicy::isInstantPickup, goal, localChest == null ? null : room);
+        if (pickup != null) {
+            if (goal != pickup) clearGoal();
+            goal = pickup;
+            int remaining = pickupDistances[goal.cell];
+            if (remaining == 0) {
+                BlastAutoPickup.preparePickup(hero, goal.heap, goal.item);
+                return true;
+            }
+            if (!hero.rooted) {
+                int step = firstStep(goal.cell, pickupSafe, pickupDistances);
+                if (goalMove(hero, step, remaining, tacticalSafe, tacticalDistances)) {
+                    progress.intent(BlastAutoProgressGuard.Intent.PICKUP);
+                    hero.curAction = new HeroAction.Move(step);
+                    return true;
+                }
+            }
+        }
+
+        if (goal == null && localChest != null) goal = BlastAutoGoal.chest(localChest);
+        if (goal == null) return false;
+
+        if (goal.kind == BlastAutoGoal.Kind.CHEST) {
+            HeroAction action = BlastAutoInteract.chestAction(hero, goal.heap, interactSafe, interactDistances);
+            if (action != null) {
+                if (action instanceof HeroAction.OpenChest) goalProgress.opening(goal.heap);
+                else {
+                    int stand = BlastAutoInteract.nearestStand(level, goal.cell, true, interactSafe, interactDistances);
+                    if (!goalMove(hero, action.dst, interactDistances[stand], tacticalSafe, tacticalDistances))
+                        return false;
+                }
+                debugDecision = "auto-chest";
+                progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
+                hero.curAction = action;
+                return true;
+            }
+        }
+        if (goal.kind == BlastAutoGoal.Kind.FRONTIER && !hero.rooted) {
+            boolean[] roamSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.ROAM);
+            boolean[] route = vaultRoamingMap(hero, roamSafe);
+            int[] remaining = navigationDistances(hero.pos, safe, distances, route);
+            if (remaining[goal.cell] != Integer.MAX_VALUE) return false;
+        }
+        if (tryTimedGoal(hero, tacticalSafe, tacticalDistances)) return true;
+        if (goal != null && (requiredGoal()
+                || goalProgress.blocked(goal, hero.pos, tacticalSafe, tacticalDistances))) {
+            clearGoal();
+        }
+        return false;
+    }
+
+    private static void validateGoal(Hero hero, Level level) {
+        if (goal == null) return;
+        if (goal.kind == BlastAutoGoal.Kind.FRONTIER) {
+            boolean[] mapped = explorationMemory(hero, level);
+            if (roaming.pendingFrontier(goal.cell, hero.pos, level.width(), level.visited,
+                    mapped, hero.fieldOfView, level.solid)) return;
+            if (roaming.frontierRevealed(goal.cell, level.width(), level.visited, mapped, hero.fieldOfView)) {
+                goalProgress.completed("frontier-revealed");
+                finishGoal("frontier-revealed");
+            } else {
+                finishGoal("frontier-exhausted");
+            }
+        } else if (goal.kind == BlastAutoGoal.Kind.PICKUP) {
+            if (!BlastAutoPickup.validGoal(hero, goal, BlastAutoPickupPolicy::isInstantPickup))
+                finishGoal("target-invalid");
+        } else if (!goal.present()) {
+            finishGoal(goal.heap == level.heaps.get(goal.cell) && goal.heap.type == Heap.Type.HEAP
+                    ? "chest-opened" : "target-invalid");
+        }
+    }
+
+    private static boolean requiredGoal() {
+        return goal.kind == BlastAutoGoal.Kind.PICKUP && BlastAutoPickup.required(goal.item);
+    }
+
+    private static boolean goalMove(Hero hero, int step, int remaining, boolean[] safe, int[] distances) {
+        if (requiredGoal() || goalProgress.move(goal, hero.pos, step, remaining, safe, distances)) return true;
+        clearGoal();
+        return false;
+    }
+
+    private static boolean tryTimedGoal(Hero hero, boolean[] safe, int[] distances) {
+        if (!(Dungeon.level instanceof VaultLevel) || hero.rooted) return false;
+        boolean[] planned = vaultTimedPassable(hero, -1);
+        if (planned == null) return false;
+        planned = progress.avoidCycle(planned, hero.pos);
+        Level level = Dungeon.level;
+        BlastPerformance.buildDistanceMap(hero.pos, planned);
+        int stand = goal.kind == BlastAutoGoal.Kind.CHEST
+                ? BlastAutoInteract.nearestStand(level, goal.cell, true, planned, PathFinder.distance)
+                : goal.cell;
+        if (stand < 0 || stand == hero.pos || PathFinder.distance[stand] == Integer.MAX_VALUE) return false;
+        int remaining = PathFinder.distance[stand];
+        BlastAutoVault.TimedRoutes routes = BlastAutoVault.timedRoutes(hero, level, planned);
+        int step = routes.toward(hero.pos, stand, planned);
+        if (step < 0 || step != hero.pos && attackWarningAt(step)) return false;
+        if (step == hero.pos) {
+            if (!requiredGoal() && !goalProgress.waitForWindow(goal, hero.pos, remaining, safe, distances)) {
+                clearGoal();
+                return false;
+            }
+        } else if (!goalMove(hero, step, remaining, safe, distances)) return false;
+        queueTimedVaultStep(hero, step);
+        return true;
     }
 
     /** Long-press magnifier behavior, only when an adjacent secret door is in view. */
@@ -1907,6 +2007,7 @@ public final class BlastAutoPlay {
         currentHero = hero;
         currentLevel = Dungeon.level;
         goal = null;
+        goalProgress.reset();
         roaming.reset();
         progress.reset();
         harvesting.reset();
@@ -2495,11 +2596,11 @@ public final class BlastAutoPlay {
         Level level = Dungeon.level;
         BlastAutoVault.TimedRoutes routes = BlastAutoVault.timedRoutes(hero, level, passable);
         int step = BlastAutoVault.sentryApproachStep(hero, level, passable, routes);
-        if (step < 0) {
+        if (step < 0 && goal == null) {
             int goal = BlastAutoVault.timedTreasureGoal(hero, level, passable);
             if (goal >= 0 && goal != hero.pos) step = routes.toward(hero.pos, goal, passable);
         }
-        if (step < 0) step = vaultTimedRoamStep(hero, passable, routes);
+        if (step < 0 && goal == null) step = vaultTimedRoamStep(hero, passable, routes);
         if (step < 0) return false;
         queueTimedVaultStep(hero, step);
         return true;
@@ -2524,10 +2625,6 @@ public final class BlastAutoPlay {
                                           BlastAutoVault.TimedRoutes routes) {
         Level level = Dungeon.level;
         BlastAutoVault.excludeVentDestinations(hero, level, routes.turns);
-        if (goal != null && goal.kind == BlastAutoGoal.Kind.FRONTIER && goal.cell != hero.pos) {
-            int step = routes.toward(hero.pos, goal.cell, passable);
-            if (step >= 0) return step;
-        }
         int destination = roaming.chooseDestination(hero.pos, level.width(), passable, routes.turns,
                 level.visited, level.mapped, hero.fieldOfView, level.solid);
         if (destination < 0) return -1;

@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.quest.CorpseDust;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.Embers;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.EscapeCrystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.ImpStatue;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.DarkGold;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.DwarfToken;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
@@ -72,7 +73,7 @@ public final class BlastAutoPickup {
         if (isAttempt(hero, item, cell)) {
             attemptedItem = null;
             attemptedAction = null;
-            BlastAutoPlay.onPickupProgress();
+            BlastAutoPlay.onPickupProgress(item);
         }
     }
 
@@ -136,19 +137,16 @@ public final class BlastAutoPickup {
         Item nearestItem = null;
         Heap nearestHeap = null;
         boolean retained = false;
-        if (current != null && current.kind == BlastAutoGoal.Kind.PICKUP) {
+        if (current != null && current.kind == BlastAutoGoal.Kind.PICKUP
+                && validGoal(hero, current, instantPickup)) {
             int cell = current.cell;
-            if (level.heaps.get(cell) == current.heap
-                    && canApproach(hero, current.heap, safe, distances)
-                    && current.heap.items.contains(current.item)) {
-                boolean recovery = BlastAutoTrapClearer.recoverTrapItem(level.traps.get(cell), current.item);
-                if (eligible(hero, cell, current.item, recovery, lastSlot, instantPickup)) {
-                    nearestHeap = current.heap;
-                    nearestItem = current.item;
-                    bestPriority = recovery ? 2 : pickupPriority(current.item);
-                    shortest = distances[cell];
-                    retained = true;
-                }
+            boolean recovery = BlastAutoTrapClearer.recoverTrapItem(level.traps.get(cell), current.item);
+            bestPriority = recovery ? 2 : pickupPriority(current.item);
+            retained = true;
+            if (canApproach(hero, current.heap, safe, distances)) {
+                nearestHeap = current.heap;
+                nearestItem = current.item;
+                shortest = distances[cell];
             }
         }
 
@@ -161,6 +159,7 @@ public final class BlastAutoPickup {
                 int priority = recovery ? 2 : pickupPriority(item);
                 if ((outsideRoom && priority == 0) || priority < bestPriority
                         || (priority == bestPriority && (retained || distances[cell] >= shortest))
+                        || BlastAutoPlay.goalDeferred(item)
                         || !eligible(hero, cell, item, recovery, lastSlot, instantPickup)) continue;
                 shortest = distances[cell];
                 bestPriority = priority;
@@ -170,8 +169,16 @@ public final class BlastAutoPickup {
             }
         }
 
-        if (retained) return current;
+        if (retained) return nearestHeap == null ? null : current;
         return nearestHeap == null ? null : BlastAutoGoal.pickup(nearestHeap, nearestItem);
+    }
+
+    static boolean validGoal(Hero hero, BlastAutoGoal goal, Predicate<Item> instantPickup) {
+        if (!goal.present()) return false;
+        Bag pack = hero.belongings.backpack;
+        boolean recovery = BlastAutoTrapClearer.recoverTrapItem(Dungeon.level.traps.get(goal.cell), goal.item);
+        return eligible(hero, goal.cell, goal.item, recovery,
+                pack.capacity() - pack.items.size() == 1, instantPickup);
     }
 
     private static boolean canApproach(Hero hero, Heap heap, boolean[] safe, int[] distances) {
@@ -200,6 +207,13 @@ public final class BlastAutoPickup {
         } else {
             hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(goal.cell, safe, distances));
         }
+    }
+
+    static boolean required(Item item) {
+        return item instanceof Key || isProgressionItem(item) || item instanceof LostBackpack
+                || item instanceof DarkGold || item instanceof Pickaxe || item instanceof DwarfToken
+                || item instanceof ImpStatue || item instanceof CeremonialCandle
+                || item instanceof CorpseDust || item instanceof Embers;
     }
 
     private static int pickupPriority(Item item) {

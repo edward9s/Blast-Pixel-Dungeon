@@ -3,18 +3,28 @@ package com.spd.blast;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
 import java.util.Arrays;
+import java.util.function.IntPredicate;
 
 /** Explore unknown boundaries first, then roam across known reachable terrain. */
 final class BlastAutoRoaming {
     private static final int MIN_DISTANT_STEPS = 3;
     private static final int MAX_ROCK_STEPS = 3;
 
+    private final IntPredicate deferred;
     private int destination = -1;
     private boolean frontierDestination;
     private boolean[] exhaustedFrontiers;
     private boolean[] solidSnapshot;
     private final PathFinder.Path crossing = new PathFinder.Path();
     private int crossingPosition = -1;
+
+    BlastAutoRoaming() {
+        this(cell -> false);
+    }
+
+    BlastAutoRoaming(IntPredicate deferred) {
+        this.deferred = deferred;
+    }
 
     void reset() {
         clearDestination();
@@ -41,19 +51,26 @@ final class BlastAutoRoaming {
                           boolean[] visited, boolean[] mapped, boolean[] visible,
                           boolean[] solid) {
         return chooseDestination(position, width, safe, distances, visited, mapped, visible,
-                solid, safe, true);
+                solid, safe, true, deferred);
     }
 
     int chooseFrontier(int position, int width, boolean[] safe, int[] distances,
                        boolean[] visited, boolean[] mapped, boolean[] visible,
                        boolean[] solid) {
         return chooseDestination(position, width, safe, distances, visited, mapped, visible,
-                solid, safe, false);
+                solid, safe, false, deferred);
+    }
+
+    int chooseUnfilteredFrontier(int position, int width, boolean[] safe, int[] distances,
+                                 boolean[] visited, boolean[] mapped, boolean[] visible,
+                                 boolean[] solid) {
+        return chooseDestination(position, width, safe, distances, visited, mapped, visible,
+                solid, safe, false, cell -> false);
     }
 
     private int chooseDestination(int position, int width, boolean[] safe, int[] distances,
                                   boolean[] visited, boolean[] mapped, boolean[] visible,
-                                  boolean[] solid, boolean[] fallback, boolean allowPatrol) {
+                                  boolean[] solid, boolean[] fallback, boolean allowPatrol, IntPredicate excluded) {
         int length = safe.length;
         if (width < 3 || length % width != 0 || distances.length != length
                 || visited.length != length || mapped.length != length
@@ -70,7 +87,8 @@ final class BlastAutoRoaming {
 
         // Keep a reachable goal. The common navigation guard handles stalled moves.
         if (destination >= 0 && (allowPatrol || frontierDestination) && safe[destination]
-                && distances[destination] != Integer.MAX_VALUE) return destination;
+                && distances[destination] != Integer.MAX_VALUE
+                && !excluded.test(destination)) return destination;
         clearDestination();
 
         int shortest = Integer.MAX_VALUE;
@@ -79,7 +97,7 @@ final class BlastAutoRoaming {
             int steps = distances[cell];
             if (cell == position || !safe[cell] || exhaustedFrontiers[cell]
                     || steps <= 0 || steps == Integer.MAX_VALUE || steps > shortest
-                    || !hasUnknownNeighbor(cell, width, visited, mapped, visible)) {
+                    || excluded.test(cell) || !hasUnknownNeighbor(cell, width, visited, mapped, visible)) {
                 continue;
             }
             if (steps < shortest) {
@@ -106,7 +124,7 @@ final class BlastAutoRoaming {
         for (int cell = 0; cell < length; cell++) {
             int steps = distances[cell];
             if (cell == position || !fallback[cell] || exhaustedFrontiers[cell]
-                    || steps <= 1 || steps == Integer.MAX_VALUE) continue;
+                    || steps <= 1 || steps == Integer.MAX_VALUE || excluded.test(cell)) continue;
             if (steps >= MIN_DISTANT_STEPS) {
                 if (Random.Int(++distantCount) == 0) distant = cell;
             } else if (Random.Int(++otherCount) == 0) {
@@ -155,7 +173,7 @@ final class BlastAutoRoaming {
         }
         MiningRoutes routes = new MiningRoutes(position, width, safe, floor);
         int goal = chooseDestination(position, width, goals, routes.distances, visited, mapped,
-                visible, solid, floor, true);
+                visible, solid, floor, true, deferred);
         if (goal < 0) return -1;
         PathFinder.Path route = routes.routeTo(goal);
         if (!floor[goal]) route.add(adjacentFloor(goal, floor));
@@ -248,6 +266,10 @@ final class BlastAutoRoaming {
         }
         if (destination == cell) clearDestination();
         return false;
+    }
+
+    boolean frontierRevealed(int cell, int width, boolean[] visited, boolean[] mapped, boolean[] visible) {
+        return !hasUnknownNeighbor(cell, width, visited, mapped, visible);
     }
 
     private void refreshFrontiers(boolean[] solid) {
