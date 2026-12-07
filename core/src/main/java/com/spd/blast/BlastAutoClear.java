@@ -122,6 +122,7 @@ final class BlastAutoClear {
     private static Action approachWell(Hero hero, Level level, WeakFloorRoom room,
                                        boolean[] safe, int[] distances) {
         int door = level.pointToCell(room.entrance());
+        BlastAutoGoal.Task task = BlastAutoGoal.Task.WELL;
         int stand = -1;
         int pit = -1;
         int shortest = Integer.MAX_VALUE;
@@ -133,7 +134,7 @@ final class BlastAutoClear {
                 for (int offset : PathFinder.NEIGHBOURS8) {
                     int next = cell + offset;
                     if (!level.insideMap(next) || !level.passable[next] || level.pit[next]
-                            || !safe[next] || distances[next] >= shortest
+                            || !safe[next] || !BlastAutoPlay.preferTask(task, cell, distances[next], pit, shortest)
                             || (next != door && ((RegularLevel) level).room(next) != room)) continue;
                     stand = next;
                     pit = cell;
@@ -147,8 +148,10 @@ final class BlastAutoClear {
         }
         if (hero.pos != stand) {
             BlastLog.debug("auto-clear-well action=approach stand=" + stand + " pit=" + pit);
-            hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(stand, safe, distances));
-            return Action.MOVE;
+            final int target = pit;
+            BlastAutoGoal objective = BlastAutoGoal.objective(task, target, 1,
+                    () -> level.pit[target] && level.map[target] == Terrain.CHASM);
+            return BlastAutoPlay.moveTask(hero, objective, stand, safe, distances) ? Action.MOVE : Action.NONE;
         }
         // Identical to the confirmed native chasm jump: preserve fall damage,
         // save/scene handling and the destination PitRoom selection.
@@ -166,8 +169,15 @@ final class BlastAutoClear {
         if (Dungeon.branch != 0 || level.locked || hero.rooted || hero.flying
                 || hero.belongings.lostInventory()) return Action.NONE;
         boolean returning = returning(hero);
+        if (!returning && BlastAutoKeys.pending(level)) {
+            BlastLog.debug("auto-clear blocked reason=pending-keys depth=" + Dungeon.depth);
+            return Action.NONE;
+        }
         if (!returning && BlastAutoQuests.pending(hero)) return Action.NONE;
         if (!returning && BlastAutoSacrifice.knownFire(hero) != null) return Action.NONE;
+        int revisit = returning ? -1 : BlastAutoKeys.returnDepth();
+        if (revisit >= 0) return stairs(hero, safe, distances, revisit < Dungeon.depth, revisit);
+        if (!returning && BlastAutoPlay.finishingOrdinaryGoal()) return Action.NONE;
         // Return travel follows the already explored dungeon; do not require
         // unexplored tiles on old floors or repeated farming to finish again.
         if (!returning && !exhausted && !explored(level, hero.fieldOfView,
@@ -189,26 +199,42 @@ final class BlastAutoClear {
             }
         }
 
-        int goal = -1;
+        if (exhausted) BlastLog.debug("auto-clear reason=frontiers-exhausted");
+        return stairs(hero, safe, distances, returning, -1);
+    }
+
+    private static Action stairs(Hero hero, boolean[] safe, int[] distances, boolean upward, int revisit) {
+        Level level = Dungeon.level;
+        int depth = Dungeon.depth;
+        BlastAutoGoal.Task task = revisit >= 0 ? BlastAutoGoal.Task.KEY_RETURN : BlastAutoGoal.Task.STAIRS;
+        int target = -1;
         int shortest = Integer.MAX_VALUE;
+        LevelTransition stairs = null;
         for (LevelTransition transition : level.transitions) {
-            if (!matches(transition, Dungeon.depth, returning)) continue;
+            if (!matches(transition, depth, upward)) continue;
+            if (revisit >= 0 && !Dungeon.levelHasBeenGenerated(transition.destDepth, 0)) continue;
             for (int cell = 0; cell < level.length(); cell++) {
                 if (!level.insideMap(cell) || !transition.inside(cell)
-                        || !level.passable[cell] || !safe[cell]
-                        || level.plants.get(cell) != null || distances[cell] >= shortest) continue;
+                        || !level.passable[cell] || !safe[cell] || level.plants.get(cell) != null
+                        || !BlastAutoPlay.preferTask(task, cell, distances[cell], target, shortest)) continue;
                 int terrain = level.map[cell];
                 if (terrain != Terrain.EXIT && terrain != Terrain.UNLOCKED_EXIT
                         && terrain != Terrain.ENTRANCE && terrain != Terrain.ENTRANCE_SP) continue;
-                goal = cell;
+                target = cell;
                 shortest = distances[cell];
+                stairs = transition;
             }
         }
-        if (goal < 0) return Action.NONE;
-        if (exhausted) BlastLog.debug("auto-clear reason=frontiers-exhausted goal=" + goal);
-        hero.curAction = hero.pos == goal
-                ? new HeroAction.LvlTransition(goal)
-                : new HeroAction.Move(BlastAutoPlay.firstStep(goal, safe, distances));
+        if (target < 0) return Action.NONE;
+        LevelTransition selected = stairs;
+        BlastAutoGoal objective = BlastAutoGoal.objective(task, target, 0,
+                () -> level.transitions.contains(selected) && (upward || !BlastAutoKeys.pending(level))
+                        && (revisit < 0 || BlastAutoKeys.held(revisit)));
+        if (hero.pos != target) {
+            return BlastAutoPlay.moveTask(hero, objective, target, safe, distances) ? Action.MOVE : Action.NONE;
+        }
+        BlastAutoPlay.actOnTask(hero, objective);
+        hero.curAction = new HeroAction.LvlTransition(target);
         return Action.MOVE;
     }
 }

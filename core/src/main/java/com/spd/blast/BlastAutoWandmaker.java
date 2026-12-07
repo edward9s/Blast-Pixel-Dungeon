@@ -72,6 +72,7 @@ final class BlastAutoWandmaker {
         if (!(hero.fieldOfView[center] || level.visited[center] || level.mapped[center])
                 || BlastAutoPlay.hasVisibleEnemy(hero)) return false;
 
+        BlastAutoGoal.Task task = BlastAutoGoal.Task.CANDLE;
         int missing = 0;
         int destination = -1;
         int stand = -1;
@@ -88,7 +89,7 @@ final class BlastAutoWandmaker {
             for (int adjacent : PathFinder.NEIGHBOURS8) {
                 int candidate = cell + adjacent;
                 if (!level.insideMap(candidate) || candidate == center || !safe[candidate]
-                        || distances[candidate] >= shortest
+                        || !BlastAutoPlay.preferTask(task, cell, distances[candidate], destination, shortest)
                         || !room.inside(level.cellToPoint(candidate))
                         || new Ballistica(candidate, cell, Ballistica.PROJECTILE).collisionPos != cell) continue;
                 destination = cell;
@@ -98,11 +99,15 @@ final class BlastAutoWandmaker {
         }
 
         if (destination < 0 || candle.quantity() < missing) return false;
-        if (stand != hero.pos) {
-            hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(stand, safe, distances));
-            return true;
-        }
+        final int target = destination;
+        BlastAutoGoal objective = BlastAutoGoal.objective(task, target, 1, () -> {
+            Heap heap = level.heaps.get(target);
+            return ritualRoom(level) != null && (heap == null
+                    || BlastAutoPickup.firstEligibleItem(heap, item -> item instanceof CeremonialCandle) == null);
+        });
+        if (stand != hero.pos) return BlastAutoPlay.moveTask(hero, objective, stand, safe, distances);
         if (candle.throwPos(hero, destination) != destination) return false;
+        BlastAutoPlay.actOnTask(hero, objective);
         BlastLog.debug("auto-wandmaker action=throw-candle target=" + destination + " missing=" + missing);
         candle.setCurrent(hero);
         candle.cast(hero, destination);

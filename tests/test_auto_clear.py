@@ -109,7 +109,7 @@ class AutoClearTests(unittest.TestCase):
         self.assertIn("room(cell) instanceof WeakFloorRoom", CLEAR)
         self.assertIn("level.map[cell] != Terrain.CHASM", CLEAR)
         self.assertIn("!level.passable[next] || level.pit[next]", CLEAR)
-        self.assertIn("!safe[next] || distances[next] >= shortest", CLEAR)
+        self.assertIn("!safe[next] || !BlastAutoPlay.preferTask(task, cell, distances[next], pit, shortest)", CLEAR)
         self.assertIn("next != door && ((RegularLevel) level).room(next) != room", CLEAR)
         self.assertIn("Chasm.heroFall(pit);", CLEAR)
         self.assertIn("if (!returning && Dungeon.depth < 25 && level instanceof RegularLevel)", CLEAR)
@@ -165,9 +165,9 @@ class AutoClearTests(unittest.TestCase):
         self.assertIn("transition.type == LevelTransition.Type.SURFACE", CLEAR)
         self.assertIn("Dungeon.branch != 0 || level.locked || hero.rooted || hero.flying", CLEAR)
         self.assertIn("!level.passable[cell] || !safe[cell]", CLEAR)
-        self.assertIn("distances[cell] >= shortest", CLEAR)
-        self.assertIn("new HeroAction.LvlTransition(goal)", CLEAR)
-        self.assertIn("BlastAutoPlay.firstStep(goal, safe, distances)", CLEAR)
+        self.assertIn("BlastAutoPlay.preferTask(task, cell, distances[cell], target, shortest)", CLEAR)
+        self.assertIn("new HeroAction.LvlTransition(target)", CLEAR)
+        self.assertIn("BlastAutoPlay.moveTask(hero, objective, target, safe, distances)", CLEAR)
         self.assertNotIn("Dungeon.depth =", CLEAR)
 
     def test_ascension_confirmation_pauses_and_resumes_only_on_accept(self):

@@ -60,6 +60,7 @@ final class BlastAutoBlacksmith {
         Level level = Dungeon.level;
         if (!active() || hero.belongings.getItem(Pickaxe.class) == null
                 || (BlastSettings.autoClear() && fullReward(hero))) return false;
+        BlastAutoGoal.Task task = BlastAutoGoal.Task.VEIN;
         int target = -1;
         int stand = -1;
         int shortest = Integer.MAX_VALUE;
@@ -70,18 +71,23 @@ final class BlastAutoBlacksmith {
             for (int offset : PathFinder.NEIGHBOURS8) {
                 int next = cell + offset;
                 if (!level.insideMap(next) || !safe[next]
-                        || distances[next] == Integer.MAX_VALUE
-                        || distances[next] >= shortest) continue;
+                        || !BlastAutoPlay.preferTask(task, cell, distances[next], target, shortest)) continue;
                 target = cell;
                 stand = next;
                 shortest = distances[next];
             }
         }
         if (target < 0) return false;
-        if (hero.pos == stand) hero.curAction = new HeroAction.Mine(target);
-        else if (!hero.rooted) hero.curAction = new HeroAction.Move(
-                BlastAutoPlay.firstStep(stand, safe, distances));
-        return hero.curAction != null;
+        BlastAutoGoal objective = vein(level, target);
+        if (hero.pos == stand) {
+            return BlastAutoPlay.stepTask(hero, objective, new HeroAction.Mine(target), 0);
+        }
+        return !hero.rooted && BlastAutoPlay.moveTask(hero, objective, stand, safe, distances);
+    }
+
+    private static BlastAutoGoal vein(Level level, int cell) {
+        return BlastAutoGoal.objective(BlastAutoGoal.Task.VEIN, cell, 1,
+                () -> level.map[cell] == Terrain.WALL_DECO);
     }
 
     static boolean canSeekGold(Hero hero) {
@@ -102,12 +108,16 @@ final class BlastAutoBlacksmith {
         int[] veins = new int[length];
         Arrays.fill(veins, -1);
         boolean hasGoal = false;
+        int retainedVein = -1;
         for (int cell = 0; cell < length; cell++) {
             floor[cell] = safe[cell] && level.passable[cell];
             if (level.map[cell] != Terrain.WALL_DECO || !level.insideMap(cell)) continue;
+            if (BlastAutoPlay.retainedTask(BlastAutoGoal.Task.VEIN, cell)) retainedVein = cell;
             for (int offset : PathFinder.NEIGHBOURS8) {
                 int stand = cell + offset;
-                if (!safe[stand]) continue;
+                if (!safe[stand] || !BlastAutoPlay.taskAvailable(BlastAutoGoal.Task.VEIN,
+                        cell, stand == hero.pos ? 0 : 1)) continue;
+                if (veins[stand] == retainedVein && retainedVein >= 0) continue;
                 veins[stand] = cell;
                 hasGoal = true;
             }
@@ -115,7 +125,8 @@ final class BlastAutoBlacksmith {
 
         Heap[] loot = new Heap[length];
         for (Heap heap : level.heaps.valueList()) {
-            if (!floor[heap.pos]) continue;
+            if (!floor[heap.pos] || !BlastAutoPlay.taskAvailable(BlastAutoGoal.Task.ORE,
+                    heap.pos, heap.pos == hero.pos ? 0 : 1)) continue;
             DarkGold gold = goldIn(heap);
             if (gold == null) continue;
             if (BlastAutoInteract.canOpen(heap.type, 0, 0)
@@ -145,26 +156,21 @@ final class BlastAutoBlacksmith {
         PriorityQueue<MineNode> queue = new PriorityQueue<>(
                 Comparator.comparingInt((MineNode node) -> node.cost).thenComparingInt(node -> node.cell));
         queue.add(new MineNode(hero.pos, 0));
+        boolean retaining = BlastAutoPlay.retainingTask(BlastAutoGoal.Task.VEIN)
+                || BlastAutoPlay.retainingTask(BlastAutoGoal.Task.ORE);
+        int destination = -1;
         while (!queue.isEmpty()) {
             MineNode node = queue.remove();
             int cell = node.cell;
             if (node.cost != costs[cell]) continue;
             if (loot[cell] != null || veins[cell] >= 0) {
-                int target = loot[cell] == null ? veins[cell] : cell;
-                if (cell != hero.pos) {
-                    int step = firstSteps[cell];
-                    hero.curAction = entryCost[step] == excavation
-                            ? new HeroAction.Mine(step) : new HeroAction.Move(step);
-                } else if (loot[cell] == null) {
-                    hero.curAction = new HeroAction.Mine(target);
-                } else if (loot[cell].type == Heap.Type.HEAP) {
-                    BlastAutoPickup.preparePickup(hero, loot[cell], goldIn(loot[cell]));
-                } else {
-                    hero.curAction = new HeroAction.OpenChest(target);
+                if (BlastAutoPlay.retainedTask(BlastAutoGoal.Task.ORE, cell)
+                        || BlastAutoPlay.retainedTask(BlastAutoGoal.Task.VEIN, veins[cell])) {
+                    destination = cell;
+                    break;
                 }
-                BlastLog.debug("auto-mine gold=" + target + " step=" + hero.curAction.dst
-                        + " action=" + hero.curAction.getClass().getSimpleName());
-                return true;
+                if (destination < 0) destination = cell;
+                if (!retaining) break;
             }
             for (int offset : PathFinder.NEIGHBOURS8) {
                 int next = cell + offset;
@@ -176,7 +182,29 @@ final class BlastAutoBlacksmith {
                 queue.add(new MineNode(next, cost));
             }
         }
-        return false;
+        if (destination < 0) return false;
+        Heap heap = loot[destination];
+        int target = heap == null ? veins[destination] : destination;
+        BlastAutoGoal objective = heap == null ? vein(level, target)
+                : BlastAutoGoal.objective(BlastAutoGoal.Task.ORE, target, 0,
+                        () -> level.heaps.get(target) == heap && goldIn(heap) != null);
+        if (destination != hero.pos) {
+            int step = firstSteps[destination];
+            HeroAction action = entryCost[step] == excavation
+                    ? new HeroAction.Mine(step) : new HeroAction.Move(step);
+            if (!BlastAutoPlay.stepTask(hero, objective, action, costs[destination])) return false;
+        } else if (heap == null) {
+            if (!BlastAutoPlay.stepTask(hero, objective, new HeroAction.Mine(target), 0)) return false;
+        } else if (heap.type == Heap.Type.HEAP) {
+            BlastAutoPickup.preparePickup(hero, heap, goldIn(heap));
+        } else {
+            BlastAutoPlay.actOnTask(hero, objective);
+            BlastAutoPlay.openingTaskChest(heap);
+            hero.curAction = new HeroAction.OpenChest(target);
+        }
+        BlastLog.debug("auto-mine gold=" + target + " step=" + hero.curAction.dst
+                + " action=" + hero.curAction.getClass().getSimpleName());
+        return true;
     }
 
     private static boolean besideFloor(int cell, boolean[] floor) {
@@ -219,9 +247,11 @@ final class BlastAutoBlacksmith {
                 steps = distances[cell];
             }
             if (stand < 0 || (hero.rooted && hero.pos != stand)) return false;
-            hero.curAction = hero.pos == stand
-                    ? new HeroAction.Interact(mob)
-                    : new HeroAction.Move(BlastAutoPlay.firstStep(stand, safe, distances));
+            BlastAutoGoal objective = BlastAutoGoal.objective(BlastAutoGoal.Task.GUARDIAN, mob.pos, 1,
+                    () -> mob.isAlive() && level.mobs.contains(mob) && !Blacksmith.Quest.bossBeaten());
+            if (hero.pos != stand) return BlastAutoPlay.moveTask(hero, objective, stand, safe, distances);
+            BlastAutoPlay.actOnTask(hero, objective);
+            hero.curAction = new HeroAction.Interact(mob);
             return true;
         }
         return false;
@@ -260,8 +290,9 @@ final class BlastAutoBlacksmith {
         if (hero.rooted) return false;
         int stand = BlastAutoPlay.nearCell(hero.pos, geomancer.pos, safe, distances);
         if (stand < 0) return false;
-        hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(stand, safe, distances));
-        return true;
+        BlastAutoGoal objective = BlastAutoGoal.objective(BlastAutoGoal.Task.GUARDIAN, geomancer.pos, 1,
+                () -> geomancer.isAlive() && geomancer.heroShouldInteract());
+        return BlastAutoPlay.moveTask(hero, objective, stand, safe, distances);
     }
 
     static boolean fullReward(Hero hero) {

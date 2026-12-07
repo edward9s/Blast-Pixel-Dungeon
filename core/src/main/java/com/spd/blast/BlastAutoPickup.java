@@ -131,7 +131,8 @@ public final class BlastAutoPickup {
 
         int shortest = Integer.MAX_VALUE;
         // Only a higher-priority pickup preempts a chest or exploration.
-        int bestPriority = current != null && current.kind != BlastAutoGoal.Kind.PICKUP ? 1 : 0;
+        boolean objective = current != null && current.kind == BlastAutoGoal.Kind.OBJECTIVE;
+        int bestPriority = current != null && current.kind != BlastAutoGoal.Kind.PICKUP && !objective ? 1 : 0;
         Bag backpack = hero.belongings.backpack;
         boolean lastSlot = backpack.capacity() - backpack.items.size() == 1;
         Item nearestItem = null;
@@ -157,7 +158,8 @@ public final class BlastAutoPickup {
             for (Item item : heap.items) {
                 boolean recovery = BlastAutoTrapClearer.recoverTrapItem(level.traps.get(cell), item);
                 int priority = recovery ? 2 : pickupPriority(item);
-                if ((outsideRoom && priority == 0) || priority < bestPriority
+                if ((outsideRoom && priority == 0) || (objective && !required(item))
+                        || priority < bestPriority
                         || (priority == bestPriority && (retained || distances[cell] >= shortest))
                         || BlastAutoPlay.goalDeferred(item)
                         || !eligible(hero, cell, item, recovery, lastSlot, instantPickup)) continue;

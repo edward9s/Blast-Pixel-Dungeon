@@ -36,6 +36,7 @@ public final class BlastAutoInteract {
     public static void planDoorEntry(Hero hero, int door) {
         doorToEnter = door;
         unlockStand = hero.pos;
+        BlastAutoPlay.completedTask(BlastAutoGoal.Task.LOCK, door, "door-opened");
     }
 
     static void clearDoorEntry() {
@@ -116,43 +117,22 @@ public final class BlastAutoInteract {
         return chooseAction(hero, safe, distances, true);
     }
 
+    static boolean chooseKeys(Hero hero, boolean[] safe, int[] distances) {
+        return chooseAction(hero, safe, distances, false, true);
+    }
+
     static boolean chooseAction(Hero hero, boolean[] safe, int[] distances, boolean allowChest) {
+        return chooseAction(hero, safe, distances, allowChest, false);
+    }
+
+    private static boolean chooseAction(Hero hero, boolean[] safe, int[] distances,
+                                        boolean allowChest, boolean keysOnly) {
         Level level = Dungeon.level;
         if (safe.length != level.length() || distances.length != level.length()) {
             throw new IllegalArgumentException("Invalid auto-interaction distance map");
         }
 
-        // Run the vault interaction effects without opening dialogs.
-        // Approach only when the token threshold or an unclaimed reward is present.
-        for (Mob mob : level.mobs) {
-            boolean ready = mob instanceof VaultTokenDoor
-                    && hero.belongings.getItem(DwarfToken.class) != null
-                    && hero.belongings.getItem(DwarfToken.class).quantity() >= 10;
-            ready |= mob instanceof VaultMirror && ((VaultMirror) mob).reward != null;
-            if (!ready || !mob.isAlive()) continue;
-            boolean discovered = hero.fieldOfView[mob.pos]
-                    || (BlastAutoQuests.vaultActive()
-                        && (level.visited[mob.pos] || level.mapped[mob.pos]
-                            || level.adjacent(hero.pos, mob.pos)));
-            if (!discovered) continue;
-            int candidate = nearestStand(level, mob.pos, false, safe, distances);
-            if (candidate < 0) continue;
-            if (hero.pos == candidate) {
-                if (mob instanceof VaultTokenDoor) {
-                    if (!((VaultTokenDoor) mob).autoUnlock(hero))
-                        throw new IllegalStateException("Vault token door became unavailable");
-                    if (BlastAutoQuests.vaultActive()) planDoorEntry(hero, mob.pos);
-                } else {
-                    if (!((VaultMirror) mob).autoCollect(hero))
-                        throw new IllegalStateException("Vault mirror reward became unavailable");
-                }
-                hero.spendAndNext(Actor.TICK);
-            } else {
-                hero.curAction = new HeroAction.Move(
-                        BlastAutoPlay.firstStep(candidate, safe, distances));
-            }
-            return true;
-        }
+        if (!keysOnly && chooseVaultInteraction(hero, level, safe, distances)) return true;
 
         // Journal keys are valid on the main branch only, like native SPD.
         int goldenKeys = 0;
@@ -167,7 +147,7 @@ public final class BlastAutoInteract {
         }
 
         SkeletonKey skeletonKey = BlastAutoArtifacts.skeletonKey(hero);
-        if (demolishLastCrystalChest(hero, safe, distances, crystalKeys, skeletonKey)) return true;
+        if (!keysOnly && demolishLastCrystalChest(hero, safe, distances, crystalKeys, skeletonKey)) return true;
 
         int target = -1;
         int stand = -1;
@@ -175,21 +155,28 @@ public final class BlastAutoInteract {
         Heap chest = null;
         boolean artifact = false;
         int bestPriority = Integer.MIN_VALUE;
+        boolean autoClear = BlastAutoQuests.automaticTransition(hero);
 
         for (Heap heap : level.heaps.valueList()) {
             if (!heap.seen || heap.type == Heap.Type.CHEST
                     && (!allowChest || BlastAutoPlay.goalDeferred(heap))) continue;
             boolean locked = heap.type == Heap.Type.LOCKED_CHEST || heap.type == Heap.Type.CRYSTAL_CHEST;
-            boolean useArtifact = locked && skeletonKey != null && skeletonKey.blastCanOpen(hero, heap.pos);
-            if (!useArtifact && !canOpen(heap.type, goldenKeys, crystalKeys)) continue;
+            boolean nativeOpen = canOpen(heap.type, goldenKeys, crystalKeys);
+            if (keysOnly && (!locked || !nativeOpen)) continue;
+            boolean useArtifact = locked && !(autoClear && nativeOpen) && skeletonKey != null
+                    && skeletonKey.blastCanOpen(hero, heap.pos);
+            if (!useArtifact && !nativeOpen) continue;
             int candidate = nearestStand(level, heap.pos, !useArtifact, safe, distances);
             if (candidate < 0 && useArtifact && canOpen(heap.type, goldenKeys, crystalKeys)) {
                 useArtifact = false;
                 candidate = nearestStand(level, heap.pos, true, safe, distances);
             }
             int priority = BlastAutoCrystalRooms.priority(level, hero, heap.pos, true);
-            if (candidate >= 0 && BlastAutoCrystalRooms.replace(
-                    priority, bestPriority, distances[candidate], steps)) {
+            if (autoClear && locked && nativeOpen) priority += 100;
+            if (candidate >= 0 && (locked
+                    ? betterLock(heap.pos, target, priority, bestPriority, distances[candidate], steps)
+                    : !BlastAutoPlay.retainedTask(BlastAutoGoal.Task.LOCK, target)
+                        && BlastAutoCrystalRooms.replace(priority, bestPriority, distances[candidate], steps))) {
                 target = heap.pos;
                 stand = candidate;
                 steps = distances[candidate];
@@ -203,14 +190,17 @@ public final class BlastAutoInteract {
             for (int cell = 0; cell < level.length(); cell++) {
                 if (!(level.visited[cell] || level.mapped[cell] || hero.fieldOfView[cell])) continue;
                 int terrain = level.map[cell];
-                boolean useArtifact = skeletonKey != null
+                boolean nativeUnlock = canUnlock(terrain, ironKeys, crystalKeys, wornKeys);
+                if (keysOnly && !nativeUnlock) continue;
+                boolean useArtifact = !(autoClear && nativeUnlock) && skeletonKey != null
                         && (terrain == Terrain.LOCKED_DOOR || terrain == Terrain.CRYSTAL_DOOR)
                         && Actor.findChar(cell) == null && skeletonKey.blastCanOpen(hero, cell);
-                if (!useArtifact && !canUnlock(terrain, ironKeys, crystalKeys, wornKeys)) continue;
+                if (!useArtifact && !nativeUnlock) continue;
                 int candidate = nearestStand(level, cell, false, safe, distances);
                 int priority = BlastAutoCrystalRooms.priority(level, hero, cell, false);
-                if (candidate >= 0 && BlastAutoCrystalRooms.replace(
-                        priority, bestPriority, distances[candidate], steps)) {
+                if (autoClear && nativeUnlock) priority += 100;
+                if (candidate >= 0 && betterLock(cell, target, priority, bestPriority,
+                        distances[candidate], steps)) {
                     target = cell;
                     stand = candidate;
                     steps = distances[candidate];
@@ -225,21 +215,81 @@ public final class BlastAutoInteract {
         if (chest != null && chest.type == Heap.Type.CHEST) {
             BlastAutoPlay.trackChest(hero, chest, hero.pos == stand);
         }
+        BlastAutoGoal lock = null;
+        if (chest == null || chest.type == Heap.Type.LOCKED_CHEST || chest.type == Heap.Type.CRYSTAL_CHEST) {
+            final Heap lockedChest = chest;
+            final int cell = target;
+            final int terrain = level.map[cell];
+            final Heap.Type type = chest == null ? null : chest.type;
+            lock = BlastAutoGoal.objective(BlastAutoGoal.Task.LOCK, cell, 1,
+                    () -> lockedChest == null ? level.map[cell] == terrain
+                            : level.heaps.get(cell) == lockedChest && lockedChest.type == type);
+        }
         if (hero.pos == stand) {
+            if (lock != null) BlastAutoPlay.actOnTask(hero, lock);
             if (artifact) {
                 if (!skeletonKey.blastOpen(hero, target)) {
                     throw new IllegalStateException("Selected artifact lock became unavailable: " + target);
                 }
                 if (chest == null) planDoorEntry(hero, target);
+                else BlastAutoPlay.completedTask(BlastAutoGoal.Task.LOCK, target, "chest-opened");
                 return true;
             }
+            if (lock != null && chest != null) BlastAutoPlay.openingTaskChest(chest);
             hero.curAction = chest != null ? new HeroAction.OpenChest(target)
                     : new HeroAction.Unlock(target);
+        } else if (lock != null) {
+            return BlastAutoPlay.moveTask(hero, lock, stand, safe, distances);
         } else {
-            hero.curAction = new HeroAction.Move(
-                    BlastAutoPlay.firstStep(stand, safe, distances));
+            hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(stand, safe, distances));
         }
         return true;
+    }
+
+    private static boolean chooseVaultInteraction(Hero hero, Level level, boolean[] safe, int[] distances) {
+        // Run the vault interaction effects without opening dialogs.
+        // Approach only when the token threshold or an unclaimed reward is present.
+        for (Mob mob : level.mobs) {
+            boolean ready = mob instanceof VaultTokenDoor
+                    && hero.belongings.getItem(DwarfToken.class) != null
+                    && hero.belongings.getItem(DwarfToken.class).quantity() >= 10;
+            ready |= mob instanceof VaultMirror && ((VaultMirror) mob).reward != null;
+            if (!ready || !mob.isAlive()) continue;
+            boolean discovered = hero.fieldOfView[mob.pos]
+                    || (BlastAutoQuests.vaultActive()
+                        && (level.visited[mob.pos] || level.mapped[mob.pos]
+                            || level.adjacent(hero.pos, mob.pos)));
+            if (!discovered) continue;
+            int candidate = nearestStand(level, mob.pos, false, safe, distances);
+            if (candidate < 0 || !BlastAutoPlay.taskAvailable(BlastAutoGoal.Task.VAULT, mob.pos,
+                    distances[candidate])) continue;
+            BlastAutoGoal task = BlastAutoGoal.objective(BlastAutoGoal.Task.VAULT, mob.pos, 1,
+                    () -> mob.isAlive() && level.mobs.contains(mob)
+                            && (!(mob instanceof VaultMirror) || ((VaultMirror) mob).reward != null));
+            if (hero.pos == candidate) {
+                if (mob instanceof VaultTokenDoor) {
+                    if (!((VaultTokenDoor) mob).autoUnlock(hero))
+                        throw new IllegalStateException("Vault token door became unavailable");
+                    if (BlastAutoQuests.vaultActive()) planDoorEntry(hero, mob.pos);
+                } else {
+                    if (!((VaultMirror) mob).autoCollect(hero))
+                        throw new IllegalStateException("Vault mirror reward became unavailable");
+                }
+                BlastAutoPlay.completedTask(BlastAutoGoal.Task.VAULT, mob.pos, "vault-interaction");
+                hero.spendAndNext(Actor.TICK);
+                return true;
+            } else {
+                return BlastAutoPlay.moveTask(hero, task, candidate, safe, distances);
+            }
+        }
+        return false;
+    }
+
+    private static boolean betterLock(int cell, int target, int priority, int bestPriority,
+                                      int distance, int steps) {
+        BlastAutoGoal.Task task = BlastAutoGoal.Task.LOCK;
+        return BlastAutoPlay.taskAvailable(task, cell, distance) && (priority > bestPriority
+                || priority == bestPriority && BlastAutoPlay.preferTask(task, cell, distance, target, steps));
     }
 
     /** Recover the unchosen crystal vault chest after all crystal keys are spent. */
