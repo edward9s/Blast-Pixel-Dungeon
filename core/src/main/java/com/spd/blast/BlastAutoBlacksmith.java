@@ -18,6 +18,10 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.watabou.utils.PathFinder;
 
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.PriorityQueue;
+
 /** Native mining actions and scoped movement for the troll blacksmith quest. */
 final class BlastAutoBlacksmith {
     // The blacksmith awards 50 favor per piece, capped at 2,000.
@@ -79,6 +83,119 @@ final class BlastAutoBlacksmith {
                 BlastAutoPlay.firstStep(stand, safe, distances));
         return hero.curAction != null;
     }
+
+    static boolean canSeekGold(Hero hero) {
+        return BlastSettings.autoClear() && phase() && !hero.rooted && !fullReward(hero)
+                && hero.belongings.getItem(Pickaxe.class) != null;
+    }
+
+    static boolean excavatable(int terrain) {
+        return terrain == Terrain.WALL || terrain == Terrain.MINE_BOULDER
+                || terrain == Terrain.MINE_CRYSTAL;
+    }
+
+    /** Recover quest ore beyond the fog using the same safety map as normal auto-play. */
+    static boolean seekGold(Hero hero, boolean[] safe) {
+        Level level = Dungeon.level;
+        int length = level.length();
+        boolean[] floor = new boolean[length];
+        int[] veins = new int[length];
+        Arrays.fill(veins, -1);
+        boolean hasGoal = false;
+        for (int cell = 0; cell < length; cell++) {
+            floor[cell] = safe[cell] && level.passable[cell];
+            if (level.map[cell] != Terrain.WALL_DECO || !level.insideMap(cell)) continue;
+            for (int offset : PathFinder.NEIGHBOURS8) {
+                int stand = cell + offset;
+                if (!safe[stand]) continue;
+                veins[stand] = cell;
+                hasGoal = true;
+            }
+        }
+
+        Heap[] loot = new Heap[length];
+        for (Heap heap : level.heaps.valueList()) {
+            if (!floor[heap.pos]) continue;
+            DarkGold gold = goldIn(heap);
+            if (gold == null) continue;
+            if (BlastAutoInteract.canOpen(heap.type, 0, 0)
+                    || (heap.type == Heap.Type.HEAP
+                        && BlastAutoPickup.canCollectFromHeap(hero, gold, BlastAutoPickupPolicy::isInstantPickup))) {
+                loot[heap.pos] = heap;
+                hasGoal = true;
+            }
+        }
+        if (!hasGoal) return false;
+
+        int[] entryCost = new int[length];
+        // A passage that needs the pickaxe costs more than any route with fewer excavations.
+        int excavation = 2 * length;
+        for (int cell = 0; cell < length; cell++) {
+            if (!safe[cell] || !level.insideMap(cell)) continue;
+            if (floor[cell]) entryCost[cell] = 1;
+            // Only phase when a safe floor tile is available immediately.
+            else if (besideFloor(cell, floor)) entryCost[cell] = 2;
+            else if (excavatable(level.map[cell])) entryCost[cell] = excavation;
+        }
+
+        int[] costs = new int[length];
+        int[] firstSteps = new int[length];
+        Arrays.fill(costs, Integer.MAX_VALUE);
+        costs[hero.pos] = 0;
+        PriorityQueue<MineNode> queue = new PriorityQueue<>(
+                Comparator.comparingInt((MineNode node) -> node.cost).thenComparingInt(node -> node.cell));
+        queue.add(new MineNode(hero.pos, 0));
+        while (!queue.isEmpty()) {
+            MineNode node = queue.remove();
+            int cell = node.cell;
+            if (node.cost != costs[cell]) continue;
+            if (loot[cell] != null || veins[cell] >= 0) {
+                int target = loot[cell] == null ? veins[cell] : cell;
+                if (cell != hero.pos) {
+                    int step = firstSteps[cell];
+                    hero.curAction = entryCost[step] == excavation
+                            ? new HeroAction.Mine(step) : new HeroAction.Move(step);
+                } else if (loot[cell] == null) {
+                    hero.curAction = new HeroAction.Mine(target);
+                } else if (loot[cell].type == Heap.Type.HEAP) {
+                    BlastAutoPickup.preparePickup(hero, loot[cell], goldIn(loot[cell]));
+                } else {
+                    hero.curAction = new HeroAction.OpenChest(target);
+                }
+                BlastLog.debug("auto-mine gold=" + target + " step=" + hero.curAction.dst
+                        + " action=" + hero.curAction.getClass().getSimpleName());
+                return true;
+            }
+            for (int offset : PathFinder.NEIGHBOURS8) {
+                int next = cell + offset;
+                if (entryCost[next] == 0) continue;
+                int cost = node.cost + entryCost[next];
+                if (cost >= costs[next]) continue;
+                costs[next] = cost;
+                firstSteps[next] = cell == hero.pos ? next : firstSteps[cell];
+                queue.add(new MineNode(next, cost));
+            }
+        }
+        return false;
+    }
+
+    private static boolean besideFloor(int cell, boolean[] floor) {
+        for (int offset : PathFinder.NEIGHBOURS8) {
+            if (floor[cell + offset]) return true;
+        }
+        return false;
+    }
+
+    private static final class MineNode {
+        final int cell;
+        final int cost;
+
+        MineNode(int cell, int cost) {
+            this.cell = cell;
+            this.cost = cost;
+        }
+    }
+
     /** The crystal spire is damaged only by its native pickaxe interaction. */
     static boolean attackBoss(Hero hero, boolean[] safe, int[] distances) {
         Level level = Dungeon.level;
@@ -112,7 +229,7 @@ final class BlastAutoBlacksmith {
 
     static Mob geomancerTarget(Hero hero) {
         if (!active() || Blacksmith.Quest.Type() != Blacksmith.Quest.GNOLL
-                || !enoughGoldForGeomancer(hero)) return null;
+                || !goldGoalMet(hero)) return null;
         for (Mob mob : Dungeon.level.mobs) {
             if (!(mob instanceof GnollGeomancer) || !mob.isAlive() || mob.invisible > 0
                     || hero.isCharmedBy(mob)) continue;
@@ -152,7 +269,7 @@ final class BlastAutoBlacksmith {
         return gold != null && gold.quantity() >= GOLD_FOR_FULL_REWARD;
     }
 
-    static boolean enoughGoldForGeomancer(Hero hero) {
+    static boolean goldGoalMet(Hero hero) {
         return fullReward(hero) || goldCollected();
     }
 
@@ -162,11 +279,15 @@ final class BlastAutoBlacksmith {
             if (Dungeon.level.map[cell] == Terrain.WALL_DECO) return false;
         }
         for (Heap heap : Dungeon.level.heaps.valueList()) {
-            for (Item item : heap.items) {
-                if (item instanceof DarkGold) return false;
-            }
+            if (goldIn(heap) != null) return false;
         }
         return true;
     }
 
+    private static DarkGold goldIn(Heap heap) {
+        for (Item item : heap.items) {
+            if (item instanceof DarkGold) return (DarkGold) item;
+        }
+        return null;
+    }
 }

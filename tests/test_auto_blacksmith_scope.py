@@ -47,10 +47,10 @@ class AutoBlacksmithScopeTest(unittest.TestCase):
         play = (SRC / "BlastAutoPlay.java").read_text()
         spire, geomancer = mining.split("static Mob geomancerTarget(", 1)
         self.assertIn("!goldCollected()", spire)
-        self.assertIn("!enoughGoldForGeomancer(hero)", geomancer)
+        self.assertIn("!goldGoalMet(hero)", geomancer)
         self.assertIn("GOLD_FOR_FULL_REWARD = 40", mining)
-        self.assertIn("gold.quantity() >= GOLD_FOR_FULL_REWARD) || goldCollected()", geomancer)
-        self.assertIn("!BlastAutoBlacksmith.enoughGoldForGeomancer(Dungeon.hero)", play)
+        self.assertIn("return fullReward(hero) || goldCollected();", geomancer)
+        self.assertIn("!BlastAutoBlacksmith.goldGoalMet(Dungeon.hero)", play)
 
 
 if __name__ == "__main__":

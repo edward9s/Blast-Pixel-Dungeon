@@ -1195,9 +1195,10 @@ public final class BlastAutoPlay {
         debugDecision = "manual-route";
         if (resumeInterruptedTravel(hero, idleSafe, idleDistances)) return hero.curAction == null;
 
-        boolean safeToUseItem = !hazardous && !specialBarriers[hero.pos]
-                && !collapsing && !attackWarningAt(hero.pos) && !hasVisibleEnemy(hero);
-        // Once the mining reward is capped and the boss defeated, return before optional loot.
+        boolean safePosition = !hazardous && !specialBarriers[hero.pos]
+                && !collapsing && !attackWarningAt(hero.pos);
+        boolean safeToUseItem = safePosition && !hasVisibleEnemy(hero);
+        // When the mining goals are complete, return before optional loot.
         if (safeToUseItem && BlastAutoQuests.automaticTransition(hero)
                 && BlastAutoQuests.miningFinished(hero)) {
             BlastAutoQuests.Action quest = BlastAutoQuests.chooseTravel(hero, idleSafe, idleDistances);
@@ -1401,6 +1402,22 @@ public final class BlastAutoPlay {
         if (BlastAutoInteract.chooseAction(hero, idleSafe, idleDistances)) {
             progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
             return hero.curAction == null;
+        }
+
+        if (safePosition && BlastAutoBlacksmith.canSeekGold(hero)) {
+            Level level = Dungeon.level;
+            boolean[] mineSafe = safeCells(hero, hazards, specialBarriers, false, false, false,
+                    cell -> level.passable[cell] || BlastAutoBlacksmith.excavatable(level.map[cell]));
+            for (Trap trap : level.traps.valueList()) {
+                if (!isTrapSafe(trap) && trap.pos != hero.pos) mineSafe[trap.pos] = false;
+            }
+            mineSafe = progress.safeFor(mineSafe, hero.pos, BlastAutoProgressGuard.Intent.INTERACT);
+            if (BlastAutoBlacksmith.seekGold(hero, mineSafe)) {
+                roaming.clearDestination();
+                debugDecision = "blacksmith-seek-gold";
+                progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
+                return false;
+            }
         }
 
         // Advance explicit vault milestones before incidental exploration.
@@ -1878,7 +1895,7 @@ public final class BlastAutoPlay {
                     && (mob instanceof CrystalSpire
                         || (mob instanceof CrystalGuardian && ((CrystalGuardian) mob).recovering())
                         || (mob instanceof GnollGeomancer
-                            && (!BlastAutoBlacksmith.enoughGoldForGeomancer(Dungeon.hero)
+                            && (!BlastAutoBlacksmith.goldGoalMet(Dungeon.hero)
                                 || mob.heroShouldInteract()))));
     }
 

@@ -128,8 +128,8 @@ public final class BlastAutoQuests {
 
     public static boolean miningFinished(Hero hero) {
         return BlastAutoBlacksmith.active() && Blacksmith.Quest.bossBeaten()
-                && BlastAutoBlacksmith.fullReward(hero)
-                && hero.belongings.getItem(Pickaxe.class) != null;
+                && hero.belongings.getItem(Pickaxe.class) != null
+                && BlastAutoBlacksmith.goldGoalMet(hero);
     }
 
     static boolean miningReturnTransition(LevelTransition transition) {
