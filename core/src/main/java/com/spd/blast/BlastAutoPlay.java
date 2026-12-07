@@ -1304,22 +1304,6 @@ public final class BlastAutoPlay {
             return hero.curAction == null;
         }
 
-        // Defer upgrade scrolls or food only if auto-clear still needs space after alchemy.
-        if (safeToUseItem && BlastSettings.autoClear()) {
-            BlastAutoChasmDisposal.Action disposal =
-                    chasmDisposal.chooseConsumables(hero, idleSafe, idleDistances);
-            if (disposal == BlastAutoChasmDisposal.Action.SELL) {
-                debugDecision = "sell-gear";
-                return true;
-            }
-            if (disposal != BlastAutoChasmDisposal.Action.NONE) {
-                debugDecision = "throw-spare-chasm";
-                roaming.clearDestination();
-                progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
-                return disposal == BlastAutoChasmDisposal.Action.THROW;
-            }
-        }
-
         // Collect reachable floor loot after visible enemies have been handled.
         idleSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.PICKUP);
         idleDistances = navigationDistances(hero.pos, safe, distances, idleSafe);
@@ -1331,21 +1315,21 @@ public final class BlastAutoPlay {
             return false;
         }
 
-        // No ordinary pickup can proceed: forward eligible floor overflow without picking it up.
-        if (safeToUseItem && BlastSettings.autoClear()) {
-            BlastAutoChasmDisposal.Action transfer = chasmDisposal.chooseFloorTransfer(hero, idleSafe, idleDistances);
-            if (transfer != BlastAutoChasmDisposal.Action.NONE) {
-                debugDecision = "forward-floor-item";
-                roaming.clearDestination();
-                progress.intent(BlastAutoProgressGuard.Intent.PICKUP);
-                return transfer == BlastAutoChasmDisposal.Action.THROW;
-            }
-        }
-
-        // Give reachable resale loot a chance to join the backpack's sale.
+        // Give reachable resale loot a chance to join the backpack's sale before deferring food.
         BlastPerformance.phase("sell-gear");
         debugDecision = "sell-gear";
         if (BlastAutoEquipment.sellSpares(hero, null)) return true;
+
+        // All normal inventory actions failed. Choose one overflow item by type, not distance alone.
+        if (safeToUseItem && BlastSettings.autoClear()) {
+            BlastAutoChasmDisposal.Action transfer = chasmDisposal.chooseOverflow(hero, idleSafe, idleDistances);
+            if (transfer != BlastAutoChasmDisposal.Action.NONE) {
+                debugDecision = transfer == BlastAutoChasmDisposal.Action.SELL ? "sell-gear" : "inventory-overflow";
+                roaming.clearDestination();
+                progress.intent(BlastAutoProgressGuard.Intent.PICKUP);
+                return transfer != BlastAutoChasmDisposal.Action.MOVE;
+            }
+        }
 
         idleSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.INTERACT);
         idleDistances = navigationDistances(hero.pos, safe, distances, idleSafe);
