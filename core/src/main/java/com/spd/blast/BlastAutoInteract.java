@@ -12,6 +12,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SkeletonKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.CrystalVaultRoom;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.CrystalKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey;
@@ -82,6 +83,30 @@ public final class BlastAutoInteract {
             default:
                 return false;
         }
+    }
+
+    static HeroAction localChest(Hero hero, Room room, boolean[] safe, int[] distances) {
+        Level level = Dungeon.level;
+        int target = -1;
+        int next = -1;
+        int shortest = Integer.MAX_VALUE;
+        for (Heap heap : level.heaps.valueList()) {
+            if (heap.type != Heap.Type.CHEST || !heap.seen
+                    || !room.inside(level.cellToPoint(heap.pos))) continue;
+            int stand = nearestStand(level, heap.pos, true, safe, distances);
+            if (stand < 0 || distances[stand] >= shortest) continue;
+            int step = hero.pos;
+            if (stand != hero.pos) {
+                if (hero.rooted) continue;
+                step = BlastAutoPlay.firstStep(stand, safe, distances);
+                if (!room.inside(level.cellToPoint(step))) continue;
+            }
+            target = heap.pos;
+            next = step;
+            shortest = distances[stand];
+        }
+        if (target < 0) return null;
+        return next == hero.pos ? new HeroAction.OpenChest(target) : new HeroAction.Move(next);
     }
 
     /** Chooses one safe native action using auto-play's existing distance map. */

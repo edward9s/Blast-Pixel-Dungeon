@@ -36,6 +36,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketCatalyst;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 
 import java.util.IdentityHashMap;
 import java.util.function.Predicate;
@@ -106,6 +107,11 @@ public final class BlastAutoPickup {
     /** One action at a time, using the existing distance map and native pickup. */
     public static boolean chooseAction(Hero hero, boolean[] safe, int[] distances,
                                        Predicate<Item> instantPickup) {
+        return chooseAction(hero, safe, distances, instantPickup, null);
+    }
+
+    static boolean chooseAction(Hero hero, boolean[] safe, int[] distances,
+                                Predicate<Item> instantPickup, Room roomWithChest) {
         Level level = Dungeon.level;
         if (currentHero != hero || currentLevel != level) {
             reset();
@@ -135,10 +141,13 @@ public final class BlastAutoPickup {
                     || !knownLoot(heap.seen, hero.fieldOfView[cell])
                     || !safe[cell] || distances[cell] == Integer.MAX_VALUE) continue;
 
+            boolean outsideRoom = roomWithChest != null
+                    && !roomWithChest.inside(level.cellToPoint(cell));
             for (Item item : heap.items) {
                 boolean recovery = BlastAutoTrapClearer.recoverTrapItem(level.traps.get(cell), item);
                 int priority = recovery ? 2 : pickupPriority(item);
-                if (priority < bestPriority || (priority == bestPriority
+                if ((outsideRoom && priority == 0)
+                        || priority < bestPriority || (priority == bestPriority
                         && distances[cell] >= shortest)) continue;
                 if (BlastAutoCrystalRooms.isStaged(item)
                         || BlastAutoWandmaker.isPlacedCandle(level, cell, item)

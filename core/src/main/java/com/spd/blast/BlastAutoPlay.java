@@ -1353,14 +1353,31 @@ public final class BlastAutoPlay {
             return hero.curAction == null;
         }
 
+        // Finish a reachable chest inside the vault room before chasing
+        // incidental floor loot through a different room.
+        Room vaultRoom = null;
+        HeroAction localChest = null;
+        if (Dungeon.level instanceof VaultLevel && BlastAutoQuests.vaultActive()) {
+            vaultRoom = ((VaultLevel) Dungeon.level).room(hero.pos);
+            if (vaultRoom != null) {
+                localChest = BlastAutoInteract.localChest(hero, vaultRoom, idleSafe, idleDistances);
+            }
+        }
+
         // Collect reachable floor loot after visible enemies have been handled.
         idleSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.PICKUP);
         idleDistances = navigationDistances(hero.pos, safe, distances, idleSafe);
         BlastPerformance.phase("pickup");
         debugDecision = "pickup";
         if (BlastAutoPickup.chooseAction(hero, idleSafe, idleDistances,
-                BlastAutoPickupPolicy::isInstantPickup)) {
+                BlastAutoPickupPolicy::isInstantPickup, localChest == null ? null : vaultRoom)) {
             progress.intent(BlastAutoProgressGuard.Intent.PICKUP);
+            return false;
+        }
+        if (localChest != null) {
+            debugDecision = "vault-local-chest";
+            progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
+            hero.curAction = localChest;
             return false;
         }
 
