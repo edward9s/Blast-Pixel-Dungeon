@@ -99,23 +99,32 @@ final class BlastAutoChasmDisposal {
         return action;
     }
 
-    /** Upgrade scrolls and food are deferred only during auto-clear, after alchemy. */
-    Action chooseConsumables(Hero hero, boolean[] safe, int[] distances) {
-        Bag backpack = hero.belongings.backpack;
-        if (!BlastSettings.autoClear() || !canThrow(hero)
-                || backpack.items.size() < backpack.capacity()) return Action.NONE;
-        Item spare = upgradeForSpace(hero);
-        if (spare != null) return transfer(hero, safe, distances, spare, false);
-        spare = foodForSpace(hero);
-        return spare == null ? Action.NONE : transfer(hero, safe, distances, spare, true);
+    private enum Priority {
+        NONE, FOOD, UPGRADE, ACCESSORY, EQUIPMENT
     }
 
-    /** Auto-clear can forward blocked floor loot without an intermediate backpack pickup.
-     * Use only ordinary known, reachable heaps; never touch unopened containers or staged items. */
-    Action chooseFloorTransfer(Hero hero, boolean[] safe, int[] distances) {
+    private static Priority priority(Hero hero, Item item) {
+        if (item.unique || item.quantity() <= 0 || Dungeon.quickslot.contains(item)) return Priority.NONE;
+        if (item instanceof MeleeWeapon || item instanceof Armor) return Priority.EQUIPMENT;
+        if (item instanceof Ring || item instanceof Artifact || item instanceof Wand) return Priority.ACCESSORY;
+        if (item instanceof ScrollOfUpgrade && hero.belongings.getItem(ScrollHolder.class) == null)
+            return Priority.UPGRADE;
+        return item instanceof Food ? Priority.FOOD : Priority.NONE;
+    }
+
+    /**
+     * Final overflow pass, after carried gear, alchemy, ordinary pickup and sales.
+     * Rank ground and carried candidates together; distance only breaks equal-priority ground ties.
+     * Prefer a carried stack at equal priority because that actually frees a backpack slot.
+     */
+    Action chooseOverflow(Hero hero, boolean[] safe, int[] distances) {
         Bag backpack = hero.belongings.backpack;
         if (!BlastSettings.autoClear() || !canThrow(hero)
                 || backpack.items.size() < backpack.capacity()) return Action.NONE;
+        Item carried = upgradeForSpace(hero);
+        if (carried == null) carried = foodForSpace(hero);
+        Priority best = carried == null ? Priority.NONE : priority(hero, carried);
+
         Level level = Dungeon.level;
         Heap selectedHeap = null;
         Item selectedItem = null;
@@ -124,22 +133,28 @@ final class BlastAutoChasmDisposal {
             int cell = heap.pos;
             if (heap.type != Heap.Type.HEAP || !level.insideMap(cell)
                     || !BlastAutoPickup.knownLoot(heap.seen, hero.fieldOfView[cell])
-                    || !safe[cell] || distances[cell] >= shortest
+                    || !safe[cell] || distances[cell] == Integer.MAX_VALUE
                     || level.traps.get(cell) != null
                     || BlastAutoTrapClearer.holdingDoorOpen(cell)
                     || BlastAutoToxicRoom.holdingDoorOpen(cell)) continue;
             for (Item item : heap.items) {
-                if (!canForwardFloorItem(hero, item) || BlastAutoCrystalRooms.isStaged(item)
+                Priority rank = priority(hero, item);
+                if (rank == Priority.NONE || rank.ordinal() < best.ordinal()
+                        || (rank == best && (selectedHeap == null || distances[cell] >= shortest))
+                        || BlastAutoCrystalRooms.isStaged(item)
                         || BlastAutoPickup.waitingForRetry(item)
                         || BlastAutoPickup.canCollectFromHeap(hero, item, BlastAutoPickupPolicy::isInstantPickup))
                     continue;
                 selectedHeap = heap;
                 selectedItem = item;
+                best = rank;
                 shortest = distances[cell];
-                break;
             }
         }
-        if (selectedItem == null) return Action.NONE;
+        if (selectedItem == null) {
+            if (carried == null) return Action.NONE;
+            return transfer(hero, safe, distances, carried, carried instanceof Food);
+        }
         if (hero.pos != selectedHeap.pos) {
             hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(selectedHeap.pos, safe, distances));
             return Action.MOVE;
@@ -151,14 +166,6 @@ final class BlastAutoChasmDisposal {
                 + " quantity=" + selectedItem.quantity() + " depth=" + (Dungeon.depth + 1));
         hero.spendAndNext(Actor.TICK);
         return Action.THROW;
-    }
-
-    private static boolean canForwardFloorItem(Hero hero, Item item) {
-        if (item.unique || item.quantity() <= 0 || Dungeon.quickslot.contains(item)) return false;
-        if (item instanceof ScrollOfUpgrade)
-            return hero.belongings.getItem(ScrollHolder.class) == null;
-        return item instanceof MeleeWeapon || item instanceof Armor || item instanceof Ring
-                || item instanceof Artifact || item instanceof Wand || item instanceof Food;
     }
 
     private Action transfer(Hero hero, boolean[] safe, int[] distances, Item spare, boolean allowSale) {
