@@ -22,6 +22,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Sheep;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Wandmaker;
 import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
@@ -958,6 +959,14 @@ public final class BlastAutoPlay {
         debugDecision = "ranged-bomb";
         if (BlastAutoBombAI.actAgainstRanged(hero)) return true;
 
+        BlastAutoQuests.Action dust = returnCorpseDust(hero, safe, distances, hazards, specialBarriers);
+        if (dust != BlastAutoQuests.Action.NONE) {
+            debugDecision = "wandmaker-dust";
+            progress.intent(BlastAutoProgressGuard.Intent.INTERACT);
+            roaming.clearDestination();
+            return dust == BlastAutoQuests.Action.USE;
+        }
+
         // Keep sacrificial-fire luring ahead of bomb attacks on other enemies.
         BlastPerformance.phase("sacrifice");
         debugDecision = "sacrifice";
@@ -1448,7 +1457,8 @@ public final class BlastAutoPlay {
                     && lastAttacker.alignment != Char.Alignment.ALLY
                     && !(lastAttacker instanceof NPC)
                     && (!(lastAttacker instanceof Mob)
-                        || ((lastAttacker.alignment != Char.Alignment.NEUTRAL
+                        || (!BlastAutoWandmaker.deferWraith(hero, (Mob) lastAttacker)
+                            && (lastAttacker.alignment != Char.Alignment.NEUTRAL
                                 || isAwake((Mob) lastAttacker))
                             && !avoidEvasiveNeutral(hero, (Mob) lastAttacker)))) {
                 int goal = nearCell(hero.pos, attackerCell, safe, distances);
@@ -1937,6 +1947,7 @@ public final class BlastAutoPlay {
         if (!combatTarget.isAlive() || combatTarget.alignment == Char.Alignment.ALLY
                 || (combatTarget.alignment == Char.Alignment.NEUTRAL && !isAwake(combatTarget))
                 || isAutoAttackExcluded(combatTarget)
+                || BlastAutoWandmaker.deferWraith(hero, combatTarget)
                 || combatTarget.invisible > 0
                 || hero.isCharmedBy(combatTarget)
                 || combatTarget.isInvulnerable(Hero.class)
@@ -2294,9 +2305,38 @@ public final class BlastAutoPlay {
         for (Mob mob : Dungeon.level.mobs) {
             if (mob.isAlive() && mob.alignment == Char.Alignment.ENEMY
                     && mob.invisible <= 0 && hero.fieldOfView[mob.pos]
-                    && !isAutoAttackExcluded(mob)) return true;
+                    && !isAutoAttackExcluded(mob)
+                    && !BlastAutoWandmaker.deferWraith(hero, mob)) return true;
         }
         return false;
+    }
+
+    private static BlastAutoQuests.Action returnCorpseDust(Hero hero, boolean[] safe, int[] distances,
+                                                           Blob[] hazards, boolean[] barriers) {
+        Wandmaker recipient = BlastAutoWandmaker.dustRecipient(hero);
+        if (recipient == null) return BlastAutoQuests.Action.NONE;
+        if (recipient.canInteract(hero)) {
+            return recipient.blastQuest(hero) ? BlastAutoQuests.Action.USE : BlastAutoQuests.Action.NONE;
+        }
+
+        boolean[] route = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.INTERACT);
+        int[] routeDistances = navigationDistances(hero.pos, safe, distances, route);
+        int goal = nearCell(hero.pos, recipient.pos, route, routeDistances);
+        if (goal < 0) {
+            // A known NPC can be across a gap in the explored map. Check each
+            // step again on the next turn with current hazards and occupants.
+            Level level = Dungeon.level;
+            route = safeCells(hero, hazards, barriers, false, false, false,
+                    cell -> level.passable[cell] || level.avoid[cell]);
+            route = progress.avoidCycle(route, hero.pos);
+            route = progress.safeFor(route, hero.pos, BlastAutoProgressGuard.Intent.INTERACT);
+            BlastPerformance.buildDistanceMap(hero.pos, route);
+            routeDistances = PathFinder.distance;
+            goal = nearCell(hero.pos, recipient.pos, route, routeDistances);
+            if (goal < 0) return BlastAutoQuests.Action.NONE;
+        }
+        hero.curAction = new HeroAction.Move(firstStep(goal, route, routeDistances));
+        return BlastAutoQuests.Action.MOVE;
     }
 
     private static boolean chooseVaultProgress(Hero hero, boolean[] safe, int[] distances,
