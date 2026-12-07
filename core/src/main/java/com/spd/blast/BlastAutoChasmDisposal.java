@@ -89,11 +89,16 @@ final class BlastAutoChasmDisposal {
                 && !BlastAutoClear.returning(hero) && !hero.flying && !Dungeon.level.pit[hero.pos];
     }
 
-    /** Finish spare equipment cleanup before spending consumables. */
-    Action chooseAction(Hero hero, boolean[] safe, int[] distances) {
-        if (!needsGearCleanup(hero)) return Action.NONE;
+    /** Select once per turn; the caller places weapons/armor before alchemy and accessories after. */
+    Item selectGear(Hero hero) {
+        if (!needsGearCleanup(hero)) return null;
         Item spare = BlastAutoEquipment.spareForChasm(hero);
-        if (spare == null) return skip("no-eligible-spare");
+        if (spare == null) skip("no-eligible-spare");
+        return spare;
+    }
+
+    Action chooseAction(Hero hero, boolean[] safe, int[] distances, Item spare) {
+        if (spare == null) return Action.NONE;
         Action action = transfer(hero, safe, distances, spare, true);
         clearing = action == Action.THROW || (clearing && action == Action.MOVE);
         return action;
