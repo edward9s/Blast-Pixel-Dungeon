@@ -114,13 +114,19 @@ public final class BlastAutoFlight {
 
     static boolean stairs(Hero hero, boolean[] safe, int[] walking,
                           Blob[] hazards, boolean[] barriers, boolean returning) {
-        if (!available(hero) || (!returning && BlastAutoSacrifice.knownFire(hero) != null)) return false;
         Level level = Dungeon.level;
+        if (!available(hero) || !returning && (BlastAutoKeys.pending(level)
+                || BlastAutoSacrifice.knownFire(hero) != null)) return false;
+        int revisit = returning ? -1 : BlastAutoKeys.returnDepth();
+        boolean upward = revisit < 0 ? returning : revisit < Dungeon.depth;
+        if (revisit < 0 && !returning && BlastAutoPlay.finishingOrdinaryGoal()) return false;
+        BlastAutoGoal.Task task = revisit >= 0 ? BlastAutoGoal.Task.KEY_RETURN : BlastAutoGoal.Task.STAIRS;
         int goal = -1, shortest = Integer.MAX_VALUE;
         boolean[] flight = null;
         int[] distances = null;
         for (LevelTransition transition : level.transitions) {
-            if (!BlastAutoClear.matches(transition, Dungeon.depth, returning)) continue;
+            if (!BlastAutoClear.matches(transition, Dungeon.depth, upward)
+                    || revisit >= 0 && !Dungeon.levelHasBeenGenerated(transition.destDepth, 0)) continue;
             for (int cell = 0; cell < safe.length; cell++) {
                 if (!transition.inside(cell) || !landing(level, safe, cell)) continue;
                 int terrain = level.map[cell];
@@ -131,13 +137,18 @@ public final class BlastAutoFlight {
                     flight = flightMap(hero, safe, hazards, barriers);
                     distances = reach(hero, flight);
                 }
-                if (distances[cell] < shortest) {
+                if (BlastAutoPlay.preferTask(task, cell, distances[cell], goal, shortest)) {
                     goal = cell;
                     shortest = distances[cell];
                 }
             }
         }
-        return goal >= 0 && begin(hero, goal, flight, distances);
+        if (goal < 0 || !begin(hero, goal, flight, distances)) return false;
+        final int target = goal;
+        BlastAutoPlay.actOnTask(hero, BlastAutoGoal.objective(task, target, 0,
+                () -> level.getTransition(target) != null && (upward || !BlastAutoKeys.pending(level))
+                        && (revisit < 0 || BlastAutoKeys.held(revisit))));
+        return true;
     }
 
     static BlastAutoSpecialRooms.Action continueCrossing(Hero hero, boolean[] safe,

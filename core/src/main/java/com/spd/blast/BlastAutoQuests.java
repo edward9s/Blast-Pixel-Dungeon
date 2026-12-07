@@ -72,6 +72,7 @@ public final class BlastAutoQuests {
         if (!automaticTransition(hero) || Dungeon.branch != 0 || BlastAutoClear.returning(hero)
                 || hero.rooted || hero.belongings.lostInventory()) return Action.NONE;
         Level level = Dungeon.level;
+        BlastAutoGoal.Task task = BlastAutoGoal.Task.QUEST_NPC;
         Mob target = null;
         int stand = -1;
         int shortest = Integer.MAX_VALUE;
@@ -79,20 +80,35 @@ public final class BlastAutoQuests {
             if (!mob.isAlive() || !ready(mob)
                     || !(hero.fieldOfView[mob.pos] || level.visited[mob.pos])) continue;
             if (mob.canInteract(hero)) {
-                BlastLog.debug("auto-quest action=talk npc=" + mob.getClass().getSimpleName());
-                return talk(hero, mob) ? Action.USE : Action.NONE;
+                int best = target == null ? -1 : target.pos;
+                if (BlastAutoPlay.preferTask(task, mob.pos, 0, best, shortest)) {
+                    target = mob;
+                    stand = hero.pos;
+                    shortest = 0;
+                }
+                continue;
             }
             for (int offset : PathFinder.NEIGHBOURS8) {
                 int cell = mob.pos + offset;
-                if (!level.insideMap(cell) || !safe[cell] || distances[cell] >= shortest) continue;
+                int best = target == null ? -1 : target.pos;
+                if (!level.insideMap(cell) || !safe[cell]
+                        || !BlastAutoPlay.preferTask(task, mob.pos, distances[cell], best, shortest)) continue;
                 target = mob;
                 stand = cell;
                 shortest = distances[cell];
             }
         }
         if (target == null) return Action.NONE;
-        hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(stand, safe, distances));
-        return Action.MOVE;
+        if (stand == hero.pos) {
+            BlastLog.debug("auto-quest action=talk npc=" + target.getClass().getSimpleName());
+            if (!talk(hero, target)) return Action.NONE;
+            BlastAutoPlay.completedTask(task, target.pos, "quest-interaction");
+            return Action.USE;
+        }
+        Mob recipient = target;
+        BlastAutoGoal objective = BlastAutoGoal.objective(task, recipient.pos, 1,
+                () -> recipient.isAlive() && level.mobs.contains(recipient) && ready(recipient));
+        return BlastAutoPlay.moveTask(hero, objective, stand, safe, distances) ? Action.MOVE : Action.NONE;
     }
 
     /** High-damage direct or area attack wands take precedence over utility wands. */
@@ -156,23 +172,32 @@ public final class BlastAutoQuests {
             }
             if (!accepted) return Action.NONE;
         }
+        BlastAutoGoal.Task task = BlastAutoGoal.Task.BRANCH;
         int goal = -1;
         int shortest = Integer.MAX_VALUE;
+        LevelTransition selected = null;
         for (LevelTransition transition : level.transitions) {
             if (mining ? !miningReturnTransition(transition)
                     : transition.destDepth != Dungeon.depth || transition.destBranch != 1
                         || transition.type != LevelTransition.Type.BRANCH_EXIT) continue;
             int cell = transition.cell();
             if (level.insideMap(cell) && level.passable[cell] && safe[cell]
-                    && distances[cell] < shortest) {
+                    && BlastAutoPlay.preferTask(task, cell, distances[cell], goal, shortest)) {
                 goal = cell;
                 shortest = distances[cell];
+                selected = transition;
             }
         }
         if (goal < 0) return Action.NONE;
+        LevelTransition entry = selected;
+        BlastAutoGoal objective = BlastAutoGoal.objective(task, goal, 0,
+                () -> level.transitions.contains(entry) && (!mining || miningFinished(hero)));
         BlastLog.debug("auto-quest action=" + (mining ? "mining-return" : "branch-enter") + " cell=" + goal);
-        hero.curAction = hero.pos == goal ? new HeroAction.LvlTransition(goal)
-                : new HeroAction.Move(BlastAutoPlay.firstStep(goal, safe, distances));
+        if (hero.pos != goal) {
+            return BlastAutoPlay.moveTask(hero, objective, goal, safe, distances) ? Action.MOVE : Action.NONE;
+        }
+        BlastAutoPlay.actOnTask(hero, objective);
+        hero.curAction = new HeroAction.LvlTransition(goal);
         return Action.MOVE;
     }
 
@@ -332,8 +357,12 @@ public final class BlastAutoQuests {
             int cell = targetHeap.pos;
             if (!safe[cell] || distances[cell] == Integer.MAX_VALUE) return Action.NONE;
             if (hero.pos != cell) {
-                hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(cell, safe, distances));
-                return Action.MOVE;
+                Heap rewardHeap = targetHeap;
+                Item reward = target;
+                BlastAutoGoal objective = BlastAutoGoal.objective(BlastAutoGoal.Task.REWARD, cell, 0,
+                        () -> level.heaps.get(cell) == rewardHeap && rewardHeap.items.contains(reward));
+                return BlastAutoPlay.moveTask(hero, objective, cell, safe, distances)
+                        ? Action.MOVE : Action.NONE;
             }
             if (!targetCollectible) {
                 if (targetSpare != null) {

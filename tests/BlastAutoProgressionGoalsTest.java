@@ -1,0 +1,200 @@
+package com.spd.blast;
+
+import com.badlogic.gdx.Preferences;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
+import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
+import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
+import com.watabou.noosa.Game;
+import com.watabou.utils.GameSettings;
+import com.watabou.utils.PathFinder;
+import com.watabou.utils.SparseArray;
+
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+
+public final class BlastAutoProgressionGoalsTest {
+    private static final int WIDTH = 9;
+    private static final int UP = 37;
+    private static final int START = 38;
+    private static final int DOOR = 41;
+    private static final int DOWN = 43;
+
+    private static final class Floor extends SewerLevel {
+        Floor(int depth, boolean lockedDoor) {
+            Dungeon.depth = depth;
+            Dungeon.branch = 0;
+            Dungeon.level = this;
+            rooms = new ArrayList<>();
+            setSize(WIDTH, WIDTH);
+            heaps = new SparseArray<>();
+            plants = new SparseArray<>();
+            traps = new SparseArray<>();
+            blobs = new HashMap<>();
+            mobs = new HashSet<>();
+            transitions = new ArrayList<>();
+            Arrays.fill(map, Terrain.WALL);
+            Arrays.fill(map, UP, DOWN + 1, Terrain.EMPTY);
+            map[UP] = Terrain.ENTRANCE;
+            map[DOWN] = Terrain.EXIT;
+            if (lockedDoor) map[DOOR] = Terrain.LOCKED_DOOR;
+            transitions.add(new LevelTransition(this, UP, LevelTransition.Type.REGULAR_ENTRANCE));
+            transitions.add(new LevelTransition(this, DOWN, LevelTransition.Type.REGULAR_EXIT));
+            buildFlagMaps();
+            discoverable = new boolean[length()];
+            Arrays.fill(discoverable, true);
+            Arrays.fill(visited, true);
+            Arrays.fill(heroFOV, true);
+        }
+
+        void drop(int cell, Item item, boolean seen) {
+            Heap heap = new Heap();
+            heap.pos = cell;
+            heap.seen = seen;
+            heap.items.add(item);
+            heaps.put(cell, heap);
+        }
+    }
+
+    private static void check(boolean value, String message) {
+        if (!value) throw new AssertionError(message);
+    }
+
+    private static Hero reset() {
+        Actor.clear();
+        Notes.reset();
+        Dungeon.generatedLevels.clear();
+        Dungeon.generatedLevels.add(3);
+        Dungeon.generatedLevels.add(4);
+        Dungeon.generatedLevels.add(5);
+        TargetedCell.cells.clear();
+        return new Hero();
+    }
+
+    private static void place(Hero hero, Floor floor, int cell) {
+        Dungeon.hero = hero;
+        hero.pos = cell;
+        hero.fieldOfView = floor.heroFOV;
+    }
+
+    private static HeroAction decide(Hero hero) {
+        BlastAutoPlay.chooseAction(hero);
+        return hero.curAction;
+    }
+
+    private static void warning(int cell) {
+        TargetedCell hazard = new TargetedCell();
+        hazard.pos = cell;
+        hazard.time = Actor.now() + 100;
+        TargetedCell.cells.put(cell, hazard);
+    }
+
+    private static void keysAndRevisit() {
+        Hero hero = reset();
+        Floor floor = new Floor(4, true);
+        place(hero, floor, START);
+        IronKey key = new IronKey(4);
+        floor.drop(START, key, false);
+        check(BlastAutoKeys.pending(floor), "an undiscovered floor key blocks automatic descent");
+        boolean[] safe = floor.passable.clone();
+        PathFinder.buildDistanceMap(hero.pos, safe);
+        check(BlastAutoClear.chooseAction(hero, safe, PathFinder.distance, true) == BlastAutoClear.Action.NONE,
+                "exhausted exploration cannot skip a floor key");
+        check(decide(hero) instanceof HeroAction.PickUp, "the available key is collected first");
+
+        // The native key pickup places the key in Notes and removes its floor heap.
+        Notes.add(key);
+        floor.heaps.remove(START);
+        check(BlastAutoKeys.pending(floor), "a held key also keeps the hero on the floor");
+        HeroAction step = decide(hero);
+        check(step instanceof HeroAction.Move && step.dst == START + 1,
+                "holding the key creates an approach to its lock");
+        hero.pos = step.dst;
+        floor.drop(UP, new Gold(), true);
+        warning(DOOR - 1);
+        step = decide(hero);
+        check(step instanceof HeroAction.Move && step.dst == START,
+                "a blocked lock yields to reachable work on the same floor");
+        check(BlastAutoKeys.pending(floor), "the blocked lock does not satisfy the key obligation");
+        hero.pos = step.dst;
+        TargetedCell.cells.clear();
+        step = decide(hero);
+        check(step instanceof HeroAction.Move && step.dst == START + 1, "reopening the route resumes the lock");
+        hero.pos = DOOR - 1;
+        step = decide(hero);
+        check(step instanceof HeroAction.Unlock && step.dst == DOOR, "dispatch the native unlock action");
+        hero.onOperateComplete();
+        check(floor.map[DOOR] == Terrain.DOOR && !BlastAutoKeys.pending(floor),
+                "native opening consumes the key and releases descent");
+
+        Notes.add(new IronKey(3));
+        Floor revisiting = new Floor(5, false);
+        place(hero, revisiting, START);
+        step = decide(hero);
+        check(step instanceof HeroAction.Move && step.dst == UP,
+                "the new floor chooses its own up stair for the outstanding key");
+        hero.pos = UP;
+        step = decide(hero);
+        check(step instanceof HeroAction.LvlTransition && step.dst == UP,
+                "backtracking uses a native transition to the previously visited floor");
+        Floor intermediate = new Floor(4, false);
+        place(hero, intermediate, START);
+        check(decide(hero).dst == UP, "the next visited floor reselects its doorway toward the key");
+        Floor old = new Floor(3, true);
+        place(hero, old, DOOR - 1);
+        step = decide(hero);
+        check(step instanceof HeroAction.Unlock && step.dst == DOOR,
+                "backtracking ends at the recorded floor and uses that key");
+    }
+
+    private static void optionalLoot() {
+        Hero hero = reset();
+        Floor floor = new Floor(4, false);
+        place(hero, floor, START);
+        Item loot = new Gold();
+        int lootCell = DOOR - WIDTH;
+        Level.set(lootCell, Terrain.EMPTY, floor);
+        floor.drop(lootCell, loot, true);
+        HeroAction step = decide(hero);
+        check(step instanceof HeroAction.Move && step.dst == START + 1, "first target is the optional loot");
+        hero.pos = step.dst;
+        warning(lootCell);
+        for (int attempt = 0; attempt < 3; attempt++) {
+            step = decide(hero);
+            if (step instanceof HeroAction.Move) hero.pos = step.dst;
+        }
+        check(BlastAutoPlay.goalDeferred(loot), "optional unreachable item is deferred");
+        check(step instanceof HeroAction.Move && step.dst > START, "after deferral pursue the exit");
+        hero.pos = DOWN;
+        step = decide(hero);
+        check(step instanceof HeroAction.LvlTransition && step.dst == DOWN,
+                "an optional deferred item never prevents native descent");
+    }
+
+    public static void main(String[] args) {
+        Game.version = "test";
+        GameSettings.set((Preferences) Proxy.newProxyInstance(Preferences.class.getClassLoader(),
+                new Class<?>[]{Preferences.class}, (proxy, method, parameters) -> {
+                    if ("getBoolean".equals(method.getName())
+                            && ("blast_test_auto_clear".equals(parameters[0])
+                                || "blast_test_auto_play".equals(parameters[0]))) return true;
+                    return parameters[1];
+                }));
+        keysAndRevisit();
+        optionalLoot();
+        System.out.println("BlastAutoProgressionGoalsTest passed");
+    }
+}

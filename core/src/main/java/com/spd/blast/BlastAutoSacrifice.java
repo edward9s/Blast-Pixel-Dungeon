@@ -42,7 +42,8 @@ public final class BlastAutoSacrifice {
     private static final int MAX_STALLED_TURNS = 3;
     private static final float MAX_WAIT_TICKS = 12f;
     private static final float REPOSITION_TICKS = 8f;
-    private static final BlastAutoRoaming outsideRoaming = new BlastAutoRoaming();
+    private static final BlastAutoRoaming outsideRoaming = new BlastAutoRoaming(
+            cell -> !BlastAutoPlay.taskAvailable(BlastAutoGoal.Task.OFFERING, cell, 1));
 
     private static Hero currentHero;
     private static Level currentLevel;
@@ -201,8 +202,9 @@ public final class BlastAutoSacrifice {
         int distance = level.distance(hero.pos, targetCell);
         if (hero.pos != site) {
             int step = BlastAutoPlay.firstStep(site, safe, distances);
-            if (!paceLure || canLead(hero, target, fire.cur, distance, step)) {
-                hero.curAction = new HeroAction.Move(step);
+            if ((!paceLure || canLead(hero, target, fire.cur, distance, step))
+                    && BlastAutoPlay.stepTask(hero, offering(hero, site),
+                            new HeroAction.Move(step), distances[site])) {
                 trackedEnemy = target;
                 trackedCell = targetCell;
                 stalledTurns = 0;
@@ -284,8 +286,8 @@ public final class BlastAutoSacrifice {
 
         if (!patrollingOutside) {
             if (hero.pos != exitCell) {
-                hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(exitCell, safe, distances));
-                return Action.QUEUED;
+                return BlastAutoPlay.moveTask(hero, offering(hero, exitCell), exitCell, safe, distances)
+                        ? Action.QUEUED : Action.NONE;
             }
             patrollingOutside = true;
             outsideRoaming.clearDestination();
@@ -300,9 +302,8 @@ public final class BlastAutoSacrifice {
         int destination = outsideRoaming.chooseDestination(hero.pos, level.width(), exterior,
                 distances, level.visited, level.mapped, hero.fieldOfView, level.solid);
         if (destination >= 0) {
-            hero.curAction = new HeroAction.Move(
-                    BlastAutoPlay.firstStep(destination, safe, distances));
-            return Action.QUEUED;
+            return BlastAutoPlay.moveTask(hero, offering(hero, destination), destination, safe, distances)
+                    ? Action.QUEUED : Action.NONE;
         }
         hero.spendAndNext(Actor.TICK);
         return Action.WAIT;
@@ -356,9 +357,13 @@ public final class BlastAutoSacrifice {
             }
         }
         if (destination < 0) return Action.NONE;
-        hero.curAction = new HeroAction.Move(
-                BlastAutoPlay.firstStep(destination, safe, distances));
-        return Action.QUEUED;
+        return BlastAutoPlay.moveTask(hero, offering(hero, destination), destination, safe, distances)
+                ? Action.QUEUED : Action.NONE;
+    }
+
+    private static BlastAutoGoal offering(Hero hero, int cell) {
+        return BlastAutoGoal.objective(BlastAutoGoal.Task.OFFERING, cell, 0,
+                () -> knownFire(hero) != null);
     }
 
     /** Return the cell immediately outside the single generated room entrance. */

@@ -1,5 +1,6 @@
 package com.spd.blast;
 
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.watabou.utils.PathFinder;
 
@@ -158,6 +159,10 @@ final class BlastAutoGoalProgress {
         return false;
     }
 
+    void suspend(BlastAutoGoal goal, int position, boolean[] safe, int[] distances) {
+        defer(goal, position, safe, distances, "route-blocked");
+    }
+
     private void defer(BlastAutoGoal goal, int position, boolean[] safe, int[] distances, String reason) {
         deferred.put(goal.key(), new Deferred(goal, position, safe, distances));
         begin(null);
@@ -167,9 +172,15 @@ final class BlastAutoGoalProgress {
 
     private static boolean reachable(BlastAutoGoal goal, int[] distances) {
         if (distances[goal.cell] != Integer.MAX_VALUE) return true;
-        if (goal.kind != BlastAutoGoal.Kind.CHEST) return false;
-        for (int offset : PathFinder.NEIGHBOURS8) {
-            if (distances[goal.cell + offset] != Integer.MAX_VALUE) return true;
+        if (goal.radius == 0) return false;
+        int width = Dungeon.level.width();
+        int x = goal.cell % width;
+        for (int dy = -goal.radius; dy <= goal.radius; dy++) {
+            for (int dx = -goal.radius; dx <= goal.radius; dx++) {
+                int cell = goal.cell + dx + dy * width;
+                if (x + dx >= 0 && x + dx < width && cell >= 0 && cell < distances.length
+                        && distances[cell] != Integer.MAX_VALUE) return true;
+            }
         }
         return false;
     }
