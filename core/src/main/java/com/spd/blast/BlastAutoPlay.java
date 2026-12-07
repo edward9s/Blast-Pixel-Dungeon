@@ -1185,6 +1185,27 @@ public final class BlastAutoPlay {
         debugDecision = "manual-route";
         if (resumeInterruptedTravel(hero, idleSafe, idleDistances)) return hero.curAction == null;
 
+        boolean safeToUseItem = !hazardous && !specialBarriers[hero.pos]
+                && !collapsing && !attackWarningAt(hero.pos) && !hasVisibleEnemy(hero);
+        // Once the mining reward is capped and the boss defeated, return before optional loot.
+        if (safeToUseItem && BlastAutoQuests.automaticTransition(hero)
+                && BlastAutoQuests.miningFinished(hero)) {
+            BlastAutoQuests.Action quest = BlastAutoQuests.chooseTravel(hero, idleSafe, idleDistances);
+            if (quest != BlastAutoQuests.Action.NONE) {
+                roaming.clearDestination();
+                debugDecision = "auto-mining-return";
+                progress.intent(BlastAutoProgressGuard.Intent.TRAVEL);
+                return quest == BlastAutoQuests.Action.USE;
+            }
+            // Do not mistake a temporary cycle exclusion for a blocked physical route.
+            if (BlastAutoFlight.miningExit(hero, tacticalSafe, tacticalDistances, hazards, specialBarriers)) {
+                roaming.clearDestination();
+                debugDecision = "auto-mining-flight";
+                progress.intent(BlastAutoProgressGuard.Intent.TRAVEL);
+                return false;
+            }
+        }
+
         if (BlastAutoInteract.enterUnlockedDoor(hero,
                 progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.INTERACT))) {
             debugDecision = "enter-unlocked-door";
@@ -1208,8 +1229,6 @@ public final class BlastAutoPlay {
         if (BlastAutoEquipment.lightTorch(hero,
                 !BlastAutoEnvironment.hazardousAt(hero.pos, hazards) && !specialBarriers[hero.pos])) return true;
 
-        boolean safeToUseItem = !hazardous && !specialBarriers[hero.pos]
-                && !collapsing && !attackWarningAt(hero.pos) && !hasVisibleEnemy(hero);
         if (safeToUseItem) {
             BlastPerformance.phase("auto-clear-cleanse");
             debugDecision = "auto-clear-cleanse";
