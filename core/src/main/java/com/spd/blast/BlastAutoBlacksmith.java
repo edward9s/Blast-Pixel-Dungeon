@@ -84,7 +84,7 @@ final class BlastAutoBlacksmith {
         Level level = Dungeon.level;
         if (!active() || Blacksmith.Quest.Type() != Blacksmith.Quest.CRYSTAL
                 || Blacksmith.Quest.bossBeaten() || hero.belongings.getItem(Pickaxe.class) == null
-                || !(BlastSettings.autoClear() && fullReward(hero)) && !goldCollected()) return false;
+                || (!(BlastSettings.autoClear() && fullReward(hero)) && !goldCollected())) return false;
         for (Mob mob : level.mobs) {
             if (mob instanceof CrystalGuardian && mob.isAlive()) return false;
         }
