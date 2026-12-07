@@ -35,9 +35,8 @@ class AutoQuestTests(unittest.TestCase):
         finish = QUESTS.split("public static boolean miningFinished(Hero hero)", 1)[1].split(
             "static boolean miningReturnTransition", 1)[0]
         self.assertIn("Blacksmith.Quest.bossBeaten()", finish)
-        self.assertIn("BlastAutoBlacksmith.fullReward(hero)", finish)
+        self.assertIn("BlastAutoBlacksmith.goldGoalMet(hero)", finish)
         self.assertIn("hero.belongings.getItem(Pickaxe.class) != null", finish)
-        self.assertNotIn("goldCollected()", finish)
         self.assertIn("GOLD_FOR_FULL_REWARD = 40", mining)
         self.assertIn("gold.quantity() >= GOLD_FOR_FULL_REWARD", mining)
         self.assertIn("BlastSettings.autoClear() && fullReward(hero)", mining)

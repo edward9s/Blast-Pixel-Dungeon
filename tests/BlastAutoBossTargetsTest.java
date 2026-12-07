@@ -13,6 +13,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogFist;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith;
+import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.DarkGold;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
@@ -166,6 +167,69 @@ public final class BlastAutoBossTargetsTest {
         Blacksmith.Quest.restoreFromBundle(saved);
     }
 
+    private static void recoverDarkGold() {
+        MiningLevel floor = new MiningLevel() {
+            { rooms = new ArrayList<>(); }
+        };
+        Hero hero = heroOn(floor, 12, 1, 3 + 5 * WIDTH);
+        startMiningQuest(Blacksmith.Quest.GNOLL);
+        hero.belongings.backpack.items.add(new Pickaxe());
+        DarkGold carried = (DarkGold) new DarkGold().quantity(39);
+        hero.belongings.backpack.items.add(carried);
+        int start = hero.pos;
+        int landing = start + 4;
+        int vein = landing + 1;
+        floor.map[start] = floor.map[landing] = Terrain.EMPTY;
+        floor.map[vein] = Terrain.WALL_DECO;
+        floor.buildFlagMaps();
+        floor.visited[start] = true;
+        boolean[] route = new boolean[floor.length()];
+        Arrays.fill(route, start, landing + 1, true);
+
+        check(BlastAutoBlacksmith.canSeekGold(hero) && !BlastAutoBlacksmith.goldGoalMet(hero),
+                "A hidden vein keeps the goal open at 39 gold");
+        check(BlastAutoBlacksmith.seekGold(hero, route) && hero.curAction instanceof HeroAction.Move
+                        && hero.curAction.dst == start + 1,
+                "Phase into rock while still beside a safe floor tile");
+        hero.pos = start + 1;
+        check(BlastAutoBlacksmith.seekGold(hero, route) && hero.curAction instanceof HeroAction.Mine
+                        && hero.curAction.dst == start + 2,
+                "Excavate the middle rock rather than phasing beyond a safe exit");
+        floor.map[start + 2] = Terrain.EMPTY_DECO;
+        floor.buildFlagMaps();
+        check(BlastAutoBlacksmith.seekGold(hero, route) && hero.curAction instanceof HeroAction.Move
+                        && hero.curAction.dst == start + 2,
+                "Traverse the excavated passage");
+
+        route[start + 3] = false;
+        check(!BlastAutoBlacksmith.seekGold(hero, route),
+                "A blocked safety cell cannot be used to reach the last vein");
+        hero.pos = landing;
+        route[start + 3] = true;
+        check(BlastAutoBlacksmith.seekGold(hero, route) && hero.curAction instanceof HeroAction.Mine
+                        && hero.curAction.dst == vein,
+                "Use the native mining action on the last ore needed");
+        carried.quantity(40);
+        check(!BlastAutoBlacksmith.canSeekGold(hero) && BlastAutoBlacksmith.goldGoalMet(hero),
+                "Stop seeking ore at the reward cap, even when veins remain");
+
+        carried.quantity(39);
+        floor.map[vein] = Terrain.EMPTY_DECO;
+        floor.buildFlagMaps();
+        Heap chest = new Heap();
+        chest.pos = landing;
+        chest.type = Heap.Type.CHEST;
+        chest.items.add(new DarkGold());
+        floor.heaps.put(landing, chest);
+        Blacksmith.Quest.beatBoss();
+        check(!BlastAutoQuests.miningFinished(hero)
+                        && BlastAutoBlacksmith.seekGold(hero, route)
+                        && hero.curAction instanceof HeroAction.OpenChest,
+                "Remaining gold in an unopened chest prevents early exit");
+        floor.heaps.remove(landing);
+        check(BlastAutoQuests.miningFinished(hero), "Exhausted gold permits the actual reward after the boss");
+    }
+
     private static void clearSleepingGuardian() {
         MiningLevel floor = new MiningLevel() {
             { rooms = new ArrayList<>(); }
@@ -212,7 +276,10 @@ public final class BlastAutoBossTargetsTest {
             yogResumesAfterFist();
             geomancerRetreat();
             clearSleepingGuardian();
+            BlastSettings.setAutoClear(true);
+            recoverDarkGold();
         } finally {
+            BlastSettings.setAutoClear(false);
             BlastSettings.setTestAutoPlay(false);
             Blacksmith.Quest.reset();
         }
