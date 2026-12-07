@@ -3,9 +3,12 @@ package com.spd.blast;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Wandmaker;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.CeremonialCandle;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.CorpseDust;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
@@ -13,9 +16,33 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.RitualSiteRoo
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.watabou.utils.PathFinder;
 
-/** Place quest candles using the original ritual and item-throwing rules. */
+/** Automation for the Wandmaker's quest items. */
 final class BlastAutoWandmaker {
     private BlastAutoWandmaker() {}
+
+    private static boolean returningDust(Hero hero) {
+        return BlastAutoQuests.automaticTransition(hero) && Dungeon.branch == 0
+                && !hero.belongings.lostInventory()
+                && hero.belongings.getItem(CorpseDust.class) != null
+                && !BlastAutoClear.returning(hero);
+    }
+
+    static Wandmaker dustRecipient(Hero hero) {
+        if (hero.rooted || !returningDust(hero)) return null;
+        Level level = Dungeon.level;
+        for (Mob mob : level.mobs) {
+            if (mob instanceof Wandmaker && mob.isAlive()
+                    && (hero.fieldOfView[mob.pos] || level.visited[mob.pos])
+                    && ((Wandmaker) mob).blastQuestReady()) return (Wandmaker) mob;
+        }
+        return null;
+    }
+
+    /** Killing distant dust wraiths speeds up the next spawn; fight them at melee range. */
+    static boolean deferWraith(Hero hero, Mob mob) {
+        return mob instanceof CorpseDust.DustWraith
+                && !Dungeon.level.adjacent(hero.pos, mob.pos) && returningDust(hero);
+    }
 
     private static RitualSiteRoom ritualRoom(Level level) {
         int center = CeremonialCandle.ritualPos;

@@ -58,6 +58,7 @@ public final class BlastAutoBombAI {
                     || !hero.fieldOfView[mob.pos] || mob.invisible > 0
                     || hero.isCharmedBy(mob) || mob.isInvulnerable(Hero.class)
                     || BlastAutoPlay.isAutoAttackExcluded(mob)
+                    || BlastAutoWandmaker.deferWraith(hero, mob)
                     || !BlastAutoSacrifice.readyToSacrifice(
                             BlastAutoSacrifice.nearFlame(
                                     flames, Dungeon.level.width(), mob.pos),
@@ -201,7 +202,8 @@ public final class BlastAutoBombAI {
             if (!mob.isAlive() || mob.alignment != Char.Alignment.ENEMY
                     || mob.invisible > 0
                     || hero.isCharmedBy(mob) || mob.isInvulnerable(Hero.class)
-                    || BlastAutoPlay.isAutoAttackExcluded(mob)) continue;
+                    || BlastAutoPlay.isAutoAttackExcluded(mob)
+                    || BlastAutoWandmaker.deferWraith(hero, mob)) continue;
             boolean visible = hero.fieldOfView[mob.pos];
             boolean chosenVisible = chosen != null && hero.fieldOfView[chosen.pos];
             if (!rangedTargets && chosenVisible && !visible) continue;

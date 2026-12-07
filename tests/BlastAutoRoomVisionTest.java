@@ -13,8 +13,10 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultLaser;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultSentry;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Wandmaker;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -26,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.CorpseDust;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.DwarfToken;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.EscapeCrystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.ImpStatue;
@@ -735,6 +738,55 @@ public final class BlastAutoRoomVisionTest {
                 "The native movement action swaps positions and spends a step");
     }
 
+    private static void returnCorpseDust() {
+        Dungeon.depth = 7;
+        Dungeon.branch = 0;
+        Level level = new Hall(new EmptyRoom());
+        Hero hero = hero(level, START);
+        CorpseDust dust = new CorpseDust();
+        hero.belongings.backpack.items.add(dust);
+        BlastAutoPlay.restorePause(hero, false);
+
+        Wandmaker wandmaker = new Wandmaker() {
+            @Override public boolean blastQuestReady() { return true; }
+            @Override public boolean blastQuest(Hero user) {
+                return user.belongings.backpack.items.remove(dust);
+            }
+        };
+        wandmaker.pos = TREASURE;
+        level.visited[TREASURE] = true;
+        level.mobs.add(wandmaker);
+        Actor.add(wandmaker);
+
+        CorpseDust.DustWraith dustWraith = new CorpseDust.DustWraith();
+        dustWraith.pos = START - 3 * WIDTH;
+        Level.set(dustWraith.pos, Terrain.EMPTY, level);
+        hero.fieldOfView[dustWraith.pos] = true;
+        level.mobs.add(dustWraith);
+        Actor.add(dustWraith);
+
+        check(!BlastAutoWandmaker.deferWraith(hero, dustWraith),
+                "Auto-play alone retains ordinary dust wraith combat");
+        BlastSettings.setAutoClear(true);
+        check(BlastAutoCombat.enemies(hero).isEmpty(),
+                "A distant dust wraith is deferred during automatic delivery");
+        check(!BlastAutoWandmaker.deferWraith(hero, new Wraith()),
+                "Ordinary wraiths are still combat targets");
+        check(!BlastAutoPlay.chooseAction(hero) && hero.curAction instanceof HeroAction.Move
+                        && hero.curAction.dst == DOOR,
+                "Take the first step to the known Wandmaker across an unexplored corridor");
+
+        dustWraith.pos = START + 1;
+        check(!BlastAutoWandmaker.deferWraith(hero, dustWraith),
+                "Adjacent dust wraiths can be fought if the route is blocked");
+        hero.pos = TREASURE - 1;
+        dustWraith.pos = hero.pos - 1;
+        hero.fieldOfView[dustWraith.pos] = true;
+        check(BlastAutoPlay.chooseAction(hero) && hero.belongings.getItem(CorpseDust.class) == null,
+                "Hand over the dust while a summoned wraith is still visible");
+        BlastSettings.setAutoClear(false);
+    }
+
     public static void main(String[] args) throws ReflectiveOperationException {
         Game.version = "test";
         HashMap<String, Object> preferences = new HashMap<>();
@@ -766,6 +818,7 @@ public final class BlastAutoRoomVisionTest {
         lightTorch();
         crystalRetreat();
         roseGhostSwap();
+        returnCorpseDust();
         System.out.println("BlastAutoRoomVisionTest passed");
     }
 }

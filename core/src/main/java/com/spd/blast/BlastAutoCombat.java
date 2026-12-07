@@ -313,7 +313,8 @@ final class BlastAutoCombat {
     }
 
     private static boolean canTarget(Hero hero, Mob mob) {
-        return canFight(hero, mob) && !BlastAutoPlay.ignored(mob);
+        return canFight(hero, mob) && !BlastAutoWandmaker.deferWraith(hero, mob)
+                && !BlastAutoPlay.ignored(mob);
     }
 
     static boolean canFight(Hero hero, Mob mob) {
