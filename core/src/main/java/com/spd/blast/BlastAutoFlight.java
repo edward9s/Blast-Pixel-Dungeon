@@ -22,7 +22,8 @@ public final class BlastAutoFlight {
     private static boolean available(Hero hero) {
         return BlastSettings.autoClear()
                 && ((Dungeon.branch == 0 && Dungeon.level instanceof RegularLevel)
-                    || (BlastAutoQuests.automaticTransition(hero) && BlastAutoQuests.miningFinished(hero)))
+                    || (BlastAutoQuests.automaticTransition(hero) && !BlastAutoClear.returning(hero)
+                        && BlastAutoQuests.miningFinished(hero)))
                 && !Dungeon.level.locked && !hero.rooted && !hero.flying && !hero.belongings.lostInventory();
     }
 
