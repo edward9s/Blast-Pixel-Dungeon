@@ -104,11 +104,13 @@ final class BlastAutoChasmDisposal {
     }
 
     private static Priority priority(Hero hero, Item item) {
-        if (item.unique || item.quantity() <= 0 || Dungeon.quickslot.contains(item)) return Priority.NONE;
+        if (item.quantity() <= 0 || Dungeon.quickslot.contains(item)) return Priority.NONE;
+        // Upgrade scrolls are unique in native SPD, but explicitly eligible before the holder.
+        if (item instanceof ScrollOfUpgrade)
+            return hero.belongings.getItem(ScrollHolder.class) == null ? Priority.UPGRADE : Priority.NONE;
+        if (item.unique) return Priority.NONE;
         if (item instanceof MeleeWeapon || item instanceof Armor) return Priority.EQUIPMENT;
         if (item instanceof Ring || item instanceof Artifact || item instanceof Wand) return Priority.ACCESSORY;
-        if (item instanceof ScrollOfUpgrade && hero.belongings.getItem(ScrollHolder.class) == null)
-            return Priority.UPGRADE;
         return item instanceof Food ? Priority.FOOD : Priority.NONE;
     }
 
