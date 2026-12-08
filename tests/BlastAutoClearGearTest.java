@@ -252,6 +252,42 @@ public final class BlastAutoClearGearTest {
                 "The relevant talents allow replacement");
     }
 
+    private static void checkMaxedToolkitFillsVacantSlots() {
+        Hero hero = hero();
+        AlchemistsToolkit toolkit = maxedToolkit();
+        hero.belongings.backpack.items.add(toolkit);
+        check(BlastAutoClearGear.equipAccessories(hero) && hero.belongings.artifact() == toolkit,
+                "Fill the dedicated artifact slot with the maxed toolkit");
+        check(!BlastAutoClearGear.equipAccessories(hero) && toolkit.isEquipped(hero),
+                "Keep the maxed toolkit equipped without a replacement");
+
+        hero = hero();
+        toolkit = maxedToolkit();
+        EtherealChains chains = new EtherealChains();
+        hero.belongings.artifact = chains;
+        hero.belongings.ring = new RingOfWealth();
+        hero.belongings.backpack.items.add(toolkit);
+        check(BlastAutoClearGear.equipAccessories(hero) && hero.belongings.misc() == toolkit,
+                "Fill the shared slot with the maxed toolkit");
+        check(!BlastAutoClearGear.equipAccessories(hero) && hero.belongings.misc() == toolkit,
+                "Keep the shared slot occupied while the toolkit is idle");
+
+        RingOfAccuracy accuracy = new RingOfAccuracy();
+        hero.belongings.backpack.items.add(accuracy);
+        check(BlastAutoClearGear.equipAccessories(hero) && hero.belongings.misc() == accuracy
+                        && hero.belongings.artifact() == chains && hero.belongings.backpack.items.contains(toolkit),
+                "Replace the idle toolkit with a higher-priority accessory");
+        check(!BlastAutoClearGear.equipAccessories(hero), "Keep the resulting loadout stable");
+    }
+
+    private static AlchemistsToolkit maxedToolkit() {
+        AlchemistsToolkit toolkit = new AlchemistsToolkit() {
+            @Override public void execute(Hero owner, String action) { doEquip(owner); }
+        };
+        toolkit.transferUpgrade(10);
+        return toolkit;
+    }
+
     private static void checkHourglassIdentification() {
         for (boolean cursed : new boolean[]{false, true}) {
             Hero hero = hero();
@@ -502,6 +538,7 @@ public final class BlastAutoClearGearTest {
             checkUnknownScrollArtifactCleansing();
             checkRingCleansingTiers();
             checkArtifactPriority();
+            checkMaxedToolkitFillsVacantSlots();
             checkHourglassIdentification();
             checkOtherAccessoryChoices();
             checkRoseIdentification();

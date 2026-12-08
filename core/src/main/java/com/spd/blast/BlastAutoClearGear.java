@@ -76,7 +76,7 @@ final class BlastAutoClearGear {
             }
             if (replace != null) return equip(hero, ring, replace);
         }
-        return stowToolkit(hero);
+        return false;
     }
 
     static int ringPriority(Item item) {
@@ -184,6 +184,7 @@ final class BlastAutoClearGear {
 
     static int artifactPriority(Hero hero, Artifact artifact) {
         if (chargesInBackpack(hero, artifact)) return 0;
+        // A maxed toolkit fills vacant slots but yields to other accessories.
         if (artifact instanceof AlchemistsToolkit
                 && ((AlchemistsToolkit) artifact).blastIsMaxLevel()) return -1;
         int priority = artifactTypePriority(artifact);
@@ -259,17 +260,6 @@ final class BlastAutoClearGear {
     static boolean equipToolkit(Hero hero, AlchemistsToolkit toolkit) {
         KindofMisc replace = openArtifactSlot(hero) ? null : artifactReplacement(hero);
         return equip(hero, toolkit, replace);
-    }
-
-    private static AlchemistsToolkit restingToolkit(Hero hero) {
-        AlchemistsToolkit toolkit = equippedToolkit(hero);
-        return toolkit != null && !toolkit.cursed && toolkit.blastIsMaxLevel() ? toolkit : null;
-    }
-
-    private static boolean stowToolkit(Hero hero) {
-        AlchemistsToolkit toolkit = restingToolkit(hero);
-        return toolkit != null && hero.belongings.backpack.canHold(toolkit)
-                && toolkit.doUnequip(hero, true);
     }
 
     private static boolean needsIdentification(Item item) {
@@ -365,7 +355,7 @@ final class BlastAutoClearGear {
         Artifact equipped = hero.belongings.artifact();
         KindofMisc misc = hero.belongings.misc();
         Artifact best = null;
-        int threshold = -1;
+        int threshold = Integer.MIN_VALUE;
         for (Item item : hero.belongings.backpack.items) {
             if (!(item instanceof Artifact) || item.cursed || needsIdentification(item)
                     || (item instanceof DriedRose && !item.isIdentified())
