@@ -184,11 +184,12 @@ final class BlastAutoClearGear {
 
     static int artifactPriority(Hero hero, Artifact artifact) {
         if (chargesInBackpack(hero, artifact)) return 0;
-        // A maxed toolkit fills vacant slots but yields to other accessories.
-        if (artifact instanceof AlchemistsToolkit
-                && ((AlchemistsToolkit) artifact).blastIsMaxLevel()) return -1;
         int priority = artifactTypePriority(artifact);
-        if (!(artifact instanceof TimekeepersHourglass) && artifact.blastCanGainLevels()) priority += 4;
+        // The toolkit needs its equipped buff to turn hero experience into energy at any level.
+        if (!(artifact instanceof TimekeepersHourglass)
+                && (artifact instanceof AlchemistsToolkit || artifact.blastCanGainLevels())) {
+            priority += 4;
+        }
         return priority;
     }
 

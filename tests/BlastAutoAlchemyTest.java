@@ -16,8 +16,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfShi
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfAquaticRejuvenation;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfHoneyedHealing;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.ChargrilledMeat;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.FrozenCarpaccio;
@@ -26,6 +25,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Pasty;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.SmallRation;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.StewedMeat;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEnergy;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth;
 import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -159,11 +160,12 @@ public final class BlastAutoAlchemyTest {
         Dungeon.quickslot.reset();
         Dungeon.energy = 5;
 
-        EtherealChains chains = new EtherealChains();
-        TimekeepersHourglass hourglass = new TimekeepersHourglass();
-        hourglass.identify();
-        hero.belongings.artifact = chains;
-        hero.belongings.misc = hourglass;
+        CloakOfShadows cloak = new CloakOfShadows();
+        RingOfEnergy energy = new RingOfEnergy();
+        RingOfWealth wealth = new RingOfWealth();
+        hero.belongings.artifact = cloak;
+        hero.belongings.ring = energy;
+        hero.belongings.misc = wealth;
         AlchemistsToolkit toolkit = new AlchemistsToolkit();
         toolkit.transferUpgrade(10);
         hero.belongings.backpack.items.add(toolkit);
@@ -195,7 +197,7 @@ public final class BlastAutoAlchemyTest {
         level.map[hero.pos] = Terrain.EMPTY;
         Dungeon.energy = 6;
         check(BlastAutoAlchemy.brewIfPossible(hero, true, true)
-                        && toolkit.isEquipped(hero) && !hourglass.isEquipped(hero)
+                        && toolkit.isEquipped(hero) && !wealth.isEquipped(hero)
                         && pasty.quantity() == 1 && Dungeon.energy == 6,
                 "Equip the toolkit only when it enables a recipe and leave inputs intact");
         check(!toolkit.canBrewNow(hero) && BlastAutoAlchemy.brewIfPossible(hero, true, true)
@@ -207,10 +209,11 @@ public final class BlastAutoAlchemyTest {
                 "Brew when the native toolkit becomes ready");
         check(!BlastAutoAlchemy.brewIfPossible(hero, true, true)
                         && BlastAutoClearGear.equipAccessories(hero)
-                        && chains.isEquipped(hero) && hourglass.isEquipped(hero)
+                        && hero.belongings.artifact() == cloak && hero.belongings.ring() == energy
+                        && hero.belongings.misc() == wealth
                         && hero.belongings.backpack.items.contains(toolkit),
-                "Restore the combat artifacts when the recipes are done");
-        check(!BlastAutoClearGear.equipAccessories(hero), "Keep the restored artifact loadout");
+                "Restore the shared ring when the recipes are done");
+        check(!BlastAutoClearGear.equipAccessories(hero), "Keep the restored accessory loadout");
     }
 
     public static void main(String[] args) {
