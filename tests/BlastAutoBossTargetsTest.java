@@ -17,6 +17,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.DarkGold;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
+import com.shatteredpixel.shatteredpixeldungeon.levels.CavesBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.HallsBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel;
@@ -24,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.watabou.noosa.Game;
 import com.watabou.utils.Bundle;
+import com.watabou.utils.PathFinder;
 import com.watabou.utils.SparseArray;
 
 import java.util.ArrayList;
@@ -70,6 +72,43 @@ public final class BlastAutoBossTargetsTest {
 
     private static boolean attacks(Hero hero, Mob mob) {
         return hero.curAction instanceof HeroAction.Attack && ((HeroAction.Attack) hero.curAction).target == mob;
+    }
+
+    private static void escapeElectrifiedWater() {
+        CavesBossLevel floor = new CavesBossLevel();
+        int start = 4 + 5 * WIDTH;
+        int water = start + 1;
+        int dry = start + 2;
+        Hero hero = heroOn(floor, 15, 0, start);
+        floor.map[start] = Terrain.WATER;
+        floor.map[water] = Terrain.WATER;
+        floor.map[dry] = Terrain.EMPTY;
+        floor.buildFlagMaps();
+        Arrays.fill(hero.fieldOfView, true);
+        Arrays.fill(floor.visited, true);
+
+        CavesBossLevel.PylonEnergy energy = new CavesBossLevel.PylonEnergy();
+        energy.cur = new int[floor.length()];
+        energy.cur[start] = 1;
+        energy.volume = 1;
+        floor.blobs.put(CavesBossLevel.PylonEnergy.class, energy);
+
+        check(!BlastMovement.blocksPylonStep(start, water), "Allow a step within live water to escape");
+        PathFinder.Path route = BlastMovement.findPath(dry, floor.passable, hero.fieldOfView);
+        check(route != null && route.size() == 2 && route.getFirst() == water,
+                "A manual tap on dry ground finds a path through the surrounding live water");
+        check(!BlastAutoPlay.chooseAction(hero) && hero.curAction instanceof HeroAction.Move
+                        && hero.curAction.dst == water,
+                "Auto-play takes the first step through live water to dry ground");
+        hero.pos = water;
+        check(!BlastAutoPlay.chooseAction(hero) && hero.curAction instanceof HeroAction.Move
+                        && hero.curAction.dst == dry,
+                "Auto-play steps onto dry ground as soon as it is adjacent");
+
+        hero.pos = dry;
+        check(BlastMovement.blocksPylonStep(dry, water)
+                        && BlastMovement.findPath(start, floor.passable, hero.fieldOfView) == null,
+                "From dry ground, live water still blocks movement and pathfinding");
     }
 
     private static void yogResumesAfterFist() {
@@ -273,6 +312,7 @@ public final class BlastAutoBossTargetsTest {
         new Game(GameScene.class, null);
         BlastSettings.setTestAutoPlay(true);
         try {
+            escapeElectrifiedWater();
             yogResumesAfterFist();
             geomancerRetreat();
             clearSleepingGuardian();

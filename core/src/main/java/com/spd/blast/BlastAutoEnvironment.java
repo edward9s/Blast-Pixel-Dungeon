@@ -164,11 +164,11 @@ public final class BlastAutoEnvironment {
         return gas;
     }
 
-    /** Find the nearest clean tile reachable by an emergency gas-escape route. */
+    /** Find the nearest clean tile reachable by an emergency escape route. */
     static int nearestSafeExit(int origin, boolean[] safe, int[] escapeDistances) {
         if (safe == null || escapeDistances == null || safe.length != escapeDistances.length
                 || origin < 0 || origin >= safe.length) {
-            throw new IllegalArgumentException("Invalid gas escape navigation map");
+            throw new IllegalArgumentException("Invalid escape navigation map");
         }
         int goal = -1;
         int shortest = Integer.MAX_VALUE;

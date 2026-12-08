@@ -77,17 +77,19 @@ public final class BlastMovement {
                 && Actor.findChar(cell) instanceof Sheep;
     }
 
-    /** Reject live DM-300 electrical tiles even on an already cached route. */
-    public static boolean pylonDanger(int cell) {
+    /** Prevent entering live DM-300 tiles from safe ground. */
+    public static boolean blocksPylonStep(int from, int to) {
         Level level = Dungeon.level;
-        return BlastAutoEnvironment.pylonDanger(
-                BlastAutoEnvironment.pylonEnergy(level), level.water[cell], cell);
+        Blob energy = BlastAutoEnvironment.pylonEnergy(level);
+        return BlastAutoEnvironment.pylonDanger(energy, level.water[to], to)
+                && !BlastAutoEnvironment.pylonDanger(energy, level.water[from], from);
     }
 
     /** Preserve normal character collisions during hero pathfinding, except for sheep. */
     public static PathFinder.Path findPath(int target, boolean[] traversable, boolean[] visible) {
         boolean phase = enabled();
-        Blob energy = BlastAutoEnvironment.pylonEnergy(Dungeon.level);
+        Level level = Dungeon.level;
+        Blob energy = BlastAutoEnvironment.pylonEnergy(level);
         boolean live = energy != null && energy.volume > 0;
         if (!phase && !live) {
             return Dungeon.findPath(Dungeon.hero, target, traversable, visible, true);
@@ -102,14 +104,22 @@ public final class BlastMovement {
             }
         }
         if (live) {
+            int origin = Dungeon.hero.pos;
+            boolean escaping = BlastAutoEnvironment.pylonDanger(energy, level.water[origin], origin);
+            boolean electrifiedTarget = BlastAutoEnvironment.pylonDanger(energy, level.water[target], target);
             // The pathfinder permits an occupied goal; do not permit a hazardous
-            // empty destination. An enemy can still be approached from safe ground.
-            if (pylonDanger(target) && Actor.findChar(target) == null) return null;
-            for (int cell = 0; cell < pathPassable.length; cell++) {
-                if (BlastAutoEnvironment.pylonDanger(energy, Dungeon.level.water[cell], cell)) {
-                    pathPassable[cell] = false;
+            // empty destination from safe ground. Enemies can still be approached.
+            if (!electrifiedTarget || Actor.findChar(target) != null) {
+                boolean[] safe = escaping ? pathPassable.clone() : pathPassable;
+                for (int cell = 0; cell < safe.length; cell++) {
+                    if (BlastAutoEnvironment.pylonDanger(energy, level.water[cell], cell)) {
+                        safe[cell] = false;
+                    }
                 }
+                PathFinder.Path route = PathFinder.find(origin, target, safe);
+                if (route != null) return route;
             }
+            if (!escaping) return null;
         }
         return PathFinder.find(Dungeon.hero.pos, target, pathPassable);
     }

@@ -121,7 +121,7 @@ def patch(path: Path) -> None:
         s,
         "\t\t\tboolean newPath = false;",
         "\t\t\tif (path != null && !path.isEmpty()"
-        " && com.spd.blast.BlastMovement.pylonDanger(path.getFirst())) path = null;\n"
+        " && com.spd.blast.BlastMovement.blocksPylonStep(pos, path.getFirst())) path = null;\n"
         "\t\t\tboolean newPath = false;",
         "Hero.getCloser replan electrified route"
     )
@@ -139,7 +139,7 @@ def patch(path: Path) -> None:
         s,
         "\t\tif (step != -1) {\n\n\t\t\tfloat delay = 1;",
         "\t\tif (step != -1) {\n"
-        "\t\t\tif (com.spd.blast.BlastMovement.pylonDanger(step)) {\n"
+        "\t\t\tif (com.spd.blast.BlastMovement.blocksPylonStep(pos, step)) {\n"
         "\t\t\t\tpath = null;\n"
         "\t\t\t\treturn false;\n"
         "\t\t\t}\n"
