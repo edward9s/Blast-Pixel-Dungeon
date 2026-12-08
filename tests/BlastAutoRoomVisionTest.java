@@ -359,6 +359,70 @@ public final class BlastAutoRoomVisionTest {
                 "a completed room does not claim the doorway again");
     }
 
+    private static void vaultOpenedChest() {
+        Vault level = new Vault(new VaultLaserTreasureRoom());
+        Hero hero = hero(level, DOOR + 1);
+        hero.STR = 20;
+        BlastAutoPlay.restorePause(hero, false);
+        Heap chest = treasure(level, Heap.Type.CHEST);
+        Whip whip = new Whip();
+        chest.items.add(whip);
+        chest.seen = true;
+        while (hero.belongings.backpack.items.size() < hero.belongings.backpack.capacity() - 2)
+            hero.belongings.backpack.items.add(new Item());
+        BlastSettings.setAutoClear(true);
+        try {
+            BlastAutoGoal closed = BlastAutoVault.timedTreasure(hero, level, level.passable);
+            check(closed != null && closed.kind == BlastAutoGoal.Kind.CHEST,
+                    "Retain the unopened chest as a timed goal");
+            chest.type = Heap.Type.HEAP;
+            check(!closed.present() && BlastAutoVault.timedTreasure(hero, level, level.passable) == null,
+                    "An opened chest is finished even when the reserved slots prevent taking its loot");
+            check(chest.items.contains(whip), "An ineligible item stays in the heap");
+            hero.belongings.backpack.items.remove(0);
+            BlastAutoGoal pickup = BlastAutoVault.timedTreasure(hero, level, level.passable);
+            check(pickup != null && pickup.kind == BlastAutoGoal.Kind.PICKUP && pickup.item == whip,
+                    "The same floor item becomes a pickup goal once space is available");
+        } finally {
+            BlastSettings.setAutoClear(false);
+        }
+    }
+
+    private static void vaultQuestPickupWhenFull() {
+        new Game(null, null);
+        Dungeon.branch = 1;
+        BlastSettings.setAutoClear(true);
+        try {
+            for (Item questItem : new Item[]{new DwarfToken(), new ImpStatue()}) {
+                Vault level = new Vault(new VaultLaserTreasureRoom());
+                Hero hero = hero(level, TREASURE);
+                BlastAutoPlay.restorePause(hero, false);
+                Item spare = new Item();
+                hero.belongings.backpack.items.add(spare);
+                while (hero.belongings.backpack.items.size() < hero.belongings.backpack.capacity())
+                    hero.belongings.backpack.items.add(new EscapeCrystal());
+                Heap heap = treasure(level, Heap.Type.HEAP);
+                heap.seen = true;
+                heap.items.add(questItem);
+                heap.sprite = new ItemSprite() {
+                    @Override public ItemSprite view(Heap heap) { return this; }
+                    @Override public void place(int cell) {}
+                    @Override public void drop(int from) {}
+                };
+                check(BlastAutoPlay.chooseAction(hero)
+                                && heap.items.contains(spare) && heap.items.contains(questItem)
+                                && hero.belongings.backpack.items.size() == hero.belongings.backpack.capacity() - 1,
+                        "An immediate quest pickup frees exactly one slot by dropping a spare on the floor");
+                BlastAutoPlay.chooseAction(hero);
+                check(hero.curAction instanceof HeroAction.PickUp && heap.peek() == questItem,
+                        "Pick up the quest item before considering the dropped spare again");
+            }
+        } finally {
+            Dungeon.branch = 0;
+            BlastSettings.setAutoClear(false);
+        }
+    }
+
     private static void vaultForecastRays() {
         Vault level = new Vault(new VaultLaserTreasureRoom());
         hero(level, START);
@@ -377,72 +441,6 @@ public final class BlastAutoRoomVisionTest {
         ConeAOE forecastScan = new ConeAOE(aim, 5, 90, flags, true);
         check(!nativeScan.cells.isEmpty() && nativeScan.cells.equals(forecastScan.cells),
                 "shortening the component rays preserves all sentry scan cells");
-    }
-
-    private static void vaultOverflow() {
-        Vault level = new Vault(new VaultLaserTreasureRoom());
-        Hero hero = hero(level, TREASURE);
-        Dungeon.depth = 17;
-        Dungeon.branch = 1;
-        Dungeon.droppedItems = new SparseArray<>();
-        Dungeon.quickslot.reset();
-        BlastAutoPlay.restorePause(hero, false);
-        BlastAutoChasmDisposal disposal = new BlastAutoChasmDisposal();
-        Heap heap = treasure(level, Heap.Type.HEAP);
-        heap.seen = true;
-        Whip whip = new Whip();
-        DwarfToken token = new DwarfToken();
-        heap.items.add(whip);
-        heap.items.add(token);
-        boolean[] path = safe(hero);
-        PathFinder.buildDistanceMap(hero.pos, path);
-        while (hero.belongings.backpack.items.size() < hero.belongings.backpack.capacity() - 2) {
-            hero.belongings.backpack.items.add(new Item());
-        }
-        check(disposal.chooseOverflow(hero, path, PathFinder.distance) == BlastAutoChasmDisposal.Action.NONE,
-                "Ordinary auto-play does not send vault loot downstairs");
-
-        BlastSettings.setAutoClear(true);
-        try {
-            check(hero.belongings.backpack.canHold(whip) && BlastAutoQuests.reserveVaultSpace(hero, whip),
-                    "The vault reserves the two remaining slots even when the backpack accepts the whip");
-            check(disposal.chooseOverflow(hero, path, PathFinder.distance) == BlastAutoChasmDisposal.Action.THROW
-                            && Dungeon.droppedItems.get(18).get(0) == whip
-                            && !heap.items.contains(whip) && !hero.belongings.contains(whip)
-                            && heap.items.contains(token),
-                    "Send opened-chest overflow to the next floor while keeping the quest token in place");
-
-            Food food = new Food();
-            hero.belongings.backpack.items.add(food);
-            hero.belongings.backpack.items.add(new Item());
-            Whip spare = new Whip();
-            hero.belongings.backpack.items.set(0, spare);
-            check(disposal.chooseAction(hero, path, PathFinder.distance, disposal.selectGear(hero))
-                            == BlastAutoChasmDisposal.Action.THROW
-                            && Dungeon.droppedItems.get(18).get(1) == spare
-                            && !hero.belongings.contains(spare) && hero.belongings.contains(food)
-                            && !disposal.needsGearCleanup(hero),
-                    "A full vault backpack sends the carried spare and stops once a slot opens");
-
-            level = new Vault(new VaultFinalRoom());
-            hero = hero(level, TREASURE);
-            path = safe(hero);
-            PathFinder.buildDistanceMap(hero.pos, path);
-            while (hero.belongings.backpack.items.size() < hero.belongings.backpack.capacity()) {
-                hero.belongings.backpack.items.add(new Item());
-            }
-            Heap finalReward = treasure(level, Heap.Type.HEAP);
-            finalReward.seen = true;
-            Item reward = new RingOfWealth();
-            finalReward.items.add(reward);
-            check(disposal.chooseOverflow(hero, path, PathFinder.distance) == BlastAutoChasmDisposal.Action.NONE
-                            && finalReward.items.contains(reward) && Dungeon.droppedItems.get(18).size() == 2,
-                    "Overflow leaves the final chamber reward available for the existing reward selection");
-        } finally {
-            BlastSettings.setAutoClear(false);
-            Dungeon.branch = 0;
-            Dungeon.depth = 24;
-        }
     }
 
     private static void vaultRewardBeforeExit() {
@@ -1071,7 +1069,8 @@ public final class BlastAutoRoomVisionTest {
         vaultForecastRays();
         vaultRewardOrder();
         vaultRewardBeforeExit();
-        vaultOverflow();
+        vaultOpenedChest();
+        vaultQuestPickupWhenFull();
         permanentPurification();
         trappedChest();
         trapRoomStillNeedsLevitation();

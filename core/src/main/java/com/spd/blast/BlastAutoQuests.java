@@ -309,19 +309,36 @@ public final class BlastAutoQuests {
     /** Preserve room for the statue and a high-value reward instead of filling with consumables. */
     static boolean reserveVaultSpace(Hero hero, Item item) {
         if (!vaultActive() || item instanceof ImpStatue || item instanceof DwarfToken) return false;
-        int reserved = vaultReservedSlots(hero);
-        if (reserved == 0) return false;
         int free = hero.belongings.backpack.capacity() - hero.belongings.backpack.items.size();
         if (item.stackable) {
             for (Item held : hero.belongings) {
                 if (held.isSimilar(item)) return false;
             }
         }
-        return free <= reserved - (rewardPriority(item) > 1 ? 1 : 0);
+        if (hero.belongings.getItem(ImpStatue.class) == null) {
+            return free <= (rewardPriority(item) > 1 ? 1 : 2);
+        }
+        return false;
     }
 
-    static int vaultReservedSlots(Hero hero) {
-        return hero.belongings.getItem(ImpStatue.class) == null ? 2 : 0;
+    static Item vaultQuestSpare(Hero hero, Item item) {
+        if (!(item instanceof ImpStatue || item instanceof DwarfToken) || !vaultActive()
+                || hero.belongings.lostInventory()) return null;
+        Item spare = null;
+        for (Item held : hero.belongings.backpack.items) {
+            if (canDropVaultSpare(hero, held) && (spare == null || betterReward(spare, held)))
+                spare = held;
+        }
+        return spare;
+    }
+
+    static boolean makeVaultQuestSpace(Hero hero, Item item) {
+        if (!(item instanceof ImpStatue || item instanceof DwarfToken)
+                || hero.belongings.backpack.canHold(item)) return false;
+        Item spare = vaultQuestSpare(hero, item);
+        if (spare == null) return false;
+        spare.doDrop(hero);
+        return true;
     }
 
     private static Action finishVault(Hero hero, boolean[] safe, int[] distances) {
@@ -398,12 +415,15 @@ public final class BlastAutoQuests {
         if (backpack.items.size() < backpack.capacity() || BlastAutoPickup.waitingForRetry(reward))
             return null;
         for (Item spare : backpack.items) {
-            if (spare != best && !spare.unique && !spare.isEquipped(hero)
-                    && !Dungeon.quickslot.contains(spare) && !(spare instanceof DwarfToken)
-                    && !(spare instanceof Bag)
+            if (spare != best && canDropVaultSpare(hero, spare)
                     && (owned.contains(spare.getClass()) || rewardPriority(spare) < rewardPriority(reward)))
                 return spare;
         }
         return null;
+    }
+
+    private static boolean canDropVaultSpare(Hero hero, Item item) {
+        return !item.unique && !(item instanceof Bag) && !item.isEquipped(hero)
+                && !Dungeon.quickslot.contains(item);
     }
 }

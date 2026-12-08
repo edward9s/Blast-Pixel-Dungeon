@@ -5,6 +5,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfPurity;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
@@ -199,7 +200,7 @@ final class BlastAutoVault {
 
     static boolean hasTimedTreasure(Hero hero, Level level, Room room) {
         for (Heap heap : level.heaps.valueList()) {
-            if (room.inside(level.cellToPoint(heap.pos)) && hasTreasureAction(hero, heap))
+            if (room.inside(level.cellToPoint(heap.pos)) && treasureAction(hero, heap) != null)
                 return true;
         }
         return false;
@@ -208,30 +209,40 @@ final class BlastAutoVault {
     static int timedTreasureGoal(Hero hero, Level level, boolean[] passable) {
         VaultTreasureRoom room = timedTreasureRoom(hero, level);
         if (room == null || room.entrance() == null) return -1;
-        int target = -1;
-        int nearest = Integer.MAX_VALUE;
-        boolean pending = false;
-        for (Heap heap : level.heaps.valueList()) {
-            if (!room.inside(level.cellToPoint(heap.pos)) || !hasTreasureAction(hero, heap)) continue;
-            pending = true;
-            if (!passable[heap.pos]) continue;
-            int distance = level.distance(hero.pos, heap.pos);
-            if (distance < nearest) {
-                target = heap.pos;
-                nearest = distance;
-            }
-        }
-        return pending ? target : level.pointToCell(room.entrance());
+        BlastAutoGoal target = timedTreasure(hero, level, room, passable);
+        if (target != null) return target.cell;
+        return hasTimedTreasure(hero, level, room) ? -1 : level.pointToCell(room.entrance());
     }
 
-    private static boolean hasTreasureAction(Hero hero, Heap heap) {
-        if (heap.type == Heap.Type.CHEST) return !BlastAutoPlay.goalDeferred(heap);
-        return heap.type == Heap.Type.HEAP && BlastAutoPickup.firstEligibleItem(heap,
-                item -> !BlastAutoPlay.goalDeferred(item)
-                        && (BlastAutoPickup.isPickupType(item, BlastAutoPickupPolicy::isInstantPickup)
-                        || BlastAutoEquipment.canPickup(hero, item))
-                        && BlastAutoPickup.canCollectFromHeap(hero, item,
-                                BlastAutoPickupPolicy::isInstantPickup)) != null;
+    static BlastAutoGoal timedTreasure(Hero hero, Level level, boolean[] passable) {
+        Room room = timedTreasureRoom(hero, level);
+        return room == null ? null : timedTreasure(hero, level, room, passable);
+    }
+
+    private static BlastAutoGoal timedTreasure(Hero hero, Level level, Room room, boolean[] passable) {
+        BlastAutoGoal target = null;
+        int nearest = Integer.MAX_VALUE;
+        for (Heap heap : level.heaps.valueList()) {
+            if (!passable[heap.pos] || !room.inside(level.cellToPoint(heap.pos))) continue;
+            int distance = level.distance(hero.pos, heap.pos);
+            if (distance >= nearest) continue;
+            BlastAutoGoal action = treasureAction(hero, heap);
+            if (action == null) continue;
+            target = action;
+            nearest = distance;
+        }
+        return target;
+    }
+
+    private static BlastAutoGoal treasureAction(Hero hero, Heap heap) {
+        if (heap.type == Heap.Type.CHEST)
+            return BlastAutoPlay.goalDeferred(heap) ? null : BlastAutoGoal.chest(heap);
+        if (heap.type != Heap.Type.HEAP) return null;
+        Item item = BlastAutoPickup.firstEligibleItem(heap,
+                candidate -> !BlastAutoPlay.goalDeferred(candidate)
+                        && BlastAutoPickup.canTarget(hero, heap.pos, candidate,
+                                BlastAutoPickupPolicy::isInstantPickup));
+        return item == null ? null : BlastAutoGoal.pickup(heap, item);
     }
 
     private static Ballistica laserBeam(VaultLaser laser, int direction) {
@@ -530,7 +541,7 @@ final class BlastAutoVault {
                                               int[] distances) {
         for (Heap heap : level.heaps.valueList()) {
             if (distances[heap.pos] == Integer.MAX_VALUE && room.inside(level.cellToPoint(heap.pos))
-                    && hasTreasureAction(hero, heap)) return true;
+                    && treasureAction(hero, heap) != null) return true;
         }
         return false;
     }
