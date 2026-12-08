@@ -222,7 +222,7 @@ public final class BlastAutoPickup {
         if (BlastAutoQuests.vaultActive()) {
             if (item instanceof ImpStatue) return 8;
             if (item instanceof DwarfToken) return 7;
-            if (BlastAutoQuests.rewardPriority(item) >= 3) return 6;
+            if (BlastAutoQuests.rewardPriority(item) > 1) return 6;
         }
         if (item instanceof LostBackpack) return 6;
         if (isProgressionItem(item)) return 5;
