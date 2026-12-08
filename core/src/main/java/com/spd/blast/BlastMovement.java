@@ -4,6 +4,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Sheep;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel;
@@ -77,12 +78,20 @@ public final class BlastMovement {
                 && Actor.findChar(cell) instanceof Sheep;
     }
 
-    /** Prevent entering live DM-300 tiles from safe ground. */
-    public static boolean blocksPylonStep(int from, int to) {
+    static final class PylonStep extends HeroAction.Move {
+        PylonStep(int cell) { super(cell); }
+    }
+
+    /** Block automatic entry into live tiles unless the boss planner chose that step. */
+    public static boolean blocksPylonStep(int from, int to, HeroAction action) {
         Level level = Dungeon.level;
         Blob energy = BlastAutoEnvironment.pylonEnergy(level);
-        return BlastAutoEnvironment.pylonDanger(energy, level.water[to], to)
-                && !BlastAutoEnvironment.pylonDanger(energy, level.water[from], from);
+        if (!BlastAutoEnvironment.pylonDanger(energy, level.water[to], to)
+                || BlastAutoEnvironment.pylonDanger(energy, level.water[from], from)) return false;
+        if (action instanceof PylonStep && action.dst == to) return false;
+        // A direct player command may deliberately step onto a live tile.
+        return !(action instanceof HeroAction.Move && action.dst == to
+                && (!BlastSettings.testAutoPlay() || BlastAutoPlay.manualActionActive(Dungeon.hero)));
     }
 
     /** Preserve normal character collisions during hero pathfinding, except for sheep. */

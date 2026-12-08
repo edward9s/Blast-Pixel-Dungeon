@@ -2,13 +2,16 @@ package com.spd.blast;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalGuardian;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Pylon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogFist;
@@ -93,7 +96,7 @@ public final class BlastAutoBossTargetsTest {
         energy.volume = 1;
         floor.blobs.put(CavesBossLevel.PylonEnergy.class, energy);
 
-        check(!BlastMovement.blocksPylonStep(start, water), "Allow a step within live water to escape");
+        check(!BlastMovement.blocksPylonStep(start, water, null), "Allow a step within live water to escape");
         PathFinder.Path route = BlastMovement.findPath(dry, floor.passable, hero.fieldOfView);
         check(route != null && route.size() == 2 && route.getFirst() == water,
                 "A manual tap on dry ground finds a path through the surrounding live water");
@@ -106,9 +109,46 @@ public final class BlastAutoBossTargetsTest {
                 "Auto-play steps onto dry ground as soon as it is adjacent");
 
         hero.pos = dry;
-        check(BlastMovement.blocksPylonStep(dry, water)
+        check(BlastMovement.blocksPylonStep(dry, water, null)
                         && BlastMovement.findPath(start, floor.passable, hero.fieldOfView) == null,
-                "From dry ground, live water still blocks movement and pathfinding");
+                "Ordinary routes from dry ground still avoid live water");
+        hero.curAction = new HeroAction.Move(water);
+        BlastAutoPlay.beginManualAction(hero);
+        check(!BlastMovement.blocksPylonStep(dry, water, hero.curAction),
+                "A player can deliberately step into adjacent live water");
+    }
+
+    private static void crossWaterToPylon() {
+        CavesBossLevel floor = new CavesBossLevel() {
+            @Override public boolean invalidHeroPos(int cell) { return !passable[cell]; }
+        };
+        int start = 4 + 5 * WIDTH;
+        int first = start + 1;
+        int second = start + 2;
+        int dry = start + 3;
+        int target = start + 5;
+        Hero hero = heroOn(floor, 15, 0, start);
+        Arrays.fill(floor.map, start - 1, target + 1, Terrain.EMPTY);
+        floor.map[first] = floor.map[second] = Terrain.WATER;
+        floor.buildFlagMaps();
+        Arrays.fill(hero.fieldOfView, true);
+
+        DM300 boss = add(floor, new DM300(), start - 1);
+        boss.supercharged = true;
+        add(floor, new Pylon(), target).alignment = Char.Alignment.ENEMY;
+        CavesBossLevel.PylonEnergy energy = new CavesBossLevel.PylonEnergy();
+        energy.cur = new int[floor.length()];
+        energy.cur[first] = energy.cur[second] = 1;
+        energy.volume = 2;
+        floor.blobs.put(CavesBossLevel.PylonEnergy.class, energy);
+
+        for (int cell : new int[]{first, second, dry}) {
+            check(!BlastAutoPlay.chooseAction(hero) && hero.curAction instanceof HeroAction.Move
+                            && hero.curAction.dst == cell
+                            && !BlastMovement.blocksPylonStep(hero.pos, cell, hero.curAction),
+                    "A blocked safe route permits the crossing and avoids retreating on the second step");
+            hero.pos = cell;
+        }
     }
 
     private static void yogResumesAfterFist() {
@@ -313,6 +353,7 @@ public final class BlastAutoBossTargetsTest {
         BlastSettings.setTestAutoPlay(true);
         try {
             escapeElectrifiedWater();
+            crossWaterToPylon();
             yogResumesAfterFist();
             geomancerRetreat();
             clearSleepingGuardian();

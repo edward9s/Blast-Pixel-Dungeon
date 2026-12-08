@@ -29,9 +29,12 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFire
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom;
 import com.watabou.utils.Point;
 import com.watabou.utils.Rect;
+import com.watabou.utils.PathFinder;
 
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
+import java.util.PriorityQueue;
 
 /** Blast auto-play only: exclude active environmental hazards from movement. */
 public final class BlastAutoEnvironment {
@@ -190,6 +193,45 @@ public final class BlastAutoEnvironment {
     static Blob pylonEnergy(Level level) {
         return level instanceof CavesBossLevel
                 ? level.blobs.get(CavesBossLevel.PylonEnergy.class) : null;
+    }
+
+    /** Find a dry attack position, minimizing charged steps before total steps. */
+    static int pylonCrossingStep(Level level, int origin, int pylon,
+                                 boolean[] passable, boolean[] charged) {
+        int[] costs = new int[level.length()];
+        Arrays.fill(costs, Integer.MAX_VALUE);
+        costs[origin] = 0;
+        int chargeCost = level.length();
+        PriorityQueue<PylonRoute> routes = new PriorityQueue<>(
+                Comparator.comparingInt((PylonRoute route) -> route.cost)
+                        .thenComparingInt(route -> route.cell));
+        routes.add(new PylonRoute(origin, 0, -1));
+        while (!routes.isEmpty()) {
+            PylonRoute route = routes.remove();
+            if (route.cost != costs[route.cell]) continue;
+            if (!charged[route.cell] && level.adjacent(route.cell, pylon)) return route.first;
+            for (int offset : PathFinder.NEIGHBOURS8) {
+                int cell = route.cell + offset;
+                if (!level.insideMap(cell) || !passable[cell]) continue;
+                int cost = route.cost + 1 + (charged[cell] ? chargeCost : 0);
+                if (cost >= costs[cell]) continue;
+                costs[cell] = cost;
+                routes.add(new PylonRoute(cell, cost, route.first < 0 ? cell : route.first));
+            }
+        }
+        return -1;
+    }
+
+    private static final class PylonRoute {
+        final int cell;
+        final int cost;
+        final int first;
+
+        PylonRoute(int cell, int cost, int first) {
+            this.cell = cell;
+            this.cost = cost;
+            this.first = first;
+        }
     }
 
     /** Mark active environmental barriers once before auto-play pathfinding. */

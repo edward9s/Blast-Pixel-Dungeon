@@ -78,6 +78,7 @@ public final class BlastAutoPlay {
     private static int ignoredTargetCell = -1;
     private static int lastRetryCell = -1;
     private static String debugDecision;
+    private static Pylon crossingPylon;
     private static boolean checkedShop;
     private static String nearbyDebugLoot;
     private static String lastLootTrace;
@@ -292,6 +293,7 @@ public final class BlastAutoPlay {
         // Native Hero.handle() keeps lastAction for attacks and interactions.
         if (hero.curAction instanceof HeroAction.Move
                 || hero.lastAction instanceof HeroAction.Move) clearInterruptedTravel();
+        crossingPylon = null;
         manualAction = true;
         manualConfirmationHero = null;
         resetPursuitMemory();
@@ -955,6 +957,12 @@ public final class BlastAutoPlay {
         }
 
         boolean hazardous = BlastAutoEnvironment.hazardousAt(hero.pos, hazards);
+        // Finish a planned pylon crossing before the generic retreat can turn it back.
+        if (crossingPylon != null && specialBarriers[hero.pos] && !hazardous
+                && !hero.rooted && !collapsing && !attackWarningAt(hero.pos)
+                && BlastAutoCombat.cavesBossTarget(hero) == crossingPylon
+                && crossPylonEnergy(hero, crossingPylon, hazards, specialBarriers)) return false;
+        crossingPylon = null;
         // An active sprint deliberately crosses the red floor before the generic retreat check.
         if (!hazardous) {
             BlastAutoSpecialRooms.Action sprint = BlastAutoSentryRoom.continueRun(
@@ -2115,6 +2123,7 @@ public final class BlastAutoPlay {
         if (currentHero == hero && currentLevel == Dungeon.level) return;
         currentHero = hero;
         currentLevel = Dungeon.level;
+        crossingPylon = null;
         goal = null;
         digging = -1;
         goalProgress.reset();
@@ -2502,10 +2511,29 @@ public final class BlastAutoPlay {
         BlastPerformance.buildDistanceMap(hero.pos, route);
         int[] distances = PathFinder.distance;
         int goal = nearCell(hero.pos, target.pos, route, distances);
-        if (goal < 0) return false;
+        if (goal < 0) {
+            return target instanceof Pylon && crossPylonEnergy(hero, (Pylon) target, hazards, specialBarriers);
+        }
 
         debugDecision = target instanceof Pylon ? "caves-pylon" : "caves-boss";
         hero.curAction = new HeroAction.Move(firstStep(goal, route, distances));
+        return true;
+    }
+
+    private static boolean crossPylonEnergy(Hero hero, Pylon pylon, Blob[] hazards, boolean[] charged) {
+        Level level = Dungeon.level;
+        Blob energy = BlastAutoEnvironment.pylonEnergy(level);
+        if (energy == null || energy.volume <= 0) return false;
+
+        boolean[] route = safeCells(hero, hazards, new boolean[level.length()], false, false, false,
+                cell -> level.passable[cell] && !level.invalidHeroPos(cell));
+        int step = BlastAutoEnvironment.pylonCrossingStep(level, hero.pos, pylon.pos, route, charged);
+        if (step < 0) return false;
+
+        crossingPylon = pylon;
+        debugDecision = "caves-pylon-crossing";
+        hero.curAction = new BlastMovement.PylonStep(step);
+        BlastLog.debug("auto-dodge pylon-crossing from=" + hero.pos + " to=" + step + " pylon=" + pylon.pos);
         return true;
     }
 
