@@ -27,6 +27,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey;
@@ -37,7 +38,11 @@ import com.shatteredpixel.shatteredpixeldungeon.items.quest.CorpseDust;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.DwarfToken;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.EscapeCrystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.ImpStatue;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEnergy;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfSharpshooting;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.HallsLevel;
@@ -71,6 +76,7 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose.GhostHero;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.watabou.noosa.Game;
+import com.watabou.utils.Bundle;
 import com.watabou.utils.GameSettings;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.SparseArray;
@@ -384,7 +390,21 @@ public final class BlastAutoRoomVisionTest {
                 return true;
             }
         };
-        RingOfWealth held = new RingOfWealth();
+        Bundle original = new Bundle();
+        hero.belongings.ring = new RingOfWealth();
+        MagicalHolster holster = new MagicalHolster();
+        holster.items.add(new WandOfFrost());
+        hero.belongings.backpack.items.add(holster);
+        hero.belongings.storeInBundle(original);
+        crystal.storedItems = new Bundle();
+        crystal.storedItems.put(EscapeCrystal.BELONGINGS, original);
+        hero.belongings.clear();
+        check(crystal.blastOriginalItemTypes().containsAll(Arrays.asList(RingOfWealth.class, WandOfFrost.class)),
+                "look up original equipped and nested items without restoring them");
+        check(hero.belongings.ring() == null && hero.belongings.backpack.items.isEmpty(),
+                "reading the saved types leaves the vault inventory alone");
+
+        RingOfHaste held = new RingOfHaste();
         hero.belongings.backpack.items.add(crystal);
         hero.belongings.backpack.items.add(new ImpStatue());
         hero.belongings.backpack.items.add(held);
@@ -394,6 +414,7 @@ public final class BlastAutoRoomVisionTest {
         discovered.seen = true;
         Item toolkit = new AlchemistsToolkit();
         discovered.items.add(toolkit);
+        discovered.items.add(new RingOfWealth().level(9));
         level.heaps.put(discovered.pos, discovered);
         Heap hidden = new Heap();
         hidden.pos = START - WIDTH;
@@ -456,9 +477,25 @@ public final class BlastAutoRoomVisionTest {
             check(BlastAutoQuests.chooseTravel(hero, safe, PathFinder.distance)
                             == BlastAutoQuests.Action.USE && preserved[0] == toolkit,
                     "preserve the newly collected reward over the original candidate");
+
+            hero.belongings.backpack.items.remove(toolkit);
+            hero.belongings.backpack.items.remove(held);
+            finalReward.items.add(new RingOfWealth().level(10));
+            check(BlastAutoQuests.chooseTravel(hero, safe, PathFinder.distance)
+                            == BlastAutoQuests.Action.USE && preserved[0] == null,
+                    "leave at full score when the only remaining reward duplicates original gear");
         } finally {
             BlastSettings.setAutoClear(false);
             BlastAutoPickup.reset();
+        }
+    }
+
+    private static void vaultRewardOrder() {
+        Item[] rewards = {new RingOfWealth(), new AlchemistsToolkit(), new HornOfPlenty(),
+                new RingOfSharpshooting(), new RingOfEnergy(), new RingOfHaste(), new WandOfFrost()};
+        for (int i = 1; i < rewards.length; i++) {
+            check(BlastAutoQuests.rewardPriority(rewards[i - 1]) > BlastAutoQuests.rewardPriority(rewards[i]),
+                    "the six preferred vault rewards retain their specified order");
         }
     }
 
@@ -965,6 +1002,7 @@ public final class BlastAutoRoomVisionTest {
         Dungeon.depth = 24;
         Notes.reset();
         vaultForecastRays();
+        vaultRewardOrder();
         vaultRewardBeforeExit();
         permanentPurification();
         trappedChest();

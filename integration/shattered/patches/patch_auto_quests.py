@@ -196,6 +196,42 @@ def patch_city(s):
 """ + first)
 
 
+def patch_bundle(s):
+    return insert(s, "\tprivate Bundlable get() {", r"""
+    public Class<?> blastStoredType() {
+        return isNull() ? null : getClass(CLASS_NAME);
+    }
+""")
+
+
+def patch_bag(s):
+    return insert(s, "\t//temp variable so that bags can load contents even with lost inventory debuff", r"""
+    public static void blastAddStoredItemTypes(Bundle bundle, java.util.Set<Class<?>> types) {
+        if (!bundle.contains(ITEMS)) return;
+        for (Bundle item : bundle.getBundleArray(ITEMS)) {
+            Class<?> type = item.blastStoredType();
+            if (type == null) continue;
+            types.add(type);
+            if (Bag.class.isAssignableFrom(type)) blastAddStoredItemTypes(item, types);
+        }
+    }
+""")
+
+
+def patch_belongings(s):
+    return insert(s, "\tpublic static boolean bundleRestoring = false;", r"""
+    public static java.util.Set<Class<?>> blastStoredItemTypes(Bundle bundle) {
+        java.util.Set<Class<?>> types = new java.util.HashSet<>();
+        Bag.blastAddStoredItemTypes(bundle, types);
+        for (String slot : new String[]{WEAPON, ARMOR, ARTIFACT, MISC, RING, SECOND_WEP}) {
+            Class<?> type = bundle.getBundle(slot).blastStoredType();
+            if (type != null) types.add(type);
+        }
+        return types;
+    }
+""")
+
+
 def patch_escape(s):
     first = "\t\t\t\tint score = 0;"
     last = "\t\t\t\t//at least 50 score needed to leave (leaving entrance, basically)"
@@ -220,15 +256,22 @@ def patch_escape(s):
         return item != null && canPreserve(item, 4000);
     }
 
+    public java.util.Set<Class<?>> blastOriginalItemTypes() {
+        if (storedItems == null || !storedItems.contains(BELONGINGS)) return java.util.Collections.emptySet();
+        // Reading the saved types does not restore or activate the hero's original equipment.
+        return com.shatteredpixel.shatteredpixeldungeon.actors.hero.Belongings
+                .blastStoredItemTypes(storedItems.getBundle(BELONGINGS));
+    }
+
     public boolean blastEscape(Hero hero, Item reward) {
         if (!(Dungeon.level instanceof VaultLevel) || Imp.Quest.isOld()
                 || !hero.belongings.contains(this) || storedItems == null
                 || !storedItems.contains(BELONGINGS)) return false;
         int score = vaultScore(hero);
         // Never trade away the 20F shop for an early exit.
-        if (score != 4000 || reward == null || !hero.belongings.contains(reward)
-                || !canPreserve(reward, score)) return false;
-        if (reward.quantity() > 0 && !(reward instanceof EquipableItem)) {
+        if (score != 4000 || (reward != null && (!hero.belongings.contains(reward)
+                || !canPreserve(reward, score)))) return false;
+        if (reward != null && reward.quantity() > 0 && !(reward instanceof EquipableItem)) {
             reward = reward.duplicate().quantity(1);
         }
         leaveVault(reward, score);
@@ -247,12 +290,14 @@ def patch_vault_final(s):
                    + anchor)
 
 
-def patch(root):
+def patch(root, bundle):
     files = {
         "actors/mobs/npcs/Ghost.java": patch_ghost,
         "actors/mobs/npcs/Wandmaker.java": patch_wandmaker,
         "actors/mobs/npcs/Blacksmith.java": patch_blacksmith,
         "actors/mobs/npcs/Imp.java": patch_imp,
+        "actors/hero/Belongings.java": patch_belongings,
+        "items/bags/Bag.java": patch_bag,
         "windows/WndSadGhost.java": lambda s: patch_reward(s, "ghost"),
         "windows/WndWandmaker.java": lambda s: patch_reward(s, "wandmaker", True),
         "levels/CavesLevel.java": patch_caves,
@@ -262,9 +307,10 @@ def patch(root):
         "levels/rooms/quest/vault/VaultFinalRoom.java": patch_vault_final,
     }
     updates = {root / p: fn((root / p).read_text(encoding="utf-8")) for p, fn in files.items()}
+    updates[bundle] = patch_bundle(bundle.read_text(encoding="utf-8"))
     for p, s in updates.items():
         p.write_text(s, encoding="utf-8")
 
 
 if __name__ == "__main__":
-    patch(Path(sys.argv[1]))
+    patch(Path(sys.argv[1]), Path(sys.argv[2]))

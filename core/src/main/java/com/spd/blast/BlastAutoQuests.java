@@ -11,10 +11,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Wandmaker;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultTokenDoor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.VaultMirror;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.quest.vault.VaultBossElemental;
+import com.shatteredpixel.shatteredpixeldungeon.items.Dewdrop;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
-import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
@@ -22,6 +21,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.quest.DwarfToken;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.EscapeCrystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.ImpStatue;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEnergy;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfSharpshooting;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
@@ -41,6 +42,8 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.VaultFinalRoom;
 import com.watabou.utils.PathFinder;
+
+import java.util.Set;
 
 /** Quest orchestration only; combat, mining, pickup and timed hazards remain auto-play tasks. */
 public final class BlastAutoQuests {
@@ -282,11 +285,19 @@ public final class BlastAutoQuests {
 
     static int rewardPriority(Item item) {
         if (item.unique || item.cursed) return 0;
-        if (item instanceof AlchemistsToolkit || item instanceof HornOfPlenty) return 5;
-        if (item instanceof Artifact) return 4;
-        if (item instanceof RingOfWealth || item instanceof RingOfSharpshooting) return 3;
-        if (item instanceof EquipableItem || item instanceof Wand) return 2;
+        if (item instanceof RingOfWealth) return 7;
+        if (item instanceof AlchemistsToolkit) return 6;
+        if (item instanceof HornOfPlenty) return 5;
+        if (item instanceof RingOfSharpshooting) return 4;
+        if (item instanceof RingOfEnergy) return 3;
+        if (item instanceof RingOfHaste) return 2;
         return 1;
+    }
+
+    private static boolean canKeepReward(EscapeCrystal crystal, Set<Class<?>> owned, Item item) {
+        return !owned.contains(item.getClass()) && rewardPriority(item) > 0 && crystal.blastCanPreserve(item)
+                && !(item instanceof Dewdrop)
+                && !BlastAutoPickup.bypassesBackpack(item, BlastAutoPickupPolicy::isInstantPickup);
     }
 
     private static boolean betterReward(Item candidate, Item current) {
@@ -305,7 +316,7 @@ public final class BlastAutoQuests {
             }
         }
         if (hero.belongings.getItem(ImpStatue.class) == null) {
-            return free <= (rewardPriority(item) >= 3 ? 1 : 2);
+            return free <= (rewardPriority(item) > 1 ? 1 : 2);
         }
         return false;
     }
@@ -321,10 +332,10 @@ public final class BlastAutoQuests {
         }
         EscapeCrystal crystal = hero.belongings.getItem(EscapeCrystal.class);
         if (crystal == null) return Action.NONE;
+        Set<Class<?>> owned = crystal.blastOriginalItemTypes();
         Item best = null;
         for (Item item : hero.belongings) {
-            if (crystal.blastCanPreserve(item) && rewardPriority(item) > 0
-                    && betterReward(item, best)) best = item;
+            if (canKeepReward(crystal, owned, item) && betterReward(item, best)) best = item;
         }
         Heap targetHeap = null;
         Item target = best;
@@ -341,11 +352,10 @@ public final class BlastAutoQuests {
             }
             if (!finalReward && (!safe[cell] || distances[cell] == Integer.MAX_VALUE)) continue;
             for (Item item : heap.items) {
-                if (rewardPriority(item) <= 0 || !crystal.blastCanPreserve(item)
-                        || !betterReward(item, target)) continue;
+                if (!canKeepReward(crystal, owned, item) || !betterReward(item, target)) continue;
                 boolean collectible = BlastAutoPickup.canCollectFromHeap(
                         hero, item, BlastAutoPickupPolicy::isInstantPickup);
-                Item spare = collectible ? null : vaultRewardSpare(hero, best, item);
+                Item spare = collectible ? null : vaultRewardSpare(hero, owned, best, item);
                 if (!finalReward && !collectible && spare == null) continue;
                 target = item;
                 targetHeap = heap;
@@ -375,19 +385,20 @@ public final class BlastAutoQuests {
             BlastAutoPickup.preparePickup(hero, targetHeap, target);
             return Action.MOVE;
         }
-        if (best == null) return Action.NONE;
-        BlastLog.debug("auto-quest action=vault-return score=4000 reward=" + best.getClass().getSimpleName());
+        BlastLog.debug("auto-quest action=vault-return score=4000 reward="
+                + (best == null ? "none" : best.getClass().getSimpleName()));
         return crystal.blastEscape(hero, best) ? Action.USE : Action.NONE;
     }
 
-    private static Item vaultRewardSpare(Hero hero, Item best, Item reward) {
+    private static Item vaultRewardSpare(Hero hero, Set<Class<?>> owned, Item best, Item reward) {
         Bag backpack = hero.belongings.backpack;
         if (backpack.items.size() < backpack.capacity() || BlastAutoPickup.waitingForRetry(reward))
             return null;
         for (Item spare : backpack.items) {
             if (spare != best && !spare.unique && !spare.isEquipped(hero)
                     && !Dungeon.quickslot.contains(spare) && !(spare instanceof DwarfToken)
-                    && !(spare instanceof Bag) && rewardPriority(spare) < rewardPriority(reward))
+                    && !(spare instanceof Bag)
+                    && (owned.contains(spare.getClass()) || rewardPriority(spare) < rewardPriority(reward)))
                 return spare;
         }
         return null;
