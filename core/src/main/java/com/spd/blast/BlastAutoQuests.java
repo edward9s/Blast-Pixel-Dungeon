@@ -309,16 +309,19 @@ public final class BlastAutoQuests {
     /** Preserve room for the statue and a high-value reward instead of filling with consumables. */
     static boolean reserveVaultSpace(Hero hero, Item item) {
         if (!vaultActive() || item instanceof ImpStatue || item instanceof DwarfToken) return false;
+        int reserved = vaultReservedSlots(hero);
+        if (reserved == 0) return false;
         int free = hero.belongings.backpack.capacity() - hero.belongings.backpack.items.size();
         if (item.stackable) {
             for (Item held : hero.belongings) {
                 if (held.isSimilar(item)) return false;
             }
         }
-        if (hero.belongings.getItem(ImpStatue.class) == null) {
-            return free <= (rewardPriority(item) > 1 ? 1 : 2);
-        }
-        return false;
+        return free <= reserved - (rewardPriority(item) > 1 ? 1 : 0);
+    }
+
+    static int vaultReservedSlots(Hero hero) {
+        return hero.belongings.getItem(ImpStatue.class) == null ? 2 : 0;
     }
 
     private static Action finishVault(Hero hero, boolean[] safe, int[] distances) {

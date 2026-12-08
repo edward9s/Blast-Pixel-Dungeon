@@ -39,6 +39,7 @@ import com.watabou.utils.SparseArray;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 
 public final class BlastAutoBackpackSpaceTest {
@@ -60,6 +61,7 @@ public final class BlastAutoBackpackSpaceTest {
             setSize(7, 7);
             rooms = new ArrayList<>();
             mobs = new HashSet<>();
+            blobs = new HashMap<>();
             heaps = new SparseArray<>();
             traps = new SparseArray<>();
             hero.pos = 24;
