@@ -989,6 +989,7 @@ public final class BlastAutoPlay {
                         return false;
                     }
                 }
+                if (specialBarriers[hero.pos] && escapePylonEnergy(hero, hazards, safe)) return false;
                 if (!sentryAttack && !specialBarriers[hero.pos]
                         && BlastAutoMobility.escapeHazard(hero, safe)) {
                     debugDecision = "artifact-hazard-escape";
@@ -2505,6 +2506,27 @@ public final class BlastAutoPlay {
 
         debugDecision = target instanceof Pylon ? "caves-pylon" : "caves-boss";
         hero.curAction = new HeroAction.Move(firstStep(goal, route, distances));
+        return true;
+    }
+
+    private static boolean escapePylonEnergy(Hero hero, Blob[] hazards, boolean[] safe) {
+        Level level = Dungeon.level;
+        Blob energy = BlastAutoEnvironment.pylonEnergy(level);
+        if (!BlastAutoEnvironment.pylonDanger(energy, level.water[hero.pos], hero.pos)) return false;
+
+        // In the caves arena the special barriers are all from the pylons.
+        // Keep terrain, occupancy and all other hazards in the escape map.
+        boolean[] escape = safeCells(hero, hazards, new boolean[level.length()]);
+        BlastPerformance.buildDistanceMap(hero.pos, escape);
+        int exit = BlastAutoEnvironment.nearestSafeExit(hero.pos, safe, PathFinder.distance);
+        if (exit < 0) return false;
+
+        int step = firstStep(exit, escape, PathFinder.distance);
+        debugDecision = "pylon-escape";
+        progress.hazardousRetreat(hero.pos);
+        progress.intent(BlastAutoProgressGuard.Intent.RETREAT);
+        hero.curAction = new HeroAction.Move(step);
+        BlastLog.debug("auto-dodge pylon-escape from=" + hero.pos + " to=" + step + " exit=" + exit);
         return true;
     }
 
