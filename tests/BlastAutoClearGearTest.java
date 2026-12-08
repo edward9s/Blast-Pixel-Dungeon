@@ -13,7 +13,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SandalsOfNature;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfExperience;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfAccuracy;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfArcana;
@@ -230,14 +232,13 @@ public final class BlastAutoClearGearTest {
         AlchemistsToolkit toolkit = new AlchemistsToolkit();
         EtherealChains chains = new EtherealChains();
         HornOfPlenty horn = new HornOfPlenty();
-        check(BlastAutoClearGear.artifactPriority(hero, toolkit) > BlastAutoClearGear.artifactPriority(hero, chains)
+        int toolkitPriority = BlastAutoClearGear.artifactPriority(hero, toolkit);
+        check(toolkitPriority > BlastAutoClearGear.artifactPriority(hero, chains)
                         && BlastAutoClearGear.artifactPriority(hero, chains) > BlastAutoClearGear.artifactPriority(hero, horn),
                 "Prefer toolkit, chains, then horn when all can gain levels");
         toolkit.transferUpgrade(10);
-        check(BlastAutoClearGear.artifactPriority(hero, horn) > BlastAutoClearGear.artifactPriority(hero, toolkit)
-                        && BlastAutoClearGear.artifactPriority(hero, new TimekeepersHourglass())
-                            > BlastAutoClearGear.artifactPriority(hero, toolkit),
-                "A maxed toolkit gives up the idle slot even to the hourglass");
+        check(BlastAutoClearGear.artifactPriority(hero, toolkit) == toolkitPriority,
+                "The toolkit retains its priority after reaching max level");
         CloakOfShadows cloak = new CloakOfShadows();
         HolyTome tome = new HolyTome();
         check(!BlastAutoClearGear.canReplaceArtifact(hero, cloak)
@@ -272,12 +273,38 @@ public final class BlastAutoClearGearTest {
         check(!BlastAutoClearGear.equipAccessories(hero) && hero.belongings.misc() == toolkit,
                 "Keep the shared slot occupied while the toolkit is idle");
 
-        RingOfAccuracy accuracy = new RingOfAccuracy();
-        hero.belongings.backpack.items.add(accuracy);
-        check(BlastAutoClearGear.equipAccessories(hero) && hero.belongings.misc() == accuracy
-                        && hero.belongings.artifact() == chains && hero.belongings.backpack.items.contains(toolkit),
-                "Replace the idle toolkit with a higher-priority accessory");
+        RingOfEnergy energy = new RingOfEnergy();
+        hero.belongings.backpack.items.add(energy);
+        check(BlastAutoClearGear.equipAccessories(hero) && hero.belongings.misc() == energy
+                        && hero.belongings.artifact() == toolkit && hero.belongings.backpack.items.contains(chains),
+                "Give the preferred ring the shared slot and keep the toolkit in the artifact slot");
         check(!BlastAutoClearGear.equipAccessories(hero), "Keep the resulting loadout stable");
+    }
+
+    private static void checkMaxedToolkitCharges() {
+        Hero hero = hero();
+        RingOfEnergy energy = new RingOfEnergy();
+        RingOfWealth wealth = new RingOfWealth();
+        hero.belongings.ring = energy;
+        hero.belongings.misc = wealth;
+        hero.belongings.artifact = new HornOfPlenty();
+        AlchemistsToolkit toolkit = maxedToolkit();
+        SandalsOfNature sandals = new SandalsOfNature();
+        DriedRose rose = new DriedRose();
+        rose.transferUpgrade(10);
+        rose.identify();
+        hero.belongings.backpack.items.add(toolkit);
+        hero.belongings.backpack.items.add(sandals);
+        hero.belongings.backpack.items.add(rose);
+
+        check(BlastAutoClearGear.equipAccessories(hero) && hero.belongings.artifact() == toolkit
+                        && hero.belongings.ring() == energy && hero.belongings.misc() == wealth,
+                "Equip the maxed toolkit ahead of other artifacts with both preferred rings worn");
+        check(!BlastAutoClearGear.equipAccessories(hero) && toolkit.isEquipped(hero),
+                "Keep the maxed toolkit equipped while idle");
+        int stored = toolkit.availableEnergy();
+        hero.earnExp(hero.maxExp() / 4, PotionOfExperience.class);
+        check(toolkit.availableEnergy() > stored, "The equipped maxed toolkit generates energy from hero experience");
     }
 
     private static AlchemistsToolkit maxedToolkit() {
@@ -537,6 +564,7 @@ public final class BlastAutoClearGearTest {
             checkScrollTargetsOneItem();
             checkUnknownScrollArtifactCleansing();
             checkRingCleansingTiers();
+            checkMaxedToolkitCharges();
             checkArtifactPriority();
             checkMaxedToolkitFillsVacantSlots();
             checkHourglassIdentification();
