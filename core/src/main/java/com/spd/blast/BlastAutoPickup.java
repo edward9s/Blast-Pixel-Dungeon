@@ -176,10 +176,13 @@ public final class BlastAutoPickup {
     }
 
     static boolean validGoal(Hero hero, BlastAutoGoal goal, Predicate<Item> instantPickup) {
-        if (!goal.present()) return false;
+        return goal.present() && canTarget(hero, goal.cell, goal.item, instantPickup);
+    }
+
+    static boolean canTarget(Hero hero, int cell, Item item, Predicate<Item> instantPickup) {
         Bag pack = hero.belongings.backpack;
-        boolean recovery = BlastAutoTrapClearer.recoverTrapItem(Dungeon.level.traps.get(goal.cell), goal.item);
-        return eligible(hero, goal.cell, goal.item, recovery,
+        boolean recovery = BlastAutoTrapClearer.recoverTrapItem(Dungeon.level.traps.get(cell), item);
+        return eligible(hero, cell, item, recovery,
                 pack.capacity() - pack.items.size() == 1, instantPickup);
     }
 
@@ -449,6 +452,7 @@ public final class BlastAutoPickup {
         for (Item held : backpack) {
             if (held instanceof Bag && ((Bag) held).canHold(item)) return true;
         }
-        return fromHeap && (canCarryProgression(hero, item) || BlastAutoEquipment.canMakeRoom(hero, item));
+        return fromHeap && (canCarryProgression(hero, item) || BlastAutoEquipment.canMakeRoom(hero, item)
+                || BlastAutoQuests.vaultQuestSpare(hero, item) != null);
     }
 }

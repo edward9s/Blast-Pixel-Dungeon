@@ -17,8 +17,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
-import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
-import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.vault.VaultFinalRoom;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.utils.PathFinder;
 
@@ -45,8 +43,7 @@ final class BlastAutoChasmDisposal {
 
     boolean needsGearCleanup(Hero hero) {
         Bag backpack = hero.belongings.backpack;
-        return canCleanUp(hero) && (backpack.items.size() >= backpack.capacity()
-                || (clearing && !(Dungeon.level instanceof VaultLevel)));
+        return canThrow(hero) && (clearing || backpack.items.size() >= backpack.capacity());
     }
 
     static Item upgradeForSpace(Hero hero) {
@@ -71,7 +68,7 @@ final class BlastAutoChasmDisposal {
 
     /** Use the same saved next-floor queue as native chasm drops. */
     private static Action sendDown(Hero hero, Item item) {
-        if (!BlastSettings.autoClear() || !canCleanUp(hero)) return Action.NONE;
+        if (!BlastSettings.autoClear() || !canThrow(hero)) return Action.NONE;
         Bag backpack = hero.belongings.backpack;
         if (!backpack.items.contains(item) || item.quantity() <= 0 || item.isEquipped(hero)
                 || Dungeon.quickslot.contains(item)) throw new IllegalStateException("Invalid deferred item");
@@ -87,9 +84,8 @@ final class BlastAutoChasmDisposal {
         GLog.i(BlastMessages.get("inventory.sent_down", item.name(), quantity, Dungeon.depth + 1));
     }
 
-    private static boolean canCleanUp(Hero hero) {
-        return !hero.belongings.lostInventory() && Dungeon.depth < 26
-                && (Dungeon.branch == 0 || BlastAutoQuests.vaultActive())
+    private static boolean canThrow(Hero hero) {
+        return !hero.belongings.lostInventory() && Dungeon.branch == 0 && Dungeon.depth < 26
                 && !BlastAutoClear.returning(hero) && !hero.flying && !Dungeon.level.pit[hero.pos];
     }
 
@@ -129,19 +125,14 @@ final class BlastAutoChasmDisposal {
      * Prefer a carried stack at equal priority because that actually frees a backpack slot.
      */
     Action chooseOverflow(Hero hero, boolean[] safe, int[] distances) {
-        if (!BlastSettings.autoClear() || !canCleanUp(hero)) return Action.NONE;
         Bag backpack = hero.belongings.backpack;
-        int free = backpack.capacity() - backpack.items.size();
-        boolean full = free <= 0;
-        Level level = Dungeon.level;
-        boolean vault = level instanceof VaultLevel;
-        if (!full && (!vault || free > BlastAutoQuests.vaultReservedSlots(hero))) return Action.NONE;
-        Item carried = full ? upgradeForSpace(hero) : null;
-        if (full && carried == null) carried = foodForSpace(hero);
+        if (!BlastSettings.autoClear() || !canThrow(hero)
+                || backpack.items.size() < backpack.capacity()) return Action.NONE;
+        Item carried = upgradeForSpace(hero);
+        if (carried == null) carried = foodForSpace(hero);
         Priority best = carried == null ? Priority.NONE : priority(hero, carried);
 
-        VaultFinalRoom finalRoom = vault
-                ? (VaultFinalRoom) ((VaultLevel) level).room(VaultFinalRoom.class) : null;
+        Level level = Dungeon.level;
         Heap selectedHeap = null;
         Item selectedItem = null;
         int shortest = Integer.MAX_VALUE;
@@ -150,7 +141,6 @@ final class BlastAutoChasmDisposal {
             if (heap.type != Heap.Type.HEAP || !level.insideMap(cell)
                     || !BlastAutoPickup.knownLoot(heap.seen, hero.fieldOfView[cell])
                     || !safe[cell] || distances[cell] == Integer.MAX_VALUE
-                    || (finalRoom != null && finalRoom.inside(level.cellToPoint(cell)))
                     || level.traps.get(cell) != null
                     || BlastAutoTrapClearer.holdingDoorOpen(cell)
                     || BlastAutoToxicRoom.holdingDoorOpen(cell)) continue;
@@ -160,7 +150,6 @@ final class BlastAutoChasmDisposal {
                         || (rank == best && (selectedHeap == null || distances[cell] >= shortest))
                         || BlastAutoCrystalRooms.isStaged(item)
                         || BlastAutoPickup.waitingForRetry(item)
-                        || (!full && !BlastAutoQuests.reserveVaultSpace(hero, item))
                         || BlastAutoPickup.canCollectFromHeap(hero, item, BlastAutoPickupPolicy::isInstantPickup))
                     continue;
                 selectedHeap = heap;
@@ -187,7 +176,6 @@ final class BlastAutoChasmDisposal {
     }
 
     private Action transfer(Hero hero, boolean[] safe, int[] distances, Item spare, boolean allowSale) {
-        if (Dungeon.level instanceof VaultLevel) return sendDown(hero, spare);
         Action action = throwOrMove(hero, safe, distances, spare, allowSale);
         if (action != Action.NONE || !BlastSettings.autoClear()) return action;
         if (allowSale && BlastAutoEquipment.sellSpares(hero, null, spare)) return Action.SELL;

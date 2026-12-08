@@ -1049,9 +1049,11 @@ public final class BlastAutoPlay {
         int[] tacticalDistances = distances;
         objectiveSafe = tacticalSafe;
         objectiveDistances = tacticalDistances;
-        if (BlastAutoQuests.automaticTransition(hero))
-            goalProgress.refresh(hero.pos, tacticalSafe, tacticalDistances);
-        safe = progress.avoidCycle(safe, hero.pos);
+        boolean trackGoal = BlastAutoQuests.automaticTransition(hero);
+        boolean vaultProgress = trackGoal && Dungeon.level instanceof VaultLevel;
+        if (trackGoal) goalProgress.refresh(hero.pos, tacticalSafe, tacticalDistances);
+        // Vault objectives share doorways. Defer their targets without cutting the doorway.
+        if (!vaultProgress) safe = progress.avoidCycle(safe, hero.pos);
         distances = navigationDistances(hero.pos, tacticalSafe, tacticalDistances, safe);
 
         // Wait for delayed summons, then let existing indestructible combat handle them.
@@ -1466,7 +1468,6 @@ public final class BlastAutoPlay {
             return hero.curAction == null;
         }
 
-        boolean trackGoal = BlastAutoQuests.automaticTransition(hero);
         if (trackGoal && Dungeon.branch == 0 && BlastAutoKeys.held(Dungeon.depth)
                 && BlastAutoInteract.chooseKeys(hero, idleSafe, idleDistances)) {
             debugDecision = "auto-key";
@@ -1618,7 +1619,7 @@ public final class BlastAutoPlay {
         if (chooseTimedVaultAction(hero)) return hero.curAction == null;
 
         // When the treasure route is clear, use ordinary walking within the room.
-        int treasureGoal = BlastAutoVault.timedTreasureGoal(hero, Dungeon.level, safe);
+        int treasureGoal = vaultProgress ? -1 : BlastAutoVault.timedTreasureGoal(hero, Dungeon.level, safe);
         if (goal == null && treasureGoal >= 0 && treasureGoal != hero.pos && !hero.rooted) {
             boolean[] route = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.VAULT);
             int[] routeDistances = navigationDistances(hero.pos, safe, distances, route);
@@ -1933,6 +1934,7 @@ public final class BlastAutoPlay {
             goal = pickup;
             int remaining = pickupDistances[goal.cell];
             if (remaining == 0) {
+                if (BlastAutoQuests.makeVaultQuestSpace(hero, goal.item)) return true;
                 BlastAutoPickup.preparePickup(hero, goal.heap, goal.item);
                 return true;
             }
@@ -2013,7 +2015,12 @@ public final class BlastAutoPlay {
         if (!(Dungeon.level instanceof VaultLevel) || hero.rooted) return false;
         boolean[] planned = vaultTimedPassable(hero, -1);
         if (planned == null) return false;
-        planned = progress.avoidCycle(planned, hero.pos);
+        BlastAutoVault.TimedRoutes routes = BlastAutoVault.timedRoutes(hero, Dungeon.level, planned);
+        return tryTimedGoal(hero, safe, distances, planned, routes);
+    }
+
+    private static boolean tryTimedGoal(Hero hero, boolean[] safe, int[] distances,
+                                       boolean[] planned, BlastAutoVault.TimedRoutes routes) {
         Level level = Dungeon.level;
         BlastPerformance.buildDistanceMap(hero.pos, planned);
         int stand = goal.kind == BlastAutoGoal.Kind.CHEST
@@ -2021,8 +2028,10 @@ public final class BlastAutoPlay {
                 : goal.cell;
         if (stand < 0 || stand == hero.pos || PathFinder.distance[stand] == Integer.MAX_VALUE) return false;
         int remaining = PathFinder.distance[stand];
-        BlastAutoVault.TimedRoutes routes = BlastAutoVault.timedRoutes(hero, level, planned);
-        int step = routes.toward(hero.pos, stand, planned);
+        return followTimedGoal(hero, routes.toward(hero.pos, stand, planned), remaining, safe, distances);
+    }
+
+    private static boolean followTimedGoal(Hero hero, int step, int remaining, boolean[] safe, int[] distances) {
         if (step < 0 || step != hero.pos && attackWarningAt(step)) return false;
         if (step == hero.pos) {
             if (!goalProgress.waitForWindow(goal, hero.pos, remaining, safe, distances)) {
@@ -2030,7 +2039,10 @@ public final class BlastAutoPlay {
                 return false;
             }
         } else if (!goalMove(hero, step, remaining, safe, distances)) return false;
-        queueTimedVaultStep(hero, step);
+        BlastAutoProgressGuard.Intent intent = goal.kind == BlastAutoGoal.Kind.CHEST
+                ? BlastAutoProgressGuard.Intent.INTERACT : goal.kind == BlastAutoGoal.Kind.PICKUP
+                ? BlastAutoProgressGuard.Intent.PICKUP : BlastAutoProgressGuard.Intent.ROAM;
+        queueTimedVaultStep(hero, step, intent);
         return true;
     }
 
@@ -2670,7 +2682,6 @@ public final class BlastAutoPlay {
         for (int cell = 0; cell < planned.length; cell++) {
             if (cell != hero.pos && !level.passable[cell]) planned[cell] = false;
         }
-        planned = progress.avoidCycle(planned, hero.pos);
         planned = progress.safeFor(planned, hero.pos, BlastAutoProgressGuard.Intent.VAULT);
         BlastPerformance.buildDistanceMap(hero.pos, planned);
         goal = objective.goal(hero, level, planned, PathFinder.distance);
@@ -2702,7 +2713,9 @@ public final class BlastAutoPlay {
         if (goal >= 0 && goal != hero.pos) return routes.toward(hero.pos, goal, passable);
         int treasure = BlastAutoVault.timedTreasureGoal(hero, level, passable);
         int step = treasure < 0 || treasure == hero.pos ? -1 : routes.toward(hero.pos, treasure, passable);
-        return step >= 0 ? step : vaultTimedRoamStep(hero, passable, routes);
+        if (step >= 0) return step;
+        int destination = vaultTimedDestination(hero, passable, routes, false);
+        return destination < 0 ? -1 : routes.firstStep[destination];
     }
 
     private static boolean chooseTimedVaultAction(Hero hero) {
@@ -2710,15 +2723,33 @@ public final class BlastAutoPlay {
         try {
         boolean[] passable = vaultTimedPassable(hero, -1);
         if (passable == null) return false;
-        passable = progress.avoidCycle(passable, hero.pos);
+        boolean tracked = objectiveSafe != null && BlastAutoQuests.vaultActive();
+        if (!tracked) passable = progress.avoidCycle(passable, hero.pos);
         Level level = Dungeon.level;
         BlastAutoVault.TimedRoutes routes = BlastAutoVault.timedRoutes(hero, level, passable);
         int step = BlastAutoVault.sentryApproachStep(hero, level, passable, routes);
-        if (step < 0 && goal == null) {
+        if (step < 0 && goal == null && tracked) {
+            BlastAutoGoal treasure = BlastAutoVault.timedTreasure(hero, level, passable);
+            if (treasure != null) {
+                goal = treasure;
+                if (tryTimedGoal(hero, objectiveSafe, objectiveDistances, passable, routes)) return true;
+                if (goal == treasure && goalProgress.blocked(goal, hero.pos, objectiveSafe, objectiveDistances))
+                    clearGoal();
+            }
+        } else if (step < 0 && goal == null) {
             int goal = BlastAutoVault.timedTreasureGoal(hero, level, passable);
             if (goal >= 0 && goal != hero.pos) step = routes.toward(hero.pos, goal, passable);
         }
-        if (step < 0 && goal == null) step = vaultTimedRoamStep(hero, passable, routes);
+        if (step < 0 && goal == null) {
+            int destination = vaultTimedDestination(hero, passable, routes, tracked);
+            if (destination >= 0) {
+                step = routes.firstStep[destination];
+                if (step >= 0 && tracked) {
+                    goal = BlastAutoGoal.frontier(destination);
+                    return followTimedGoal(hero, step, routes.turns[destination], objectiveSafe, objectiveDistances);
+                }
+            }
+        }
         if (step < 0) return false;
         queueTimedVaultStep(hero, step);
         return true;
@@ -2739,36 +2770,36 @@ public final class BlastAutoPlay {
         return progress.safeFor(passable, hero.pos, BlastAutoProgressGuard.Intent.VAULT);
     }
 
-    private static int vaultTimedRoamStep(Hero hero, boolean[] passable,
-                                          BlastAutoVault.TimedRoutes routes) {
+    private static int vaultTimedDestination(Hero hero, boolean[] passable,
+                                             BlastAutoVault.TimedRoutes routes, boolean frontierOnly) {
         Level level = Dungeon.level;
         BlastAutoVault.excludeVentDestinations(hero, level, routes.turns);
-        int destination = roaming.chooseDestination(hero.pos, level.width(), passable, routes.turns,
-                level.visited, level.mapped, hero.fieldOfView, level.solid);
-        if (destination < 0) return -1;
-        int step = routes.firstStep[destination];
-        if (step >= 0 && goal == null && roaming.hasFrontier()
-                && BlastAutoQuests.automaticTransition(hero)) {
-            goal = BlastAutoGoal.frontier(destination);
-        }
-        return step;
+        return frontierOnly
+                ? roaming.chooseFrontier(hero.pos, level.width(), passable, routes.turns,
+                        level.visited, level.visited, hero.fieldOfView, level.solid)
+                : roaming.chooseDestination(hero.pos, level.width(), passable, routes.turns,
+                        level.visited, level.mapped, hero.fieldOfView, level.solid);
     }
 
     static void queueTimedVaultStep(Hero hero, int step) {
+        queueTimedVaultStep(hero, step, BlastAutoProgressGuard.Intent.VAULT);
+    }
+
+    private static void queueTimedVaultStep(Hero hero, int step, BlastAutoProgressGuard.Intent intent) {
         if (step == hero.pos) {
             debugDecision = "vault-timed-wait";
             BlastLog.debug("auto-vault action=wait-timed pos=" + hero.pos);
             hero.spendAndNext(Actor.TICK);
         } else {
             debugDecision = "vault-timed-move";
-            progress.intent(BlastAutoProgressGuard.Intent.VAULT);
+            progress.intent(intent);
             hero.curAction = new HeroAction.Move(step);
             BlastLog.debug("auto-vault action=move-timed from=" + hero.pos + " to=" + step);
         }
     }
 
     private static boolean[] vaultRoamingMap(Hero hero, boolean[] safe) {
-        return Dungeon.level instanceof VaultLevel
+        return Dungeon.level instanceof VaultLevel && !BlastAutoQuests.vaultActive()
                 ? progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.VAULT) : safe;
     }
 
