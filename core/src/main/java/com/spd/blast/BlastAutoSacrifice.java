@@ -178,6 +178,7 @@ public final class BlastAutoSacrifice {
                 if (!shouldLure(hunting || (paceLure && tracked),
                         visible && nearFlame(fire.cur, level.width(), enemyCell))) continue;
                 if (paceLure && target == trackedEnemy && target != null && !tracked) continue;
+                if (!canReachFire(mob, fire.cur)) continue;
                 int score = distances[cell] + level.distance(cell, enemyCell);
                 if (score < bestScore || (paceLure && tracked && target != trackedEnemy)) {
                     bestScore = score;
@@ -339,7 +340,7 @@ public final class BlastAutoSacrifice {
                     mob.state == mob.HUNTING && mob.isTargeting(hero),
                     nearFlame(flames, level.width(), mob.pos))) continue;
             int distance = level.distance(hero.pos, mob.pos);
-            if (distance > 2 && distance < nearest) {
+            if (distance > 2 && distance < nearest && canReachFire(mob, flames)) {
                 nearest = distance;
                 target = mob;
             }
@@ -423,7 +424,32 @@ public final class BlastAutoSacrifice {
             return mob.buff(SacrificialFire.Marked.class) == null;
         }
         return mob.state != mob.PASSIVE && !Char.hasProp(mob, Char.Property.IMMOVABLE)
-                && !(mob instanceof Thief) && !isRangedEnemy(mob.getClass());
+                && !(mob instanceof Thief) && !isRangedEnemy(mob.getClass())
+                && canReachFire(mob, fire.cur);
+    }
+
+    static boolean canReachFire(Mob mob, int[] flames) {
+        if (!Char.hasProp(mob, Char.Property.LARGE)) return true;
+        Level level = Dungeon.level;
+        // Use the mob's native terrain rules, ignoring temporary blockers such as other actors.
+        // Keep the hero's PathFinder distances intact during combat target selection.
+        boolean[] remaining = Dungeon.findPassable(mob, level.passable, null, false, true).clone();
+        int[] queue = new int[level.length()];
+        int head = 0, tail = 1;
+        queue[0] = mob.pos;
+        remaining[mob.pos] = false;
+        while (head < tail) {
+            int cell = queue[head++];
+            if (nearFlame(flames, level.width(), cell)) return true;
+            for (int offset : PathFinder.NEIGHBOURS8) {
+                int next = cell + offset;
+                if (level.insideMap(next) && remaining[next]) {
+                    remaining[next] = false;
+                    queue[tail++] = next;
+                }
+            }
+        }
+        return false;
     }
 
     /** Native SPD enemy types with ranged spells, projectiles, or area attacks. */

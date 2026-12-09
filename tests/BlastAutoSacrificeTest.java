@@ -1,5 +1,8 @@
 package com.spd.blast;
 
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM100;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM200;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM201;
@@ -24,6 +27,14 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Skeleton;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Ghoul;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.SpectralNecromancer;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.watabou.utils.PathFinder;
+import com.watabou.utils.SparseArray;
+
+import java.util.Arrays;
+import java.util.HashMap;
 
 /** Regression checks for sacrificial fire lure and marked kill decisions. */
 public final class BlastAutoSacrificeTest {
@@ -34,7 +45,45 @@ public final class BlastAutoSacrificeTest {
         }
     }
 
+    private static void largeOfferingRoute() {
+        int width = 11;
+        Level level = Dungeon.level = new SewerLevel();
+        level.setSize(width, 7);
+        level.heaps = new SparseArray<>();
+        level.blobs = new HashMap<>();
+        Arrays.fill(level.map, 3 * width + 1, 4 * width - 1, Terrain.EMPTY);
+        for (int y : new int[]{2, 4}) {
+            Arrays.fill(level.map, y * width + 1, y * width + 4, Terrain.EMPTY);
+            Arrays.fill(level.map, y * width + 7, y * width + 10, Terrain.EMPTY);
+        }
+        level.buildFlagMaps();
+        Rat rat = new Rat();
+        rat.pos = 3 * width + 2;
+        int[] flame = new int[level.length()];
+        flame[3 * width + 8] = 1;
+        check(true, BlastAutoSacrifice.canReachFire(rat, flame),
+                "a normal melee enemy can use the narrow corridor");
+        Buff.affect(rat, ChampionEnemy.Giant.class);
+        PathFinder.buildDistanceMap(rat.pos, level.passable);
+        int[] distances = PathFinder.distance.clone();
+        check(false, BlastAutoSacrifice.canReachFire(rat, flame),
+                "a giant cannot use a one-tile corridor");
+        check(true, Arrays.equals(distances, PathFinder.distance),
+                "checking an offering preserves the hero's distances");
+
+        Arrays.fill(level.map, 4 * width + 4, 4 * width + 7, Terrain.EMPTY);
+        level.buildFlagMaps();
+        check(true, BlastAutoSacrifice.canReachFire(rat, flame),
+                "a giant can be lured when the corridor is wide enough");
+        rat.pos = 3 * width + 7;
+        level.map[3 * width + 8] = Terrain.STATUE;
+        level.buildFlagMaps();
+        check(true, BlastAutoSacrifice.canReachFire(rat, flame),
+                "a giant already in the aura does not need to step onto the flame");
+    }
+
     public static void main(String[] args) {
+        largeOfferingRoute();
         // The SacrificialFire blob marks a 3x3 area around each burning tile.
         int width = 5;
         int[] fire = new int[width * width];
