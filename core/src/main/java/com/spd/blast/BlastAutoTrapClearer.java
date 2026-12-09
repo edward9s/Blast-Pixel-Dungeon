@@ -20,6 +20,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
 import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose.GhostHero;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
@@ -346,14 +347,36 @@ final class BlastAutoTrapClearer {
 
     /** Room-wide native Rockfall includes the door tiles on the room boundary. */
     private static boolean rockfallHits(Level level, int trapCell, int cell) {
+        Room room = level instanceof RegularLevel ? ((RegularLevel) level).room(trapCell) : null;
+        return rockfallHits(level, trapCell, cell, room);
+    }
+
+    private static boolean rockfallHits(Level level, int trapCell, int cell, Room room) {
         if (!level.insideMap(cell)) return false;
         // A closed door becomes non-solid as soon as the hero steps onto it.
         // Evaluate that future standing position, not the current terrain flags.
         if (level.solid[cell] && level.map[cell] != Terrain.DOOR) return false;
-        Room room = level instanceof RegularLevel ? ((RegularLevel) level).room(trapCell) : null;
         if (room == null) return level.distance(trapCell, cell) <= 2;
         return withinRockfallRoom(cell % level.width(), cell / level.width(),
                 room.left, room.top, room.right, room.bottom);
+    }
+
+    private static boolean[] rockfallApproach(Hero hero, Level level, int trapCell, boolean[] safe) {
+        for (Char character : Actor.chars()) {
+            if (!(character instanceof GhostHero) || !character.isAlive()
+                    || character.alignment != Char.Alignment.ALLY) continue;
+            // A rose ghost follows the hero. Going through the affected room to reach
+            // a safe stand can bring the ghost into the room and cancel the throw.
+            Room room = level instanceof RegularLevel ? ((RegularLevel) level).room(trapCell) : null;
+            boolean[] approach = safe.clone();
+            for (int cell = 0; cell < approach.length; cell++) {
+                if (cell != hero.pos && approach[cell] && rockfallHits(level, trapCell, cell, room)) {
+                    approach[cell] = false;
+                }
+            }
+            return approach;
+        }
+        return safe;
     }
 
     static boolean withinRockfallRoom(int x, int y, int left, int top, int right, int bottom) {
@@ -1093,24 +1116,25 @@ final class BlastAutoTrapClearer {
         }
     }
 
-    private static Action chooseAction(Hero hero, boolean[] safe, int[] distances,
+    private static Action chooseAction(Hero hero, boolean[] walking, int[] walkingDistances,
                                        boolean aimedOnly) {
         long profileStart = BlastPerformance.start();
         try {
         Level level = Dungeon.level;
-        if (safe.length != level.length() || distances.length != level.length()) {
+        if (walking.length != level.length() || walkingDistances.length != level.length()) {
             throw new IllegalArgumentException("Invalid trap clearance navigation map");
         }
         // All scans in this decision use the same snapshot; no action has been taken.
         Iterable<Trap> traps = level.traps.valueList();
-        boolean[] looted = aimedOnly ? null : BlastAutoSpecialRooms.lootedRoomCells(level, hero, distances);
+        boolean[] looted = aimedOnly ? null
+                : BlastAutoSpecialRooms.lootedRoomCells(level, hero, walkingDistances);
         AquaBrew brew = aimedOnly || hero.belongings.lostInventory() ? null
                 : hero.belongings.getItem(AquaBrew.class);
         Blob[] hazards = brew == null ? null : BlastAutoEnvironment.activeHazards(level);
         boolean[] barriers = brew == null ? null : BlastAutoEnvironment.activeSpecialBarriers(level);
         // Remove traps that cannot be safely triggered before choosing ordinary throws.
         if (!aimedOnly) {
-            Action aqua = douseWithAqua(hero, safe, distances, BlastAutoTrapClearer::preferAqua,
+            Action aqua = douseWithAqua(hero, walking, walkingDistances, BlastAutoTrapClearer::preferAqua,
                     looted, traps, brew, hazards, barriers);
             if (aqua != Action.NONE) return aqua;
         }
@@ -1118,6 +1142,8 @@ final class BlastAutoTrapClearer {
         Trap chosen = null;
         int bestStand = -1;
         int bestTarget = -1;
+        boolean[] bestApproach = walking;
+        int[] bestDistances = walkingDistances;
         boolean bestFrost = false;
         boolean bestCorrosion = false;
         int shortest = Integer.MAX_VALUE;
@@ -1138,7 +1164,7 @@ final class BlastAutoTrapClearer {
                 reason = requiresAqua(trap) ? "requires-aqua" : "unsupported";
             else if (!safeToActivate(hero, level, trap))
                 reason = trap.getClass() == PitfallTrap.class ? "unsafe-collapse" : "chain-reaction";
-            else if (safe[cell]) reason = "traversable";
+            else if (walking[cell]) reason = "traversable";
             else if (Actor.findChar(cell) != null) reason = "occupied";
             else if (level.plants.get(cell) != null) reason = "plant";
             else {
@@ -1157,6 +1183,13 @@ final class BlastAutoTrapClearer {
                         Float.POSITIVE_INFINITY)) {
                     reason = "unsafe-target";
                 } else {
+                    boolean[] safe = trap.getClass() == RockfallTrap.class
+                            ? rockfallApproach(hero, level, cell, walking) : walking;
+                    int[] distances = walkingDistances;
+                    if (safe != walking) {
+                        BlastPerformance.buildDistanceMap(hero.pos, safe);
+                        distances = PathFinder.distance.clone();
+                    }
                     int side = reachableSide(cell, level.width(), level.solid, level.passable,
                             level.pit, safe, level.visited, level.mapped,
                             hero.fieldOfView, distances);
@@ -1225,6 +1258,8 @@ final class BlastAutoTrapClearer {
                         chosen = trap;
                         bestStand = stand;
                         bestTarget = target;
+                        bestApproach = safe;
+                        bestDistances = distances;
                         bestFrost = frost;
                         bestCorrosion = corrosion;
                         shortest = distances[stand];
@@ -1242,7 +1277,7 @@ final class BlastAutoTrapClearer {
         }
         if (chosen == null) {
             if (!aimedOnly) {
-                Action aqua = douseWithAqua(hero, safe, distances, trap -> true,
+                Action aqua = douseWithAqua(hero, walking, walkingDistances, trap -> true,
                         looted, traps, brew, hazards, barriers);
                 if (aqua != Action.NONE) return aqua;
             }
@@ -1299,7 +1334,7 @@ final class BlastAutoTrapClearer {
         if (!aimedOnly && (noThrowable || chosen.getClass() == PitfallTrap.class
                 || chosen.getClass() == StormTrap.class)) {
             // Dousing avoids collapse or a long-lived storm and preserves the triggering item.
-            Action aqua = douseWithAqua(hero, safe, distances, trap -> true,
+            Action aqua = douseWithAqua(hero, walking, walkingDistances, trap -> true,
                         looted, traps, brew, hazards, barriers);
             if (aqua != Action.NONE) return aqua;
         }
@@ -1308,7 +1343,7 @@ final class BlastAutoTrapClearer {
             return Action.NONE;
         }
         if (bestStand != hero.pos) {
-            hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(bestStand, safe, distances));
+            hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(bestStand, bestApproach, bestDistances));
             BlastLog.debug("auto-trap pos=" + hero.pos + " trap=" + chosen.getClass().getSimpleName()
                     + "@" + chosen.pos + " stand=" + bestStand + " action=move");
             return Action.MOVE;
@@ -1328,7 +1363,7 @@ final class BlastAutoTrapClearer {
                     || Actor.findChar(chosen.pos) != null
                     || !corrosionSafeForTrap(hero, level, chosen.pos)
                     || level.distance(hero.pos, chosen.pos) < CORROSION_MIN_DISTANCE
-                    || !hasGasRetreat(level, chosen.pos, hero.pos, safe)
+                    || !hasGasRetreat(level, chosen.pos, hero.pos, walking)
                     || new Ballistica(hero.pos, chosen.pos,
                             corrosionWand.collisionProperties(chosen.pos)).collisionPos
                             != chosen.pos) {

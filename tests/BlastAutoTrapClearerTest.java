@@ -1,6 +1,7 @@
 package com.spd.blast;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
@@ -19,7 +20,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ForceCube;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.HeavyBoomerang;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingStone;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
+import com.shatteredpixel.shatteredpixeldungeon.levels.CavesLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.connection.RingTunnelRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.AlarmTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.DistortionTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.GatewayTrap;
@@ -54,8 +57,12 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.traps.TeleportationTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.TenguDartTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.WarpingTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap;
+import com.watabou.utils.PathFinder;
+import com.watabou.utils.SparseArray;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 
 /** Narrow-corridor topology, sacrifice eligibility, and conservative trap safety. */
 public final class BlastAutoTrapClearerTest {
@@ -195,6 +202,67 @@ public final class BlastAutoTrapClearerTest {
                 "ray ending before the trap does not qualify");
     }
 
+    private static void verifyRockfallApproachWithGhost() {
+        int width = 13;
+        CavesLevel level = new CavesLevel() {{
+            rooms = new ArrayList<>();
+            RingTunnelRoom room = new RingTunnelRoom();
+            room.set(4, 2, 8, 6);
+            rooms.add(room);
+        }};
+        level.blobs = new HashMap<>();
+        level.heaps = new SparseArray<>();
+        level.plants = new SparseArray<>();
+        level.traps = new SparseArray<>();
+        level.setSize(width, 9);
+        // The only clear throw is from the west. The east entrance is offset.
+        Arrays.fill(level.map, 4 * width + 2, 4 * width + 8, Terrain.EMPTY);
+        Arrays.fill(level.map, 5 * width + 2, 5 * width + 12, Terrain.EMPTY);
+        level.map[5 * width + 8] = Terrain.OPEN_DOOR;
+        int trapCell = 4 * width + 7;
+        level.map[trapCell] = Terrain.TRAP;
+        level.traps.put(trapCell, new RockfallTrap().set(trapCell).reveal());
+        level.buildFlagMaps();
+        Arrays.fill(level.visited, true);
+
+        Dungeon.level = level;
+        Hero hero = Dungeon.hero = new Hero();
+        hero.pos = 5 * width + 10;
+        hero.fieldOfView = level.heroFOV;
+        hero.belongings.backpack.items.add(new Dart());
+        Actor.clear();
+        PathFinder.buildDistanceMap(hero.pos, level.passable);
+        int[] distances = PathFinder.distance.clone();
+        same(BlastAutoTrapClearer.Action.MOVE,
+                BlastAutoTrapClearer.chooseAction(hero, level.passable, distances),
+                "detour through the room is possible without a ghost");
+
+        DriedRose.GhostHero ghost = new DriedRose.GhostHero();
+        ghost.pos = hero.pos + 1;
+        ghost.HP = 20;
+        Actor.add(ghost);
+        hero.curAction = null;
+        same(BlastAutoTrapClearer.Action.NONE,
+                BlastAutoTrapClearer.chooseAction(hero, level.passable, distances),
+                "do not draw the ghost into rockfall just to reach a throwing stand");
+        same(null, hero.curAction, "leave navigation free to pursue another objective");
+
+        for (int y = 5; y <= 7; y++) {
+            level.map[y * width + 2] = Terrain.EMPTY;
+            level.map[y * width + 10] = Terrain.EMPTY;
+        }
+        Arrays.fill(level.map, 7 * width + 2, 7 * width + 11, Terrain.EMPTY);
+        level.buildFlagMaps();
+        PathFinder.buildDistanceMap(hero.pos, level.passable);
+        same(BlastAutoTrapClearer.Action.MOVE,
+                BlastAutoTrapClearer.chooseAction(hero, level.passable, PathFinder.distance.clone()),
+                "allow an approach around the room with a ghost");
+        equal(hero.pos + width, hero.curAction.dst, "start on the path around the room");
+        Actor.clear();
+        Dungeon.hero = null;
+        Dungeon.level = null;
+    }
+
     private static void verifyReusableToxicItems() {
         Stylus stylus = new Stylus();
         stylus.quantity(2);
@@ -256,6 +324,7 @@ public final class BlastAutoTrapClearerTest {
         cold.active = false;
         equal(1, BlastAutoTrapClearer.recoverTrapItem(cold, skin) ? 1 : 0, "recover cold trap waterskin");
         verifyRockfallDoorRay();
+        verifyRockfallApproachWithGhost();
         verifyGasSearchEquivalence();
         verifyTrapCoverage();
         equal(-1, BlastAutoTrapClearer.minimumThrowDistance(new FlashingTrap()),
