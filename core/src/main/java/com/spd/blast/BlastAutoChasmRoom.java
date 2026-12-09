@@ -18,6 +18,8 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretChestChasmRoom;
 import com.watabou.utils.PathFinder;
 
+import java.util.ArrayList;
+
 /** Cross the four-key, four-locked-chest secret room without ending a float over chasm. */
 final class BlastAutoChasmRoom {
     private static int activeEntrance = -1;
@@ -46,7 +48,7 @@ final class BlastAutoChasmRoom {
                 ? room : null;
     }
 
-    private static SecretChestChasmRoom knownRoom(Level level, Hero hero) {
+    static SecretChestChasmRoom knownRoom(Level level, Hero hero) {
         if (!(level instanceof RegularLevel)) return null;
         SecretChestChasmRoom room = (SecretChestChasmRoom)
                 ((RegularLevel) level).room(SecretChestChasmRoom.class);
@@ -83,7 +85,9 @@ final class BlastAutoChasmRoom {
 
     private static boolean isKey(Heap heap) {
         if (heap == null || heap.type != Heap.Type.HEAP) return false;
-        for (Item item : heap.items) if (item instanceof GoldenKey) return true;
+        for (Item item : heap.items) {
+            if (item instanceof GoldenKey && ((GoldenKey) item).depth == Dungeon.depth) return true;
+        }
         return false;
     }
 
@@ -133,6 +137,42 @@ final class BlastAutoChasmRoom {
             return BlastAutoSpecialRooms.Action.MOVE;
         }
         return BlastAutoSpecialRooms.Action.NONE;
+    }
+
+    private static BlastAutoSpecialRooms.Action clearRequired(Hero hero, SecretChestChasmRoom room,
+            int entrance, int origin, boolean stranded, boolean[] safe, int[] walking,
+            Blob[] hazards, boolean[] barriers) {
+        if (!BlastAutoFlight.available(hero)) return BlastAutoSpecialRooms.Action.NONE;
+        Level level = Dungeon.level;
+        boolean hasKey = Notes.keyCount(new GoldenKey(Dungeon.depth)) > 0;
+        ArrayList<Integer> targets = new ArrayList<>();
+        for (Heap heap : level.heaps.valueList()) {
+            int cell = heap.pos;
+            if (!heap.seen || !room.inside(level.cellToPoint(cell))
+                    || !(isKey(heap) || hasKey && heap.type == Heap.Type.LOCKED_CHEST)
+                    || !BlastAutoFlight.landing(level, safe, cell)) continue;
+            if (cell == hero.pos) return actAt(hero);
+            if (walking[cell] == Integer.MAX_VALUE) targets.add(cell);
+        }
+        boolean exit = stranded && BlastAutoFlight.landing(level, safe, entrance);
+        if (targets.isEmpty() && !exit) return BlastAutoSpecialRooms.Action.NONE;
+
+        boolean[] flight = BlastAutoFlight.flightMap(hero, safe, hazards, barriers, room);
+        int[] reach = distancesFrom(origin, flight);
+        int goal = -1;
+        int nearest = Integer.MAX_VALUE;
+        for (int cell : targets) {
+            if (reach[cell] < nearest) {
+                goal = cell;
+                nearest = reach[cell];
+            }
+        }
+        if (goal < 0 && exit && reach[entrance] != Integer.MAX_VALUE) goal = entrance;
+        if (goal < 0) return BlastAutoSpecialRooms.Action.NONE;
+        if (hero.pos != origin)
+            return BlastAutoSpecialRooms.approachEntrance(hero, goal, origin, safe, walking);
+        return BlastAutoFlight.startChasm(hero, goal, flight, reach)
+                ? BlastAutoSpecialRooms.Action.MOVE : BlastAutoSpecialRooms.Action.NONE;
     }
 
     private static BlastAutoSpecialRooms.Action renew(Hero hero, PotionOfLevitation potion,
@@ -232,16 +272,16 @@ final class BlastAutoChasmRoom {
         if (hero.buff(Levitation.class) != null || hero.rooted)
             return BlastAutoSpecialRooms.Action.NONE;
         boolean stranded = inside && distances[entrance] == Integer.MAX_VALUE;
-        if (stranded && BlastSettings.autoClear()
-                && BlastAutoFlight.start(hero, entrance, safe, distances, hazards, specialBarriers))
-            return BlastAutoSpecialRooms.Action.MOVE;
+        int origin = inside ? hero.pos : entrance;
+        BlastAutoSpecialRooms.Action crossing = clearRequired(hero, room, entrance, origin,
+                stranded, safe, distances, hazards, specialBarriers);
+        if (crossing != BlastAutoSpecialRooms.Action.NONE) return crossing;
 
         PotionOfLevitation potion = hero.belongings.getItem(PotionOfLevitation.class);
         if (potion == null || potion.quantity() <= 0)
             return BlastAutoSpecialRooms.Action.NONE;
 
         boolean[] flight = flightMap(hero, room, safe, hazards, specialBarriers);
-        int origin = inside ? hero.pos : entrance;
         int[] reach = distancesFrom(origin, flight);
         float perStep = Math.max(1f, 1f / hero.speed());
         boolean lastPotion = potion.quantity() == 1;
