@@ -12,14 +12,15 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretChestChasmRoom;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.PathFinder;
 
-/** Auto-clear-only recovery across known chasms and ground traps. */
+/** Auto-clear crossings over chasms and ground traps. */
 public final class BlastAutoFlight {
     private BlastAutoFlight() {}
 
-    private static boolean available(Hero hero) {
+    static boolean available(Hero hero) {
         return BlastSettings.autoClear()
                 && ((Dungeon.branch == 0 && Dungeon.level instanceof RegularLevel)
                     || (BlastAutoQuests.automaticTransition(hero) && !BlastAutoClear.returning(hero)
@@ -34,7 +35,8 @@ public final class BlastAutoFlight {
                 && !AutoPlayPlantSafety.isHarmful(level.plants.get(cell));
     }
 
-    private static boolean[] flightMap(Hero hero, boolean[] safe, Blob[] hazards, boolean[] barriers) {
+    static boolean[] flightMap(Hero hero, boolean[] safe, Blob[] hazards, boolean[] barriers,
+                               SecretChestChasmRoom room) {
         Level level = Dungeon.level;
         boolean[] flight = safe.clone();
         boolean[] electricity = BlastAutoEnvironment.electricityDanger(level, hazards);
@@ -45,7 +47,8 @@ public final class BlastAutoFlight {
                     && (level.passable[cell] || level.avoid[cell])) continue;
             flight[cell] = false;
             if (!level.insideMap(cell) || level.solid[cell]
-                    || !BlastAutoSpecialRooms.knownCell(level, hero, cell)
+                    || !(BlastAutoSpecialRooms.knownCell(level, hero, cell)
+                        || BlastAutoChasmRoom.flightTile(level, room, cell))
                     || !BlastAutoSpecialRooms.flightTerrain(level.map[cell])
                     || barriers[cell] || (electricity != null && electricity[cell])
                     || BlastAutoEnvironment.hazardousAt(cell, hazards)
@@ -63,7 +66,7 @@ public final class BlastAutoFlight {
         return PathFinder.distance.clone();
     }
 
-    private static boolean landing(Level level, boolean[] safe, int cell) {
+    static boolean landing(Level level, boolean[] safe, int cell) {
         return ground(level, cell) && safe[cell];
     }
 
@@ -71,16 +74,25 @@ public final class BlastAutoFlight {
                          Blob[] hazards, boolean[] barriers) {
         if (!available(hero) || !landing(Dungeon.level, safe, goal)
                 || walking[goal] != Integer.MAX_VALUE) return false;
-        boolean[] flight = flightMap(hero, safe, hazards, barriers);
+        boolean[] flight = flightMap(hero, safe, hazards, barriers, null);
         return begin(hero, goal, flight, reach(hero, flight));
     }
 
     private static boolean begin(Hero hero, int goal, boolean[] flight, int[] distances) {
+        return begin(hero, goal, flight, distances, false);
+    }
+
+    static boolean startChasm(Hero hero, int goal, boolean[] flight, int[] distances) {
+        return begin(hero, goal, flight, distances, true);
+    }
+
+    private static boolean begin(Hero hero, int goal, boolean[] flight, int[] distances, boolean chasm) {
         if (goal < 0 || distances[goal] == Integer.MAX_VALUE || distances[goal] == 0) return false;
         Crossing crossing = Buff.affect(hero, Crossing.class);
         crossing.goal = goal;
         crossing.depth = Dungeon.depth;
         crossing.branch = Dungeon.branch;
+        crossing.chasm = chasm;
         Buff.prolong(hero, Levitation.class, Levitation.DURATION);
         BlastLog.debug("auto-flight start from=" + hero.pos + " goal=" + goal);
         hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(goal, flight, distances));
@@ -91,7 +103,7 @@ public final class BlastAutoFlight {
                            Blob[] hazards, boolean[] barriers, BlastAutoRoaming roaming) {
         if (!available(hero)) return false;
         Level level = Dungeon.level;
-        boolean[] flight = flightMap(hero, safe, hazards, barriers);
+        boolean[] flight = flightMap(hero, safe, hazards, barriers, null);
         int[] distances = reach(hero, flight);
         boolean[] goals = new boolean[safe.length];
         for (int cell = 0; cell < goals.length; cell++)
@@ -134,7 +146,7 @@ public final class BlastAutoFlight {
                         && terrain != Terrain.ENTRANCE && terrain != Terrain.ENTRANCE_SP) continue;
                 if (walking[cell] != Integer.MAX_VALUE) return false;
                 if (flight == null) {
-                    flight = flightMap(hero, safe, hazards, barriers);
+                    flight = flightMap(hero, safe, hazards, barriers, null);
                     distances = reach(hero, flight);
                 }
                 if (BlastAutoPlay.preferTask(task, cell, distances[cell], goal, shortest)) {
@@ -163,7 +175,9 @@ public final class BlastAutoFlight {
             return BlastAutoSpecialRooms.Action.NONE;
         }
 
-        boolean[] flight = flightMap(hero, safe, hazards, barriers);
+        SecretChestChasmRoom room = crossing.chasm && crossing.sameLevel()
+                ? BlastAutoChasmRoom.knownRoom(level, hero) : null;
+        boolean[] flight = flightMap(hero, safe, hazards, barriers, room);
         int[] distances = reach(hero, flight);
         int goal = crossing.goal;
         if (!crossing.sameLevel() || goal < 0 || goal >= safe.length
@@ -199,6 +213,7 @@ public final class BlastAutoFlight {
         private int goal = -1;
         private int depth = -1;
         private int branch = -1;
+        private boolean chasm;
 
         private boolean sameLevel() {
             return depth == Dungeon.depth && branch == Dungeon.branch;
@@ -233,6 +248,7 @@ public final class BlastAutoFlight {
             bundle.put("goal", goal);
             bundle.put("depth", depth);
             bundle.put("branch", branch);
+            bundle.put("chasm", chasm);
         }
 
         @Override
@@ -241,6 +257,7 @@ public final class BlastAutoFlight {
             goal = bundle.getInt("goal");
             depth = bundle.getInt("depth");
             branch = bundle.getInt("branch");
+            chasm = bundle.getBoolean("chasm");
         }
     }
 }

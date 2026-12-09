@@ -226,6 +226,82 @@ public final class BlastAutoRoomVisionTest {
                 "generic trap clearing must not spend Aqua Brew on an empty treasure room");
     }
 
+    private static void requiredChasmKey() {
+        Hall level = new Hall(new SecretChestChasmRoom());
+        Hero hero = hero(level, START);
+        BlastAutoPlay.restorePause(hero, false);
+        Arrays.fill(level.map, DOOR + 1, TREASURE, Terrain.CHASM);
+        Heap key = new Heap();
+        key.pos = DOOR + 3;
+        GoldenKey goldenKey = new GoldenKey(Dungeon.depth);
+        key.items.add(goldenKey);
+        level.map[key.pos] = Terrain.EMPTY_SP;
+        level.heaps.put(key.pos, key);
+        Heap chest = treasure(level, Heap.Type.LOCKED_CHEST);
+        chest.seen = true;
+        level.buildFlagMaps();
+        hero.fieldOfView[key.pos] = true;
+        hero.fieldOfView[chest.pos] = true;
+
+        key.seen = true;
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.NONE,
+                "ordinary auto-play cannot fly without a potion");
+        BlastSettings.setAutoClear(true);
+        key.seen = false;
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.NONE,
+                "unseen keys must not claim the room entrance");
+        key.seen = true;
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.MOVE && hero.curAction.dst == DOOR
+                        && !hero.flying,
+                "approach the known key's room on foot without a levitation potion");
+        hero.pos = DOOR;
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.MOVE && hero.flying,
+                "start floating at the door for the key");
+        hero.pos = hero.curAction.dst;
+        check(level.pit[hero.pos], "the route must cross the chasm");
+
+        BlastAutoFlight.Crossing crossing = hero.buff(BlastAutoFlight.Crossing.class);
+        Bundle saved = new Bundle();
+        saved.put("crossing", crossing);
+        crossing.detach();
+        ((BlastAutoFlight.Crossing) saved.get("crossing")).attachTo(hero);
+        finishChasmCrossing(level, hero, key.pos);
+
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.MOVE
+                        && hero.curAction instanceof HeroAction.PickUp,
+                "pick up the last key on the island");
+        level.heaps.remove(key.pos);
+        Notes.add(goldenKey);
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.MOVE && hero.flying,
+                "cross directly to the locked chest while holding the key");
+        finishChasmCrossing(level, hero, chest.pos);
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.MOVE
+                        && hero.curAction instanceof HeroAction.OpenChest,
+                "use the key before returning to the door");
+        Notes.remove(goldenKey);
+        level.heaps.remove(chest.pos);
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.MOVE && hero.flying,
+                "allow a return flight after the obligations are complete");
+        finishChasmCrossing(level, hero, DOOR);
+        check(!BlastAutoKeys.pending(level) && plan(level, hero) == BlastAutoSpecialRooms.Action.NONE,
+                "release the floor and stop revisiting the room once the key is used");
+        BlastSettings.setAutoClear(false);
+    }
+
+    private static void finishChasmCrossing(Level level, Hero hero, int goal) {
+        boolean[] barriers = new boolean[level.length()];
+        for (int step = 0; step < WIDTH && hero.pos != goal; step++) {
+            check(BlastAutoFlight.continueCrossing(hero, safe(hero), NO_HAZARDS, barriers)
+                            == BlastAutoSpecialRooms.Action.MOVE,
+                    "continue flying toward the reachable platform");
+            check(level.adjacent(hero.pos, hero.curAction.dst), "crossing queues one step at a time");
+            hero.pos = hero.curAction.dst;
+        }
+        check(hero.pos == goal && BlastAutoFlight.continueCrossing(hero, safe(hero), NO_HAZARDS, barriers)
+                        == BlastAutoSpecialRooms.Action.NONE && !hero.flying,
+                "finish the crossing grounded at its destination");
+    }
+
     private static void trapRoomStillNeedsLevitation() {
         Hall level = new Hall(new TrapsRoom());
         Hero hero = hero(level, DOOR);
@@ -1052,6 +1128,7 @@ public final class BlastAutoRoomVisionTest {
     }
 
     public static void main(String[] args) throws ReflectiveOperationException {
+        new Game(null, null);
         Game.version = "test";
         HashMap<String, Object> preferences = new HashMap<>();
         preferences.put("blast_test_auto_play", true);
@@ -1066,6 +1143,7 @@ public final class BlastAutoRoomVisionTest {
                 }));
         Dungeon.depth = 24;
         Notes.reset();
+        requiredChasmKey();
         vaultForecastRays();
         vaultRewardOrder();
         vaultRewardBeforeExit();

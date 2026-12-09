@@ -35,7 +35,7 @@ class SpecialRoomObjectivesTest(unittest.TestCase):
         action = code.split("static BlastAutoSpecialRooms.Action chooseAction(", 1)[1]
         self.assertIn("if (goal < 0) return BlastAutoSpecialRooms.Action.NONE;", action)
         self.assertIn("BlastAutoSpecialRooms.approachEntrance(", action)
-        self.assertNotIn("goal = entrance;", action)
+        self.assertRegex(action, r"if \(goal < 0 && stranded\s+&& enoughFlight\([\s\S]*?\)\) goal = entrance;")
         self.assertIn("potion.execute(hero, Potion.AC_DRINK)", action)
         self.assertIn("static BlastAutoSpecialRooms.Action continueFlight(", code)
 
