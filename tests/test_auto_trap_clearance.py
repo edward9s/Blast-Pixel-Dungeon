@@ -255,7 +255,7 @@ class AutoTrapClearanceTest(unittest.TestCase):
         self.assertIn("throwingStand(hero, level, center, safe, distances)", AQUA)
         self.assertIn("if (aqua.throwPos(hero, bestCenter) != bestCenter)", AQUA)
         self.assertIn("aqua.cast(hero, bestCenter)", AQUA)
-        self.assertIn("Action aqua = douseWithAqua(hero, safe, distances, trap -> true,", CLEAR)
+        self.assertIn("Action aqua = douseWithAqua(hero, walking, walkingDistances, trap -> true,", CLEAR)
         self.assertIn("if (!aimedOnly)", CLEAR)
         self.assertNotIn("aqua.shatter(", CLEAR)
         self.assertNotIn("level.pressCell(", CLEAR)
