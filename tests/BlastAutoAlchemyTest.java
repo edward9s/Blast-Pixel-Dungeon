@@ -116,6 +116,15 @@ public final class BlastAutoAlchemyTest {
         check(!BlastAutoAlchemy.pharmacophobiaPotion(new PotionOfFrost()), "frost unaffected");
     }
 
+    private static void levitationReserve() {
+        for (int quantity = 0; quantity <= 3; quantity++) {
+            check(BlastAutoAlchemy.canBrewLevitation(quantity, true) == (quantity > 0),
+                    "Auto-clear can brew Aqua with any positive levitation stock: " + quantity);
+            check(BlastAutoAlchemy.canBrewLevitation(quantity, false) == (quantity > 2),
+                    "Ordinary auto-play retains two levitation potions: " + quantity);
+        }
+    }
+
     private static void surplusPotionFuel() {
         Potion frost = new PotionOfFrost();
         Potion levitation = new PotionOfLevitation();
@@ -219,6 +228,7 @@ public final class BlastAutoAlchemyTest {
     public static void main(String[] args) {
         knownPotDiscovery();
         toolkitEnergyPolicy();
+        levitationReserve();
         surplusPotionFuel();
         pharmacophobiaPotionPolicy();
         Pasty pasty = new Pasty();
