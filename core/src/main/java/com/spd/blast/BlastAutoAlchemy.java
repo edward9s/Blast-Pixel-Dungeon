@@ -304,6 +304,10 @@ final class BlastAutoAlchemy {
         return foundStone ? false : Restock.ALCHEMIZE.blocked("no-eligible-runestone");
     }
 
+    static boolean canBrewLevitation(int quantity, boolean autoClear) {
+        return quantity > (autoClear ? 0 : LEVITATION_RESERVE);
+    }
+
     private static boolean brewAqua(Hero hero, boolean potKnown, AlchemistsToolkit toolkit,
                                     ArrayList<Seed> seeds, int minimumStock) {
         if (!needsRestock(hero.belongings.getItem(AquaBrew.class), minimumStock)) return false;
@@ -314,7 +318,7 @@ final class BlastAutoAlchemy {
         }
         PotionOfLevitation levitation = hero.belongings.getItem(PotionOfLevitation.class);
         if (levitation == null) return Restock.AQUA.blocked("no-clouds-or-levitation");
-        if (levitation.quantity() <= LEVITATION_RESERVE)
+        if (!canBrewLevitation(levitation.quantity(), BlastSettings.autoClear()))
             return Restock.AQUA.blocked("levitation-reserve");
         PotionOfStormClouds intermediate = new PotionOfStormClouds();
         return brew(hero, potKnown, toolkit, seeds, CLOUDS, ingredients(levitation),
