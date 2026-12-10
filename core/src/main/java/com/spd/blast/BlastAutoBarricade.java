@@ -63,10 +63,10 @@ final class BlastAutoBarricade {
 
     private static boolean safeMobCollateral(boolean[] blast) {
         for (Mob mob : Dungeon.level.mobs) {
-            if (!mob.isAlive() || !blast[mob.pos]) continue;
+            if (!mob.isAlive() || !blast[mob.pos]
+                    || BlastAutoBombAI.ignoresBombCollateral(mob)) continue;
             if (mob.alignment == Char.Alignment.ALLY
-                    || (BlastAutoPlay.isAutoAttackExcluded(mob)
-                        && !BlastAutoBombAI.ignoresBombCollateral(mob))) {
+                    || BlastAutoPlay.isAutoAttackExcluded(mob)) {
                 return false;
             }
         }
