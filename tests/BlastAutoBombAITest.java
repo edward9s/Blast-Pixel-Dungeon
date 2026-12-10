@@ -2,6 +2,8 @@ package com.spd.blast;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DemonSpawner;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
@@ -90,6 +92,52 @@ public final class BlastAutoBombAITest {
         }
     }
 
+    private static void terrainBlastAllies() {
+        Actor.clear();
+        Level floor = Dungeon.level = new SewerLevel();
+        floor.setSize(15, 15);
+        floor.mobs = new HashSet<>();
+        Hero hero = Dungeon.hero = new Hero();
+        hero.pos = 7 * floor.width() + 7;
+        hero.fieldOfView = floor.heroFOV;
+        Actor.add(hero);
+
+        Rat ally = new Rat();
+        ally.alignment = Char.Alignment.ALLY;
+        ally.pos = hero.pos + 1;
+        floor.mobs.add(ally);
+        boolean[] blast = new boolean[floor.length()];
+        int target = hero.pos + 2;
+        blast[target] = blast[ally.pos] = true;
+
+        if (BlastAutoBarricade.canDetonate(blast, target, hero.pos, false)) {
+            throw new AssertionError("Unprotected allies must block terrain blasts");
+        }
+        BlastIndestructible temporary = BlastIndestructible.grant(hero);
+        if (!BlastAutoBarricade.canDetonate(blast, target, hero.pos, true)) {
+            throw new AssertionError("Temporary bomb immunity protects allies in terrain blasts");
+        }
+        temporary.detach();
+        if (BlastAutoBarricade.canDetonate(blast, target, hero.pos, false)) {
+            throw new AssertionError("Allies must block terrain blasts again after immunity expires");
+        }
+        BlastTestBuffs.Indestructible permanent =
+                Buff.affect(hero, BlastTestBuffs.Indestructible.class);
+        try {
+            if (!BlastAutoBarricade.canDetonate(blast, target, hero.pos, true)) {
+                throw new AssertionError("Test-mode bomb immunity protects allies in terrain blasts");
+            }
+            Shopkeeper shopkeeper = new Shopkeeper();
+            shopkeeper.pos = target;
+            floor.mobs.add(shopkeeper);
+            if (BlastAutoBarricade.canDetonate(blast, target, hero.pos, true)) {
+                throw new AssertionError("Bomb immunity must not remove shopkeeper protection");
+            }
+        } finally {
+            permanent.detach();
+        }
+    }
+
     public static void main(String[] args) {
         Game.version = "test";
         // Neither rooted nor under Regrowth: the target is eligible immediately.
@@ -126,6 +174,7 @@ public final class BlastAutoBombAITest {
         collateral(false, new Rat(), "ordinary monster");
 
         outsideVisionBombs();
+        terrainBlastAllies();
 
         System.out.println("BlastAutoBombAITest passed");
     }
