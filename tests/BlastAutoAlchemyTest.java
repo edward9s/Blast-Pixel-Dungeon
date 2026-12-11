@@ -225,6 +225,51 @@ public final class BlastAutoAlchemyTest {
         check(!BlastAutoClearGear.equipAccessories(hero), "Keep the restored accessory loadout");
     }
 
+    private static void brewAquaFromUnknownLevitation() {
+        Actor.clear();
+        Potion.initColors();
+        Statistics.itemsCrafted = 0;
+        Hero hero = Dungeon.hero = new Hero();
+        SewerLevel level = new SewerLevel() {
+            {
+                setSize(7, 7);
+                mobs = new HashSet<>();
+                heaps = new SparseArray<>();
+            }
+        };
+        Dungeon.level = level;
+        hero.pos = 24;
+        hero.fieldOfView = level.heroFOV;
+        level.map[hero.pos] = Terrain.ALCHEMY;
+        level.visited[hero.pos] = true;
+        Dungeon.quickslot.reset();
+
+        PotionOfLevitation levitation = new PotionOfLevitation();
+        check(!levitation.isIdentified(), "Start with unidentified levitation");
+        hero.belongings.backpack.items.add(levitation);
+        boolean autoClear = BlastSettings.autoClear();
+        BlastSettings.setAutoClear(true);
+        try {
+            Dungeon.energy = 11;
+            check(!BlastAutoAlchemy.brewIfPossible(hero, true, true)
+                            && hero.belongings.contains(levitation)
+                            && levitation.quantity() == 1 && Dungeon.energy == 11,
+                    "Both steps must be funded before consuming levitation");
+
+            Dungeon.energy = 12;
+            check(BlastAutoAlchemy.brewIfPossible(hero, true, true),
+                    "Brew from the last unidentified levitation during auto-clear");
+            AquaBrew aqua = hero.belongings.getItem(AquaBrew.class);
+            check(aqua != null && aqua.quantity() == 8
+                            && !hero.belongings.contains(levitation)
+                            && Dungeon.energy == 0 && Statistics.itemsCrafted == 2,
+                    "Collect the native batch and charge both recipes");
+            check(!levitation.isIdentified(), "Brewing keeps the potion type unidentified");
+        } finally {
+            BlastSettings.setAutoClear(autoClear);
+        }
+    }
+
     public static void main(String[] args) {
         knownPotDiscovery();
         toolkitEnergyPolicy();
@@ -268,6 +313,7 @@ public final class BlastAutoAlchemyTest {
                 "native recipe consumes exactly one of each");
 
         maxedToolkitOnDemand();
+        brewAquaFromUnknownLevitation();
         System.out.println("BlastAutoAlchemyTest passed");
     }
 }
