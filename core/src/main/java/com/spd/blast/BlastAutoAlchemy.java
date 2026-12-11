@@ -558,7 +558,10 @@ final class BlastAutoAlchemy {
         Item result = recipe.brew(ingredients);
         if (result == null) throw new IllegalStateException("Validated alchemy recipe produced no item");
         if (recipe == CLOUDS) {
-            result = AQUA.brew(ingredients(result));
+            PotionOfStormClouds clouds = (PotionOfStormClouds) result;
+            // Let the native Aqua recipe use the temporary potion without revealing its type.
+            clouds.anonymize();
+            result = AQUA.brew(ingredients(clouds));
             if (result == null) throw new IllegalStateException("Storm clouds did not produce aqua brew");
         }
 
