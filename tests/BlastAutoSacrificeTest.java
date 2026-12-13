@@ -63,6 +63,20 @@ public final class BlastAutoSacrificeTest {
         flame[3 * width + 8] = 1;
         check(true, BlastAutoSacrifice.canReachFire(rat, flame),
                 "a normal melee enemy can use the narrow corridor");
+        check(true, BlastAutoSacrifice.canLure(rat, flame),
+                "a normal melee enemy remains a lure candidate");
+        Rat projecting = new Rat();
+        projecting.pos = rat.pos;
+        Buff.affect(projecting, ChampionEnemy.Projecting.class);
+        check(false, BlastAutoSacrifice.canLure(projecting, flame),
+                "a projecting melee enemy outside the aura is not reserved for luring");
+        projecting.pos = 3 * width + 7;
+        check(true, BlastAutoSacrifice.canLure(projecting, flame),
+                "a projecting enemy already in the aura remains a sacrifice candidate");
+        projecting.pos = 3 * width + 6;
+        check(false, BlastAutoSacrifice.canLure(projecting, flame),
+                "a projecting enemy leaving the aura becomes an ordinary combat target again");
+
         Buff.affect(rat, ChampionEnemy.Giant.class);
         PathFinder.buildDistanceMap(rat.pos, level.passable);
         int[] distances = PathFinder.distance.clone();
