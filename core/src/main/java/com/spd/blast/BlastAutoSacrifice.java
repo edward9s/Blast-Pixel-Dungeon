@@ -4,6 +4,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire;
@@ -92,7 +93,8 @@ public final class BlastAutoSacrifice {
         SacrificeRoom room = (SacrificeRoom) ((RegularLevel) level).room(SacrificeRoom.class);
         if (room == null || room.entrance() == null) return Action.NONE;
 
-        // Visible ranged opponents and thieves remain urgent combat exceptions.
+        // Visible ranged opponents, projecting enemies outside the aura, and thieves
+        // remain urgent combat exceptions.
         boolean visibleThief = false;
         boolean immediateMeleeThreat = false;
         for (Mob mob : level.mobs) {
@@ -100,7 +102,7 @@ public final class BlastAutoSacrifice {
                     || BlastAutoPlay.isProtectedMob(mob)
                     || mob.invisible > 0 || !hero.fieldOfView[mob.pos]
                     || hero.isCharmedBy(mob)) continue;
-            if (isRangedEnemy(mob.getClass())) {
+            if (isRangedEnemy(mob.getClass()) || projectingOutsideFlame(mob, fire.cur)) {
                 trackedEnemy = null;
                 waitingSince = Float.NaN;
                 stalledTurns = 0;
@@ -178,7 +180,7 @@ public final class BlastAutoSacrifice {
                 if (!shouldLure(hunting || (paceLure && tracked),
                         visible && nearFlame(fire.cur, level.width(), enemyCell))) continue;
                 if (paceLure && target == trackedEnemy && target != null && !tracked) continue;
-                if (!canReachFire(mob, fire.cur)) continue;
+                if (!canLure(mob, fire.cur)) continue;
                 int score = distances[cell] + level.distance(cell, enemyCell);
                 if (score < bestScore || (paceLure && tracked && target != trackedEnemy)) {
                     bestScore = score;
@@ -340,7 +342,7 @@ public final class BlastAutoSacrifice {
                     mob.state == mob.HUNTING && mob.isTargeting(hero),
                     nearFlame(flames, level.width(), mob.pos))) continue;
             int distance = level.distance(hero.pos, mob.pos);
-            if (distance > 2 && distance < nearest && canReachFire(mob, flames)) {
+            if (distance > 2 && distance < nearest && canLure(mob, flames)) {
                 nearest = distance;
                 target = mob;
             }
@@ -425,7 +427,17 @@ public final class BlastAutoSacrifice {
         }
         return mob.state != mob.PASSIVE && !Char.hasProp(mob, Char.Property.IMMOVABLE)
                 && !(mob instanceof Thief) && !isRangedEnemy(mob.getClass())
-                && canReachFire(mob, fire.cur);
+                && canLure(mob, fire.cur);
+    }
+
+    private static boolean projectingOutsideFlame(Mob mob, int[] flames) {
+        return mob.buff(ChampionEnemy.Projecting.class) != null
+                && !nearFlame(flames, Dungeon.level.width(), mob.pos);
+    }
+
+    /** Projecting enemies can stop to attack before reaching the altar. */
+    static boolean canLure(Mob mob, int[] flames) {
+        return !projectingOutsideFlame(mob, flames) && canReachFire(mob, flames);
     }
 
     static boolean canReachFire(Mob mob, int[] flames) {
