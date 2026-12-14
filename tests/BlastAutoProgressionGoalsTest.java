@@ -6,15 +6,18 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
+import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.ExplosiveTrap;
 import com.watabou.noosa.Game;
 import com.watabou.utils.GameSettings;
 import com.watabou.utils.PathFinder;
@@ -188,6 +191,25 @@ public final class BlastAutoProgressionGoalsTest {
                 "an optional deferred item never prevents native descent");
     }
 
+    private static void returnBeforeTrapClearance() {
+        Hero hero = reset();
+        Floor floor = new Floor(2, false);
+        place(hero, floor, START);
+        hero.belongings.backpack.items.add(new Amulet());
+        hero.belongings.backpack.items.add(new AquaBrew());
+        Level.set(DOOR, Terrain.TRAP, floor);
+        floor.traps.put(DOOR, new ExplosiveTrap().set(DOOR).reveal());
+
+        check(BlastAutoClear.returning(hero), "the amulet enables return travel");
+        HeroAction step = decide(hero);
+        check(step instanceof HeroAction.Move && step.dst == UP,
+                "reachable up stair takes precedence over off-route explosive trap clearance");
+        hero.pos = step.dst;
+        step = decide(hero);
+        check(step instanceof HeroAction.LvlTransition && step.dst == UP,
+                "remaining traps do not prevent the native upward transition");
+    }
+
     public static void main(String[] args) {
         Game.version = "test";
         GameSettings.set((Preferences) Proxy.newProxyInstance(Preferences.class.getClassLoader(),
@@ -199,6 +221,7 @@ public final class BlastAutoProgressionGoalsTest {
                 }));
         keysAndRevisit();
         optionalLoot();
+        returnBeforeTrapClearance();
         System.out.println("BlastAutoProgressionGoalsTest passed");
     }
 }
