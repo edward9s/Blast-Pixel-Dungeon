@@ -221,10 +221,6 @@ def patch(path: Path) -> None:
         "\t\tif (explodesDestructively()) {\n\n\t\t\tArrayList<Integer> affectedCells",
         "snapshot demolition before bomb terrain changes")
     source = replace(source,
-        "\t\t\t\t\theap.explode();",
-        "\t\t\t\t\tcom.spd.blast.BlastDemolition.explode(heap);",
-        "open locked chests with native heap explosion rules")
-    source = replace(source,
         "\t\t\tif (terrainAffected) {\n\t\t\t\tDungeon.observe();\n"
         "\t\t\t}\n\t\t}\n\t}\n",
         "\t\t\tif (terrainAffected) {\n\t\t\t\tDungeon.observe();\n"

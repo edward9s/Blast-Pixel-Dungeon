@@ -282,22 +282,9 @@ public final class BlastBombManiac extends Buff {
         return blastAutoThrowAndDetonate(destination, 0);
     }
 
-    public boolean blastAutoDemolishChest(int destination) {
-        if (!BlastSettings.testRemoteThrow()) return false;
-        return throwAt(destination, true, 0, true);
-    }
-
-    public boolean blastAutoDemolishChestNearby() {
-        if (BlastSettings.testRemoteThrow()) return false;
-        Bomb bomb = placeBomb(true, 0);
-        if (bomb == null) return false;
-        detonateAutoBomb(bomb, true);
-        return true;
-    }
-
     boolean blastAutoDemolishSentry(int destination, BlastDemolition.SentryBomb bomb) {
         if (!BlastAutoQuests.vaultActive() || BlastRemoteBomb.isTimedMode()) return false;
-        if (BlastSettings.testRemoteThrow()) return throwAt(destination, true, bomb, false);
+        if (BlastSettings.testRemoteThrow()) return throwAt(destination, true, bomb);
         if (!bomb.canDemolish(Dungeon.hero.pos)) return false;
         if (placeBomb(true, bomb) == null) return false;
         detonateAutoBomb(bomb);
@@ -322,16 +309,10 @@ public final class BlastBombManiac extends Buff {
     }
 
     private boolean throwAt(int destination, boolean autoDetonate, int bombIndex) {
-        return throwAt(destination, autoDetonate, bombIndex, false);
+        return throwAt(destination, autoDetonate, bombAt(bombIndex));
     }
 
-    private boolean throwAt(int destination, boolean autoDetonate, int bombIndex,
-                            boolean demolishChest) {
-        return throwAt(destination, autoDetonate, bombAt(bombIndex), demolishChest);
-    }
-
-    private boolean throwAt(int destination, boolean autoDetonate, final Bomb bomb,
-                            boolean demolishChest) {
+    private boolean throwAt(int destination, boolean autoDetonate, final Bomb bomb) {
         final Hero hero = Dungeon.hero;
         final boolean timed = BlastRemoteBomb.isTimedMode();
         if (!aimedThrowEnabled() || hero == null
@@ -374,7 +355,7 @@ public final class BlastBombManiac extends Buff {
                     }
                 }
                 bomb.blastThrowLit(cell);
-                if (autoDetonate) detonateAutoBomb(bomb, demolishChest);
+                if (autoDetonate) detonateAutoBomb(bomb);
                 // Automated attacks must advance time even when remote throws are free.
                 hero.spendAndNext(autoDetonate ? 1f : timed ? 1f : 0f);
             }
@@ -390,10 +371,6 @@ public final class BlastBombManiac extends Buff {
 
     /** Detonate only the newly deployed bomb, preserving older remote fuses. */
     private static void detonateAutoBomb(Bomb bomb) {
-        detonateAutoBomb(bomb, false);
-    }
-
-    private static void detonateAutoBomb(Bomb bomb, boolean demolishChest) {
         if (!(bomb.fuse instanceof BlastRemoteBomb.RemoteFuse)) {
             throw new IllegalStateException("Automatic bomb has no remote fuse");
         }
@@ -401,14 +378,8 @@ public final class BlastBombManiac extends Buff {
         if (!fuse.isArmed(bomb)) {
             throw new IllegalStateException("Automatic bomb remote fuse is not armed");
         }
-        boolean originalDemolition = BlastSettings.testDemolition();
-        if (demolishChest) BlastSettings.setTestDemolition(true);
-        try {
-            if (!fuse.detonateIfPresent(Dungeon.level)) {
-                throw new IllegalStateException("Automatic bomb was not deployed");
-            }
-        } finally {
-            if (demolishChest) BlastSettings.setTestDemolition(originalDemolition);
+        if (!fuse.detonateIfPresent(Dungeon.level)) {
+            throw new IllegalStateException("Automatic bomb was not deployed");
         }
     }
 

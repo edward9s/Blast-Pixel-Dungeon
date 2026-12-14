@@ -229,16 +229,18 @@ public final class BlastDemolitionTest {
         check(!warning[behind.pos], "door blocks blast behind it");
         BlastBombVisuals.begin(cell(4, 5));
         first.explode(cell(4, 5));
-        check(locked.type == Heap.Type.HEAP && locked.size() == 2,
-                "locked chest opens and preserves contents for first blast");
+        check(locked.type == Heap.Type.LOCKED_CHEST && locked.size() == 2,
+                "Unstoppable no longer opens locked chests");
+        check(crystal.type == Heap.Type.CRYSTAL_CHEST && crystal.size() == 2,
+                "Unstoppable no longer opens crystal chests");
         check(level.map[cell(5, 5)] == Terrain.LOCKED_DOOR, "door blocks entire chain");
         new WideBomb().explode(cell(4, 5));
-        check(normal.isEmpty() && locked.isEmpty() && crystal.isEmpty(),
-                "later linked blast destroys exposed items by native rules");
+        check(normal.isEmpty() && locked.size() == 2 && crystal.size() == 2,
+                "linked blasts destroy exposed loot but preserve locked containers");
         BlastBombVisuals.end();
-        for (Heap heap : new Heap[]{normal, locked, crystal}) {
-            check(level.heaps.get(heap.pos) == null, "empty heap removed after linked blast");
-        }
+        check(level.heaps.get(normal.pos) == null, "empty ordinary heap removed after linked blast");
+        check(level.heaps.get(locked.pos) == locked && level.heaps.get(crystal.pos) == crystal,
+                "both locked containers remain on the floor");
         check(behind.type == Heap.Type.LOCKED_CHEST, "sheltered chest remains locked");
         check(level.map[cell(5, 5)] == Terrain.EMPTY && level.map[cell(5, 6)] == Terrain.EMPTY,
                 "both doors destroyed after chain");

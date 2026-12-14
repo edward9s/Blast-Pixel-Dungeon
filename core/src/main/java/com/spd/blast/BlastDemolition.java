@@ -99,15 +99,6 @@ public final class BlastDemolition {
         }
     }
 
-    /** Locked chests use the same opening and subsequent item damage as ordinary chests. */
-    public static void explode(Heap heap) {
-        if (BlastSettings.testDemolition()
-                && (heap.type == Heap.Type.LOCKED_CHEST || heap.type == Heap.Type.CRYSTAL_CHEST)) {
-            heap.type = Heap.Type.CHEST;
-        }
-        heap.explode();
-    }
-
     static boolean destroysKey(Item item) {
         return item instanceof Key && !(item instanceof WornKey);
     }

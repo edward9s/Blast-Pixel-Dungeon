@@ -341,6 +341,28 @@ def patch(path: Path) -> None:
         "Hero.damage attack source"
     )
 
+    # Permit the native chest action only for auto-play's eligible keyless crystal chest.
+    s = replace_once(
+        s,
+        "\t\t\t\t\tnoKey = Dungeon.branch != 0 || Notes.keyCount(new CrystalKey(Dungeon.depth)) < 1;",
+        "\t\t\t\t\tnoKey = (Dungeon.branch != 0 || Notes.keyCount(new CrystalKey(Dungeon.depth)) < 1)\n"
+        "\t\t\t\t\t\t\t&& !com.spd.blast.BlastAutoInteract.canOpenWithoutCrystalKey(this, heap);",
+        "Hero.actOpenChest keyless crystal chest"
+    )
+    s = replace_once(
+        s,
+        "\t\t\t\t\t\tkeyUseTrack.processCrystalLockOpened();\n"
+        "\t\t\t\t\t}\n\t\t\t\t}\n\n\t\t\t\tif (hasKey) {\n"
+        "\t\t\t\t\tGameScene.updateKeyDisplay();\n\t\t\t\t\theap.open(this);",
+        "\t\t\t\t\t\tkeyUseTrack.processCrystalLockOpened();\n"
+        "\t\t\t\t\t}\n"
+        "\t\t\t\t\tif (!hasKey && com.spd.blast.BlastAutoInteract.canOpenWithoutCrystalKey(this, heap)) {\n"
+        "\t\t\t\t\t\thasKey = true;\n"
+        "\t\t\t\t\t}\n\t\t\t\t}\n\n\t\t\t\tif (hasKey) {\n"
+        "\t\t\t\t\tGameScene.updateKeyDisplay();\n\t\t\t\t\theap.open(this);",
+        "Hero.onOperateComplete keyless crystal chest"
+    )
+
     # Auto-pickup may need a spare backpack slot and can sell the collected gear.
     s = replace_once(
         s,

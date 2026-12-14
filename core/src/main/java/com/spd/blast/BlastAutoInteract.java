@@ -10,10 +10,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.quest.DwarfToken;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SkeletonKey;
-import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
-import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
-import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.CrystalVaultRoom;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.CrystalKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.GoldenKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
@@ -27,8 +24,6 @@ import com.watabou.utils.PathFinder;
 public final class BlastAutoInteract {
     private static int doorToEnter = -1;
     private static int unlockStand;
-    private static Level lastChestLogLevel;
-    private static String lastChestBlock;
 
     private BlastAutoInteract() {}
 
@@ -71,6 +66,18 @@ public final class BlastAutoInteract {
             default:
                 return false;
         }
+    }
+
+    /** Unstoppable grants this only to active auto-play, after all floor crystal keys are used. */
+    public static boolean canOpenWithoutCrystalKey(Hero hero, Heap heap) {
+        return hero == Dungeon.hero && Dungeon.branch == 0 && Dungeon.level != null
+                && heap != null && heap.type == Heap.Type.CRYSTAL_CHEST
+                && Dungeon.level.heaps.get(heap.pos) == heap && heap.seen
+                && BlastSettings.testDemolition() && BlastSettings.testAutoPlay()
+                && !BlastAutoPlay.isPaused() && !BlastAutoPlay.manualActionActive(hero)
+                && !hero.belongings.lostInventory()
+                && Notes.keyCount(new CrystalKey(Dungeon.depth)) == 0
+                && !BlastAutoKeys.uncollected(Dungeon.level, CrystalKey.class);
     }
 
     static boolean canUnlock(int terrain, int ironKeys, int crystalKeys, int wornKeys) {
@@ -147,7 +154,6 @@ public final class BlastAutoInteract {
         }
 
         SkeletonKey skeletonKey = BlastAutoArtifacts.skeletonKey(hero);
-        if (!keysOnly && demolishLastCrystalChest(hero, safe, distances, crystalKeys, skeletonKey)) return true;
 
         int target = -1;
         int stand = -1;
@@ -163,9 +169,11 @@ public final class BlastAutoInteract {
             boolean locked = heap.type == Heap.Type.LOCKED_CHEST || heap.type == Heap.Type.CRYSTAL_CHEST;
             boolean nativeOpen = canOpen(heap.type, goldenKeys, crystalKeys);
             if (keysOnly && (!locked || !nativeOpen)) continue;
-            boolean useArtifact = locked && !(autoClear && nativeOpen) && skeletonKey != null
-                    && skeletonKey.blastCanOpen(hero, heap.pos);
-            if (!useArtifact && !nativeOpen) continue;
+            boolean keyless = !keysOnly && canOpenWithoutCrystalKey(hero, heap);
+            boolean useArtifact = locked && !keyless
+                    && !(nativeOpen && (autoClear || heap.type == Heap.Type.CRYSTAL_CHEST))
+                    && skeletonKey != null && skeletonKey.blastCanOpen(hero, heap.pos);
+            if (!useArtifact && !nativeOpen && !keyless) continue;
             int candidate = nearestStand(level, heap.pos, !useArtifact, safe, distances);
             if (candidate < 0 && useArtifact && canOpen(heap.type, goldenKeys, crystalKeys)) {
                 useArtifact = false;
@@ -192,7 +200,8 @@ public final class BlastAutoInteract {
                 int terrain = level.map[cell];
                 boolean nativeUnlock = canUnlock(terrain, ironKeys, crystalKeys, wornKeys);
                 if (keysOnly && !nativeUnlock) continue;
-                boolean useArtifact = !(autoClear && nativeUnlock) && skeletonKey != null
+                boolean useArtifact = !(nativeUnlock && (autoClear || terrain == Terrain.CRYSTAL_DOOR))
+                        && skeletonKey != null
                         && (terrain == Terrain.LOCKED_DOOR || terrain == Terrain.CRYSTAL_DOOR)
                         && Actor.findChar(cell) == null && skeletonKey.blastCanOpen(hero, cell);
                 if (!useArtifact && !nativeUnlock) continue;
@@ -290,84 +299,6 @@ public final class BlastAutoInteract {
         BlastAutoGoal.Task task = BlastAutoGoal.Task.LOCK;
         return BlastAutoPlay.taskAvailable(task, cell, distance) && (priority > bestPriority
                 || priority == bestPriority && BlastAutoPlay.preferTask(task, cell, distance, target, steps));
-    }
-
-    /** Recover the unchosen crystal vault chest after all crystal keys are spent. */
-    private static boolean demolishLastCrystalChest(Hero hero, boolean[] safe,
-                                                    int[] distances, int crystalKeys,
-                                                    SkeletonKey skeletonKey) {
-        Level level = Dungeon.level;
-        if (!(level instanceof RegularLevel) || Dungeon.branch != 0
-                || !BlastSettings.testAutoPlay()) return false;
-        boolean timed = BlastRemoteBomb.isTimedMode();
-        boolean hasRemote = hero.buff(BlastRemoteBomb.class) != null;
-        if (!BlastSettings.debugLog() && (crystalKeys != 0 || timed || !hasRemote)) return false;
-        CrystalVaultRoom room = (CrystalVaultRoom)
-                ((RegularLevel) level).room(CrystalVaultRoom.class);
-        if (room == null) return false;
-        Heap chest = null;
-        int remaining = 0;
-        for (Heap heap : level.heaps.valueList()) {
-            if (heap.type == Heap.Type.CRYSTAL_CHEST
-                    && room.inside(level.cellToPoint(heap.pos))) {
-                remaining++;
-                if (heap.seen || hero.fieldOfView[heap.pos]
-                        || level.visited[heap.pos] || level.mapped[heap.pos]) chest = heap;
-            }
-        }
-        if (chest == null) return false;
-        if (crystalKeys != 0) return crystalChestBlocked(chest.pos, "crystal-key-available");
-        if (chest.seen && skeletonKey != null && skeletonKey.blastCanOpen(hero, chest.pos)
-                && nearestStand(level, chest.pos, false, safe, distances) >= 0) return false;
-        if (remaining != 1) return crystalChestBlocked(chest.pos, "multiple-chests");
-        if (timed) return crystalChestBlocked(chest.pos, "timed-mode");
-        if (!hasRemote) return crystalChestBlocked(chest.pos, "no-remote-control");
-        BlastBombManiac maniac = BlastBombManiac.current();
-        if (maniac == null || maniac.remaining() == 0) {
-            return crystalChestBlocked(chest.pos, "no-bomb-charge");
-        }
-        Bomb bomb = maniac.bombAt(0);
-        boolean remote = BlastSettings.testRemoteThrow();
-        int best = -1;
-        int shortest = Integer.MAX_VALUE;
-        for (int cell = 0; cell < level.length(); cell++) {
-            if (!safe[cell] || distances[cell] == Integer.MAX_VALUE
-                    || distances[cell] >= shortest) continue;
-            int center = remote ? BlastBombTrajectory.throwPos(cell, chest.pos) : cell;
-            if (!level.insideMap(center) || !bomb.blastWarningCells(center)[chest.pos])
-                continue;
-            if (remote && center != chest.pos) continue;
-            best = cell;
-            shortest = distances[cell];
-        }
-        if (best < 0) {
-            return crystalChestBlocked(chest.pos, remote ? "no-throw-position" : "no-placement-position");
-        }
-        if (hero.rooted && best != hero.pos) return crystalChestBlocked(chest.pos, "rooted");
-        if (best != hero.pos) {
-            hero.curAction = new HeroAction.Move(
-                    BlastAutoPlay.firstStep(best, safe, distances));
-            return true;
-        }
-        boolean started = remote ? maniac.blastAutoDemolishChest(chest.pos)
-                : maniac.blastAutoDemolishChestNearby();
-        if (!started) return crystalChestBlocked(chest.pos, "bomb-action-rejected");
-        lastChestBlock = null;
-        BlastLog.debug("auto-crystal action=demolish chest=" + chest.pos);
-        if (!remote) hero.spendAndNext(1f);
-        return true;
-    }
-
-    private static boolean crystalChestBlocked(int cell, String reason) {
-        if (BlastSettings.debugLog()) {
-            String trace = "auto-crystal chest=" + cell + " blocked=" + reason;
-            if (lastChestLogLevel != Dungeon.level || !trace.equals(lastChestBlock)) {
-                lastChestLogLevel = Dungeon.level;
-                lastChestBlock = trace;
-                BlastLog.debug(trace);
-            }
-        }
-        return false;
     }
 
     /** Containers allow standing on their cell; doors require an adjacent cell. */
