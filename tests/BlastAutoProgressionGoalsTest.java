@@ -210,6 +210,47 @@ public final class BlastAutoProgressionGoalsTest {
                 "remaining traps do not prevent the native upward transition");
     }
 
+    private static void descentBeforeTrapClearance() {
+        Hero hero = reset();
+        Floor floor = new Floor(2, false);
+        place(hero, floor, DOOR);
+        hero.belongings.backpack.items.add(new AquaBrew());
+        int sideTrap = UP - 2 * WIDTH;
+        Level.set(UP - WIDTH, Terrain.EMPTY, floor);
+        Level.set(sideTrap, Terrain.TRAP, floor);
+        floor.traps.put(sideTrap, new ExplosiveTrap().set(sideTrap).reveal());
+
+        HeroAction step = decide(hero);
+        check(step instanceof HeroAction.Move && step.dst == DOOR + 1,
+                "a completed floor chooses the down stair before an off-route Aqua approach");
+        hero.pos = step.dst;
+        step = decide(hero);
+        check(step instanceof HeroAction.Move && step.dst == DOWN,
+                "the stair approach continues despite the unrelated trap");
+        hero.pos = DOWN;
+        step = decide(hero);
+        check(step instanceof HeroAction.LvlTransition && step.dst == DOWN,
+                "native descent does not require clearing the unrelated trap");
+    }
+
+    private static void incompleteDescentStillBlocked() {
+        Hero hero = reset();
+        Floor floor = new Floor(2, false);
+        place(hero, floor, START);
+        floor.visited[DOOR] = false;
+        hero.fieldOfView[DOOR] = false;
+        boolean[] safe = floor.passable.clone();
+        PathFinder.buildDistanceMap(hero.pos, safe);
+        check(BlastAutoClear.chooseAction(hero, safe, PathFinder.distance) == BlastAutoClear.Action.NONE,
+                "unexplored ordinary floor still blocks early descent");
+
+        floor.visited[DOOR] = true;
+        safe[DOOR] = false;
+        PathFinder.buildDistanceMap(hero.pos, safe);
+        check(BlastAutoClear.chooseAction(hero, safe, PathFinder.distance) == BlastAutoClear.Action.NONE,
+                "a physically blocked stair remains unavailable for obstacle recovery");
+    }
+
     public static void main(String[] args) {
         Game.version = "test";
         GameSettings.set((Preferences) Proxy.newProxyInstance(Preferences.class.getClassLoader(),
@@ -222,6 +263,8 @@ public final class BlastAutoProgressionGoalsTest {
         keysAndRevisit();
         optionalLoot();
         returnBeforeTrapClearance();
+        descentBeforeTrapClearance();
+        incompleteDescentStillBlocked();
         System.out.println("BlastAutoProgressionGoalsTest passed");
     }
 }
