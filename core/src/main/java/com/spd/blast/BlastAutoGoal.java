@@ -9,7 +9,7 @@ import java.util.function.BooleanSupplier;
 /** The destination of the current auto-clear task. */
 final class BlastAutoGoal {
     enum Kind { PICKUP, CHEST, FRONTIER, OBJECTIVE }
-    enum Task { LOCK, QUEST_NPC, CANDLE, OFFERING, ORE, VEIN, GUARDIAN, VAULT, REWARD, BRANCH, WELL, STAIRS, KEY_RETURN }
+    enum Task { LOCK, QUEST_NPC, CANDLE, OFFERING, ORE, VEIN, GUARDIAN, VAULT, REWARD, BRANCH, WELL, STAIRS, KEY_RETURN, AQUA }
 
     final Kind kind;
     final int cell;

@@ -5,7 +5,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
-import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
@@ -156,6 +155,7 @@ final class BlastAutoAqua {
                 if (distance < SAFE_THROW_DISTANCE || distance > THROW_RANGE
                         || !safe[stand] || distances[stand] == Integer.MAX_VALUE
                         || distances[stand] >= steps
+                         || !BlastAutoPlay.taskAvailable(BlastAutoGoal.Task.AQUA, stand, distances[stand])
                         || (hero.rooted && stand != hero.pos)
                         || new Ballistica(stand, center, Ballistica.PROJECTILE, true).collisionPos != center)
                     continue;
@@ -352,9 +352,13 @@ final class BlastAutoAqua {
             }
         }
         if (best == null) return Action.NONE;
+        int quantity = aqua.quantity();
+        BlastAutoGoal objective = BlastAutoGoal.objective(BlastAutoGoal.Task.AQUA, bestStand, 0,
+                () -> Dungeon.level == level && hero.belongings.getItem(AquaBrew.class) == aqua
+                        && aqua.quantity() == quantity);
         if (hero.pos != bestStand) {
-            hero.curAction = new HeroAction.Move(
-                    BlastAutoPlay.firstStep(bestStand, safe, distances));
+            if (!BlastAutoPlay.moveTask(hero, objective, bestStand, safe, distances))
+                return Action.NONE;
             BlastLog.debug("auto-aqua action=move landing=" + bestCenter
                     + " certain=" + best.certain + " possible=" + best.possible
                     + " unlocked=" + best.newlyReachable + " stand=" + bestStand);
@@ -364,6 +368,7 @@ final class BlastAutoAqua {
         BlastLog.debug("auto-aqua action=throw landing=" + bestCenter
                 + " certain=" + best.certain + " possible=" + best.possible
                 + " openedGoal=" + best.opensGoal + " unlocked=" + best.newlyReachable);
+        BlastAutoPlay.actOnTask(hero, objective);
         aqua.setCurrent(hero);
         aqua.cast(hero, bestCenter);
         return Action.THROW;
