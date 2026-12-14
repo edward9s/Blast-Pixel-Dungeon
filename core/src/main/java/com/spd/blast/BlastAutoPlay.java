@@ -1681,6 +1681,35 @@ public final class BlastAutoPlay {
             return roomAction == BlastAutoSpecialRooms.Action.USE;
         }
 
+        // After finite special-room work, advance a completed floor before optional
+        // trap clearance or demolition can repeatedly interrupt travel.
+        if (BlastSettings.autoClear() && safeToUseItem) {
+            boolean[] travelSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.TRAVEL);
+            int[] travelDistances = navigationDistances(hero.pos, safe, distances, travelSafe);
+            BlastAutoQuests.Action quest = BlastAutoQuests.chooseTravel(hero, travelSafe, travelDistances);
+            if (quest != BlastAutoQuests.Action.NONE) {
+                roaming.clearDestination();
+                debugDecision = "auto-quest-travel";
+                progress.intent(BlastAutoProgressGuard.Intent.TRAVEL);
+                return quest == BlastAutoQuests.Action.USE;
+            }
+            // A temporary cycle exclusion must not make a floor look exhausted.
+            BlastAutoClear.Action clearAction = !progress.cycleActive(hero.pos)
+                    ? BlastAutoClear.chooseAction(hero, travelSafe, travelDistances)
+                    : BlastAutoClear.Action.NONE;
+            // Keep the current patrol route while the next required trade is blocked.
+            if (clearAction != BlastAutoClear.Action.NONE && clearAction != BlastAutoClear.Action.SHOP_BLOCKED) {
+                roaming.clearDestination();
+                debugDecision = clearAction == BlastAutoClear.Action.FALL ? "auto-clear-fall" : "auto-clear";
+                progress.intent(BlastAutoProgressGuard.Intent.TRAVEL);
+                if (clearAction == BlastAutoClear.Action.SHOP) {
+                    debugDecision = "auto-clear-shop";
+                    return hero.curAction == null;
+                }
+                return clearAction == BlastAutoClear.Action.FALL;
+            }
+        }
+
         // Clear reachable traps using the same ROAM navigation as the special-room check.
         BlastPerformance.phase("trap");
         debugDecision = "trap";
@@ -1720,35 +1749,6 @@ public final class BlastAutoPlay {
                 progress.intent(BlastAutoProgressGuard.Intent.ROAM);
             }
             return barricadeAction == BlastAutoBarricade.Action.DETONATE;
-        }
-
-        // Complete finite exploration tasks before progressing, but do not
-        // allow renewable farming to keep a completed floor occupied forever.
-        if (BlastSettings.autoClear() && safeToUseItem) {
-            boolean[] travelSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.TRAVEL);
-            int[] travelDistances = navigationDistances(hero.pos, safe, distances, travelSafe);
-            BlastAutoQuests.Action quest = BlastAutoQuests.chooseTravel(hero, travelSafe, travelDistances);
-            if (quest != BlastAutoQuests.Action.NONE) {
-                roaming.clearDestination();
-                debugDecision = "auto-quest-travel";
-                progress.intent(BlastAutoProgressGuard.Intent.TRAVEL);
-                return quest == BlastAutoQuests.Action.USE;
-            }
-            // A temporary cycle exclusion must not make a floor look exhausted.
-            BlastAutoClear.Action clearAction = !progress.cycleActive(hero.pos)
-                    ? BlastAutoClear.chooseAction(hero, travelSafe, travelDistances)
-                    : BlastAutoClear.Action.NONE;
-            // Keep the current patrol route while the next required trade is blocked.
-            if (clearAction != BlastAutoClear.Action.NONE && clearAction != BlastAutoClear.Action.SHOP_BLOCKED) {
-                roaming.clearDestination();
-                debugDecision = clearAction == BlastAutoClear.Action.FALL ? "auto-clear-fall" : "auto-clear";
-                progress.intent(BlastAutoProgressGuard.Intent.TRAVEL);
-                if (clearAction == BlastAutoClear.Action.SHOP) {
-                    debugDecision = "auto-clear-shop";
-                    return hero.curAction == null;
-                }
-                return clearAction == BlastAutoClear.Action.FALL;
-            }
         }
 
         // Only planting new grass depends on the separate farming setting.
