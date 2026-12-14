@@ -7,6 +7,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SkeletonKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.CrystalKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey;
@@ -40,11 +41,19 @@ public final class BlastAutoInteractTest {
         if (expected != actual) throw new AssertionError(label);
     }
 
+    private static boolean autoPlay = true;
+    private static boolean demolition;
+    private static boolean bombproof;
+
     private static void doorEntry() {
         Game.version = "test";
         GameSettings.set((Preferences) Proxy.newProxyInstance(Preferences.class.getClassLoader(),
                 new Class<?>[]{Preferences.class}, (proxy, method, args) -> {
-                    if (method.getName().equals("getBoolean") && "blast_test_auto_play".equals(args[0])) return true;
+                    if (method.getName().equals("getBoolean")) {
+                        if ("blast_test_auto_play".equals(args[0])) return autoPlay;
+                        if ("blast_test_demolition".equals(args[0])) return demolition;
+                        if ("blast_test_indestructible".equals(args[0])) return bombproof;
+                    }
                     if (method.getName().startsWith("get") && args.length == 2) return args[1];
                     throw new AssertionError("Unexpected preference operation " + method.getName());
                 }));
@@ -158,6 +167,50 @@ public final class BlastAutoInteractTest {
         check(false, BlastAutoArtifacts.canRaiseKeyWall(floor, hero.pos, 1, safe, door),
                 "the edge of a wall must avoid characters");
         Actor.remove(occupant);
+
+        Notes.reset();
+        hero.belongings.artifact = null;
+        hero.curAction = null;
+        floor.map[door] = Terrain.EMPTY;
+        Heap crystal = new Heap();
+        crystal.pos = door;
+        crystal.type = Heap.Type.CRYSTAL_CHEST;
+        crystal.seen = true;
+        crystal.items.add(new Gold());
+        floor.heaps.put(door, crystal);
+        for (boolean unstoppable : new boolean[]{false, true}) {
+            for (boolean immune : new boolean[]{false, true}) {
+                demolition = unstoppable;
+                bombproof = immune;
+                autoPlay = false;
+                check(false, BlastAutoInteract.canOpenWithoutCrystalKey(hero, crystal),
+                        "manual opening never receives the crystal exception");
+                autoPlay = true;
+                check(true, BlastAutoInteract.canOpenWithoutCrystalKey(hero, crystal),
+                        "active auto-play can open the chest regardless of bomb settings");
+            }
+        }
+        demolition = false;
+        bombproof = false;
+        Notes.add(new CrystalKey(Dungeon.depth));
+        check(false, BlastAutoInteract.canOpenWithoutCrystalKey(hero, crystal),
+                "held key must be spent normally first");
+        Notes.reset();
+        Heap undiscovered = new Heap();
+        undiscovered.pos = hero.pos + floor.width();
+        undiscovered.items.add(new CrystalKey(Dungeon.depth));
+        floor.heaps.put(undiscovered.pos, undiscovered);
+        check(false, BlastAutoInteract.canOpenWithoutCrystalKey(hero, crystal),
+                "even unseen floor keys take precedence");
+        floor.heaps.remove(undiscovered.pos);
+        check(true, BlastAutoInteract.chooseAction(hero, safe, distances)
+                        && hero.curAction instanceof HeroAction.OpenChest && hero.curAction.dst == door,
+                "keyless chest uses native opening action");
+        crystal.type = Heap.Type.LOCKED_CHEST;
+        check(false, BlastAutoInteract.canOpenWithoutCrystalKey(hero, crystal),
+                "golden chest never receives crystal exception");
+        demolition = false;
+        bombproof = false;
     }
 
     public static void main(String[] args) {

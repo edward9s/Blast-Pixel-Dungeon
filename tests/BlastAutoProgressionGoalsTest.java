@@ -140,9 +140,13 @@ public final class BlastAutoProgressionGoalsTest {
         check(floor.map[DOOR] == Terrain.DOOR && !BlastAutoKeys.pending(floor),
                 "native opening consumes the key and releases descent");
 
+        Notes.add(new IronKey(4));
+        check(!BlastAutoKeys.pending(floor), "a key with no remaining lock does not block descent");
+        check(Notes.keyCount(new IronKey(4)) == 1, "orphan key remains in the journal");
         Notes.add(new IronKey(3));
         Floor revisiting = new Floor(5, false);
         place(hero, revisiting, START);
+        check(BlastAutoKeys.returnDepth() == 3, "orphan on floor four does not cause repeated revisits");
         step = decide(hero);
         check(step instanceof HeroAction.Move && step.dst == UP,
                 "the new floor chooses its own up stair for the outstanding key");

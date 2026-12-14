@@ -564,11 +564,14 @@ cages, barrels, and bone piles), and statues as hit endpoints in bomb warnings
 while Unstoppable is enabled. Statues are then destroyed regardless of their saved durability.
 These newly supported solid obstacles still
 block blast rays behind them and are changed to EMPTY only after the full linked
-explosion, including subtype effects, finishes. For destructive bombs, locked and
-crystal chests are converted to ordinary chests immediately before the native
-`Heap.explode()` call. The native method opens them and preserves their contents
-for that blast; later blasts, including linked explosions, can damage those
-items as usual. Effect-only bombs keep their native item/container behavior.
+explosion, including subtype effects, finishes. Locked and crystal chests
+retain native explosion protection. With active Auto play (independent of Unstoppable and Bombproof),
+a discovered crystal chest can be opened through the native chest action without
+a key only when no current-floor crystal key is held or remains in any non-shop
+heap on the floor. Native keys take priority, and manual opening is unchanged.
+Auto clear ignores held keys whose corresponding locks no longer exist; these
+keys remain in the journal and their lack of a lock is saved to prevent repeated
+backtracking.
 There is no additional item destruction or protection beyond keys. With the
 test enabled, destructive bombs remove reached `Key` items, including entire
 stacks and keys inside containers, before the normal explosion.
