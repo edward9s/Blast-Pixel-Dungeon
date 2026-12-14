@@ -1640,6 +1640,19 @@ public final class BlastAutoPlay {
             }
         }
 
+        // Return travel takes precedence over optional harvesting and trap clearance.
+        // If no safe stair action is available, retain the normal obstacle recovery below.
+        if (safeToUseItem && BlastSettings.autoClear() && BlastAutoClear.returning(hero)) {
+            boolean[] travelSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.TRAVEL);
+            int[] travelDistances = navigationDistances(hero.pos, safe, distances, travelSafe);
+            if (BlastAutoClear.chooseAction(hero, travelSafe, travelDistances) == BlastAutoClear.Action.MOVE) {
+                roaming.clearDestination();
+                debugDecision = "auto-clear-return";
+                progress.intent(BlastAutoProgressGuard.Intent.TRAVEL);
+                return false;
+            }
+        }
+
         // Harvesting belongs to ordinary auto-play even when auto-farming is disabled.
         idleSafe = progress.safeFor(safe, hero.pos, BlastAutoProgressGuard.Intent.HARVEST);
         idleDistances = navigationDistances(hero.pos, safe, distances, idleSafe);
