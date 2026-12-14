@@ -68,12 +68,12 @@ public final class BlastAutoInteract {
         }
     }
 
-    /** Unstoppable grants this only to active auto-play, after all floor crystal keys are used. */
+    /** Active auto-play may open crystal chests after all floor crystal keys are used. */
     public static boolean canOpenWithoutCrystalKey(Hero hero, Heap heap) {
         return hero == Dungeon.hero && Dungeon.branch == 0 && Dungeon.level != null
                 && heap != null && heap.type == Heap.Type.CRYSTAL_CHEST
                 && Dungeon.level.heaps.get(heap.pos) == heap && heap.seen
-                && BlastSettings.testDemolition() && BlastSettings.testAutoPlay()
+                && BlastSettings.testAutoPlay()
                 && !BlastAutoPlay.isPaused() && !BlastAutoPlay.manualActionActive(hero)
                 && !hero.belongings.lostInventory()
                 && Notes.keyCount(new CrystalKey(Dungeon.depth)) == 0

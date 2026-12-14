@@ -565,7 +565,7 @@ while Unstoppable is enabled. Statues are then destroyed regardless of their sav
 These newly supported solid obstacles still
 block blast rays behind them and are changed to EMPTY only after the full linked
 explosion, including subtype effects, finishes. Locked and crystal chests
-retain native explosion protection. With both Unstoppable and active Auto play,
+retain native explosion protection. With active Auto play (independent of Unstoppable and Bombproof),
 a discovered crystal chest can be opened through the native chest action without
 a key only when no current-floor crystal key is held or remains in any non-shop
 heap on the floor. Native keys take priority, and manual opening is unchanged.

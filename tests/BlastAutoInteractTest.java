@@ -41,6 +41,7 @@ public final class BlastAutoInteractTest {
         if (expected != actual) throw new AssertionError(label);
     }
 
+    private static boolean autoPlay = true;
     private static boolean demolition;
     private static boolean bombproof;
 
@@ -49,7 +50,7 @@ public final class BlastAutoInteractTest {
         GameSettings.set((Preferences) Proxy.newProxyInstance(Preferences.class.getClassLoader(),
                 new Class<?>[]{Preferences.class}, (proxy, method, args) -> {
                     if (method.getName().equals("getBoolean")) {
-                        if ("blast_test_auto_play".equals(args[0])) return true;
+                        if ("blast_test_auto_play".equals(args[0])) return autoPlay;
                         if ("blast_test_demolition".equals(args[0])) return demolition;
                         if ("blast_test_indestructible".equals(args[0])) return bombproof;
                     }
@@ -177,12 +178,20 @@ public final class BlastAutoInteractTest {
         crystal.seen = true;
         crystal.items.add(new Gold());
         floor.heaps.put(door, crystal);
-        bombproof = true;
-        check(false, BlastAutoInteract.canOpenWithoutCrystalKey(hero, crystal),
-                "Bombproof alone grants no keyless chest opening");
-        demolition = true;
-        check(true, BlastAutoInteract.canOpenWithoutCrystalKey(hero, crystal),
-                "Unstoppable allows keyless crystal chest");
+        for (boolean unstoppable : new boolean[]{false, true}) {
+            for (boolean immune : new boolean[]{false, true}) {
+                demolition = unstoppable;
+                bombproof = immune;
+                autoPlay = false;
+                check(false, BlastAutoInteract.canOpenWithoutCrystalKey(hero, crystal),
+                        "manual opening never receives the crystal exception");
+                autoPlay = true;
+                check(true, BlastAutoInteract.canOpenWithoutCrystalKey(hero, crystal),
+                        "active auto-play can open the chest regardless of bomb settings");
+            }
+        }
+        demolition = false;
+        bombproof = false;
         Notes.add(new CrystalKey(Dungeon.depth));
         check(false, BlastAutoInteract.canOpenWithoutCrystalKey(hero, crystal),
                 "held key must be spent normally first");
