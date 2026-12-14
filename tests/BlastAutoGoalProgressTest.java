@@ -94,6 +94,24 @@ public final class BlastAutoGoalProgressTest {
                 "verified approach resumes after the window");
     }
 
+    private void aquaApproach() {
+        BlastAutoGoalProgress progress = new BlastAutoGoalProgress();
+        BlastAutoGoal goal = BlastAutoGoal.objective(BlastAutoGoal.Task.AQUA, TARGET, 0, () -> true);
+        for (int attempt = 0; attempt < 8; attempt++) {
+            check(progress.move(goal, START, START + 1, 4, safe, distances),
+                    "Aqua approach uses the ordinary movement retry budget");
+            progress.observe(START);
+        }
+        check(!progress.move(goal, START, START + 1, 4, safe, distances),
+                "stalled Aqua approach yields to other tasks");
+        check(progress.deferred(BlastAutoGoal.key(BlastAutoGoal.Task.AQUA, TARGET)),
+                "the stalled throwing stand is deferred");
+        progress.refresh(START, safe, distances);
+        check(progress.deferred(goal.key()), "unchanged route does not reopen the stand");
+        progress.completed("item-collected");
+        check(!progress.deferred(goal.key()), "completed work permits retrying the approach");
+    }
+
     public static void main(String[] args) {
         GameSettings.set((Preferences) Proxy.newProxyInstance(Preferences.class.getClassLoader(),
                 new Class<?>[]{Preferences.class}, (proxy, method, values) -> values[1]));
@@ -105,6 +123,7 @@ public final class BlastAutoGoalProgressTest {
         test.detour();
         test.blockedRoute();
         test.failedMoveAndWindow();
+        test.aquaApproach();
         System.out.println("BlastAutoGoalProgressTest passed");
     }
 }
