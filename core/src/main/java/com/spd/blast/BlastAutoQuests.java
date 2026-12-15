@@ -114,14 +114,14 @@ public final class BlastAutoQuests {
         return BlastAutoPlay.moveTask(hero, objective, stand, safe, distances) ? Action.MOVE : Action.NONE;
     }
 
-    /** High-damage direct or area attack wands take precedence over utility wands. */
+    /** High-damage wands first, then other attack wands, with magic missile last among attack wands. */
     static int wandPriority(Wand wand) {
         if (wand instanceof WandOfLightning || wand instanceof WandOfDisintegration
                 || wand instanceof WandOfFireblast || wand instanceof WandOfFrost
-                || wand instanceof WandOfCorrosion) return 3;
-        if (wand instanceof WandOfMagicMissile || wand instanceof WandOfBlastWave
-                || wand instanceof WandOfPrismaticLight || wand instanceof WandOfLivingEarth
-                || wand instanceof WandOfWarding) return 2;
+                || wand instanceof WandOfCorrosion) return 4;
+        if (wand instanceof WandOfBlastWave || wand instanceof WandOfPrismaticLight
+                || wand instanceof WandOfLivingEarth || wand instanceof WandOfWarding) return 3;
+        if (wand instanceof WandOfMagicMissile) return 2;
         return BlastAutoCombat.supportsWand(wand) ? 1 : 0;
     }
 

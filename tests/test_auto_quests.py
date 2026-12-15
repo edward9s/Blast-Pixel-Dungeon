@@ -30,6 +30,18 @@ class AutoQuestTests(unittest.TestCase):
         self.assertIn("grantReward(", PATCH)
         self.assertIn("reward.doPickUp( Dungeon.hero )", PATCH)
 
+    def test_magic_missile_last_among_attack_wands(self):
+        priority = QUESTS.split("static int wandPriority(Wand wand)", 1)[1].split(
+            "public static Wand wandReward", 1)[0]
+        self.assertIn("wand instanceof WandOfCorrosion) return 4;", priority)
+        self.assertIn("wand instanceof WandOfBlastWave || wand instanceof WandOfPrismaticLight\n"
+                      "                || wand instanceof WandOfLivingEarth || wand instanceof WandOfWarding) return 3;", priority)
+        self.assertIn("if (wand instanceof WandOfMagicMissile) return 2;", priority)
+        self.assertEqual(1, priority.count("WandOfMagicMissile"))
+        self.assertIn("return BlastAutoCombat.supportsWand(wand) ? 1 : 0;", priority)
+        self.assertLess(QUESTS.index("if (a != b) return a > b ? first : second;"),
+                        QUESTS.index("return first.trueLevel() >= second.trueLevel() ? first : second;"))
+
     def test_mining_uses_native_completion(self):
         mining = (JAVA / "BlastAutoBlacksmith.java").read_text(encoding="utf-8")
         finish = QUESTS.split("public static boolean miningFinished(Hero hero)", 1)[1].split(
