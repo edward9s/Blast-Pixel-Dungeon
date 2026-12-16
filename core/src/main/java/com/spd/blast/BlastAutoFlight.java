@@ -13,6 +13,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretChestChasmRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.TrapsRoom;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.PathFinder;
 
@@ -37,6 +38,11 @@ public final class BlastAutoFlight {
 
     static boolean[] flightMap(Hero hero, boolean[] safe, Blob[] hazards, boolean[] barriers,
                                SecretChestChasmRoom room) {
+        return flightMap(hero, safe, hazards, barriers, room, null);
+    }
+
+    private static boolean[] flightMap(Hero hero, boolean[] safe, Blob[] hazards, boolean[] barriers,
+                                       SecretChestChasmRoom room, TrapsRoom trapsRoom) {
         Level level = Dungeon.level;
         boolean[] flight = safe.clone();
         boolean[] electricity = BlastAutoEnvironment.electricityDanger(level, hazards);
@@ -46,10 +52,16 @@ public final class BlastAutoFlight {
                     && !level.pit[cell]
                     && (level.passable[cell] || level.avoid[cell])) continue;
             flight[cell] = false;
+            // A discovered trap puzzle may contain unseen chasm and its isolated landing.
+            // Only its strict interior is eligible; ordinary unknown terrain stays excluded.
+            int x = cell % level.width(), y = cell / level.width();
+            boolean trapInterior = trapsRoom != null && x > trapsRoom.left && x < trapsRoom.right
+                    && y > trapsRoom.top && y < trapsRoom.bottom;
+            boolean crossingTerrain = BlastAutoSpecialRooms.flightTerrain(level.map[cell]);
             if (!level.insideMap(cell) || level.solid[cell]
-                    || !(BlastAutoSpecialRooms.knownCell(level, hero, cell)
-                        || BlastAutoChasmRoom.flightTile(level, room, cell))
-                    || !BlastAutoSpecialRooms.flightTerrain(level.map[cell])
+                    || !(crossingTerrain && (BlastAutoSpecialRooms.knownCell(level, hero, cell)
+                        || BlastAutoChasmRoom.flightTile(level, room, cell) || trapInterior)
+                        || trapInterior && ground(level, cell))
                     || barriers[cell] || (electricity != null && electricity[cell])
                     || BlastAutoEnvironment.hazardousAt(cell, hazards)
                     || BlastAutoPlay.attackWarningAt(cell)
@@ -79,20 +91,44 @@ public final class BlastAutoFlight {
     }
 
     private static boolean begin(Hero hero, int goal, boolean[] flight, int[] distances) {
-        return begin(hero, goal, flight, distances, false);
+        return begin(hero, goal, flight, distances, false, false);
     }
 
     static boolean startChasm(Hero hero, int goal, boolean[] flight, int[] distances) {
-        return begin(hero, goal, flight, distances, true);
+        return begin(hero, goal, flight, distances, true, false);
     }
 
-    private static boolean begin(Hero hero, int goal, boolean[] flight, int[] distances, boolean chasm) {
+    /** Approach a discovered trap room normally, then cross to its safe landing for free. */
+    static boolean startTrapRoom(Hero hero, TrapsRoom room, int goal, boolean[] safe,
+                                 int[] walking, Blob[] hazards, boolean[] barriers) {
+        Level level = Dungeon.level;
+        if (!available(hero) || !BlastAutoSpecialRooms.knownEntrance(level, hero, room)
+                || walking[goal] != Integer.MAX_VALUE) return false;
+        int entrance = level.pointToCell(room.entrance());
+        boolean inside = room.inside(level.cellToPoint(hero.pos));
+        if (!inside && (!safe[entrance] || walking[entrance] == Integer.MAX_VALUE)) return false;
+        boolean[] flight = flightMap(hero, safe, hazards, barriers, null, room);
+        if (!landing(level, flight, goal) || !landing(level, flight, entrance)) return false;
+        int origin = inside ? hero.pos : entrance;
+        PathFinder.buildDistanceMap(origin, flight);
+        int[] distances = PathFinder.distance.clone();
+        if (distances[goal] == Integer.MAX_VALUE || distances[entrance] == Integer.MAX_VALUE) return false;
+        if (hero.pos != origin) {
+            return BlastAutoSpecialRooms.approachEntrance(hero, goal, origin, safe, walking)
+                    == BlastAutoSpecialRooms.Action.MOVE;
+        }
+        return begin(hero, goal, flight, distances, false, true);
+    }
+
+    private static boolean begin(Hero hero, int goal, boolean[] flight, int[] distances,
+                                 boolean chasm, boolean trapRoom) {
         if (goal < 0 || distances[goal] == Integer.MAX_VALUE || distances[goal] == 0) return false;
         Crossing crossing = Buff.affect(hero, Crossing.class);
         crossing.goal = goal;
         crossing.depth = Dungeon.depth;
         crossing.branch = Dungeon.branch;
         crossing.chasm = chasm;
+        crossing.trapRoom = trapRoom;
         Buff.prolong(hero, Levitation.class, Levitation.DURATION);
         BlastLog.debug("auto-flight start from=" + hero.pos + " goal=" + goal);
         hero.curAction = new HeroAction.Move(BlastAutoPlay.firstStep(goal, flight, distances));
@@ -171,17 +207,27 @@ public final class BlastAutoFlight {
         boolean onGround = ground(level, hero.pos);
         if (onGround && (hero.pos == crossing.goal || !crossing.sameLevel()
                 || !BlastSettings.autoClear())) {
+            boolean trapRoom = crossing.trapRoom;
             crossing.finish();
+            if (trapRoom) {
+                // The caller's safe map was built while floating. Rebuild it before looting.
+                hero.spendAndNext(Actor.TICK);
+                return BlastAutoSpecialRooms.Action.USE;
+            }
             return BlastAutoSpecialRooms.Action.NONE;
         }
 
         SecretChestChasmRoom room = crossing.chasm && crossing.sameLevel()
                 ? BlastAutoChasmRoom.knownRoom(level, hero) : null;
-        boolean[] flight = flightMap(hero, safe, hazards, barriers, room);
+        TrapsRoom trapsRoom = crossing.trapRoom && crossing.sameLevel() && level instanceof RegularLevel
+                ? (TrapsRoom) ((RegularLevel) level).room(TrapsRoom.class) : null;
+        if (!BlastAutoSpecialRooms.knownEntrance(level, hero, trapsRoom)) trapsRoom = null;
+        boolean[] flight = flightMap(hero, safe, hazards, barriers, room, trapsRoom);
+        boolean[] landings = trapsRoom == null ? safe : flight;
         int[] distances = reach(hero, flight);
         int goal = crossing.goal;
         if (!crossing.sameLevel() || goal < 0 || goal >= safe.length
-                || !landing(level, safe, goal) || distances[goal] == Integer.MAX_VALUE) {
+                || !landing(level, landings, goal) || distances[goal] == Integer.MAX_VALUE) {
             if (onGround) {
                 crossing.finish();
                 return BlastAutoSpecialRooms.Action.NONE;
@@ -189,7 +235,7 @@ public final class BlastAutoFlight {
             goal = -1;
             int shortest = Integer.MAX_VALUE;
             for (int cell = 0; cell < safe.length; cell++) {
-                if (landing(level, safe, cell) && distances[cell] < shortest) {
+                if (landing(level, landings, cell) && distances[cell] < shortest) {
                     goal = cell;
                     shortest = distances[cell];
                 }
@@ -214,6 +260,7 @@ public final class BlastAutoFlight {
         private int depth = -1;
         private int branch = -1;
         private boolean chasm;
+        private boolean trapRoom;
 
         private boolean sameLevel() {
             return depth == Dungeon.depth && branch == Dungeon.branch;
@@ -249,6 +296,7 @@ public final class BlastAutoFlight {
             bundle.put("depth", depth);
             bundle.put("branch", branch);
             bundle.put("chasm", chasm);
+            bundle.put("trapRoom", trapRoom);
         }
 
         @Override
@@ -258,6 +306,7 @@ public final class BlastAutoFlight {
             depth = bundle.getInt("depth");
             branch = bundle.getInt("branch");
             chasm = bundle.getBoolean("chasm");
+            trapRoom = bundle.getBoolean("trapRoom");
         }
     }
 }
