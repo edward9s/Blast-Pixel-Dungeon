@@ -51,6 +51,7 @@ python "$patches/patch_auto_mystery_meat.py" "$root/items/food/MysteryMeat.java"
 python "$patches/patch_auto_alchemists_toolkit.py" "$root/items/artifacts/AlchemistsToolkit.java"
 python "$patches/patch_auto_trinkets.py" "$root/items/trinkets/TrinketCatalyst.java"
 python "$patches/patch_auto_artifacts.py" "$root"
+python "$patches/patch_auto_divination.py" "$root/items/scrolls/exotic/ScrollOfDivination.java"
 python "$patches/patch_auto_clear_gear.py" "$root/items/scrolls/InventoryScroll.java" \
     "$root/items/scrolls/ScrollOfRemoveCurse.java" "$root/items/KindofMisc.java"
 python "$patches/patch_blacksmith_favor.py" "$root"

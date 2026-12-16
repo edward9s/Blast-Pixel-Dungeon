@@ -1389,6 +1389,11 @@ public final class BlastAutoPlay {
                 return quest == BlastAutoQuests.Action.USE;
             }
         }
+        BlastPerformance.phase("divination");
+        debugDecision = "divination";
+        if (safeToUseItem && safe[hero.pos]
+                && BlastAutoAlchemy.divineIfPossible(hero, BlastSettings.autoClear())) return true;
+
         BlastPerformance.phase("artifact-feed");
         debugDecision = "artifact-feed";
         if (safeToUseItem && BlastAutoArtifacts.feed(hero)) return true;

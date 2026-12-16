@@ -189,7 +189,8 @@ final class BlastAutoArtifacts {
         if (spellbook != null && spellbook.isEquipped(hero)) {
             List<Scroll> scrolls = hero.belongings.getAllItems(Scroll.class);
             for (Scroll scroll : scrolls) {
-                if (scroll.quantity() <= 0 || scroll instanceof ScrollOfUpgrade) continue;
+                if (scroll.quantity() <= 0 || scroll instanceof ScrollOfUpgrade
+                        || BlastAutoAlchemy.reserveForDivination(hero, scroll)) continue;
                 if (spellbook.blastFeed(hero, scroll)) return true;
             }
         }

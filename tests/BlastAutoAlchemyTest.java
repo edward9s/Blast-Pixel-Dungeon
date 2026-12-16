@@ -25,8 +25,13 @@ import com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Pasty;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.SmallRation;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.StewedMeat;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfEnergy;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfWealth;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfDivination;
+import com.watabou.utils.Reflection;
 import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -270,6 +275,64 @@ public final class BlastAutoAlchemyTest {
         }
     }
 
+    private static void divinationPriority() {
+        Actor.clear();
+        Potion.initColors();
+        Scroll.initLabels();
+        Ring.initGems();
+        Statistics.itemsCrafted = 0;
+        Hero hero = Dungeon.hero = new Hero();
+        SewerLevel level = new SewerLevel() {
+            {
+                setSize(7, 7);
+                mobs = new HashSet<>();
+                heaps = new SparseArray<>();
+            }
+        };
+        Dungeon.level = level;
+        hero.pos = 24;
+        hero.fieldOfView = level.heroFOV;
+        Dungeon.quickslot.reset();
+        ScrollOfIdentify identify = new ScrollOfIdentify();
+        identify.quantity(2);
+        hero.belongings.backpack.items.add(identify);
+        Dungeon.energy = 6;
+
+        check(BlastAutoAlchemy.hasUnknownTypes(), "Unknown types need not be in the backpack");
+        check(!BlastAutoAlchemy.divineIfPossible(hero, false)
+                        && identify.quantity() == 2 && Dungeon.energy == 6,
+                "No alchemy source leaves the scroll and energy intact");
+
+        level.map[hero.pos] = Terrain.ALCHEMY;
+        level.visited[hero.pos] = true;
+        Dungeon.energy = 5;
+        check(!BlastAutoAlchemy.divineIfPossible(hero, false)
+                        && !BlastAutoAlchemy.brewIfPossible(hero, true, false)
+                        && BlastAutoAlchemy.reserveForDivination(hero, identify)
+                        && identify.quantity() == 2 && Dungeon.energy == 5,
+                "Insufficient energy must not compress the reserved scroll");
+
+        Dungeon.energy = 6;
+        check(BlastAutoAlchemy.divineIfPossible(hero, false)
+                        && identify.quantity() == 1 && Dungeon.energy == 0
+                        && hero.belongings.getItem(ScrollOfDivination.class) != null
+                        && Statistics.itemsCrafted == 1,
+                "Craft exactly one native divination before ordinary scroll compression");
+
+        for (Class<? extends Potion> type : new HashSet<>(Potion.getUnknown()))
+            Reflection.newInstance(type).setKnown();
+        for (Class<? extends Scroll> type : new HashSet<>(Scroll.getUnknown()))
+            Reflection.newInstance(type).setKnown();
+        check(BlastAutoAlchemy.hasUnknownTypes(), "Unknown ring types alone still justify divination");
+        for (Class<? extends Ring> type : new HashSet<>(Ring.getUnknown()))
+            Reflection.newInstance(type).setKnown();
+        check(!BlastAutoAlchemy.hasUnknownTypes()
+                        && !BlastAutoAlchemy.reserveForDivination(hero, identify)
+                        && !BlastAutoAlchemy.divineIfPossible(hero, false)
+                        && identify.quantity() == 1,
+                "All types known: do not craft or read another divination");
+    }
+
     public static void main(String[] args) {
         knownPotDiscovery();
         toolkitEnergyPolicy();
@@ -314,6 +377,7 @@ public final class BlastAutoAlchemyTest {
 
         maxedToolkitOnDemand();
         brewAquaFromUnknownLevitation();
+        divinationPriority();
         System.out.println("BlastAutoAlchemyTest passed");
     }
 }
