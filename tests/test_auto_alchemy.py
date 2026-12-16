@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from integration.shattered.patches.patch_auto_alchemists_toolkit import patch as patch_toolkit
+from integration.shattered.patches.patch_auto_divination import patch as patch_divination
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,6 +36,32 @@ class AutoAlchemyTests(unittest.TestCase):
                         source.index("BlastAutoPickup.chooseAction("))
         alchemy = ALCHEMY.read_text(encoding="utf-8")
         self.assertIn("!safeHere || BlastAutoPlay.hasVisibleEnemy(hero)", alchemy)
+
+    def test_divination_priority_and_native_window(self):
+        auto = AUTO.read_text(encoding="utf-8")
+        self.assertLess(auto.index("BlastAutoAlchemy.divineIfPossible("),
+                        auto.index("BlastAutoArtifacts.feed("))
+        self.assertLess(auto.index("BlastAutoAlchemy.divineIfPossible("),
+                        auto.index("BlastAutoAlchemy.brewIfPossible("))
+        source = ALCHEMY.read_text(encoding="utf-8")
+        self.assertIn("!Potion.allKnown() || !Scroll.allKnown() || !Ring.allKnown()", source)
+        self.assertIn("new ExoticScroll.ScrollToExotic()", source)
+        self.assertIn("item instanceof ScrollOfIdentify && hasUnknownTypes()", source)
+        fixture = ("class ScrollOfDivination {\n"
+                   "\t@Override\n\tpublic void doRead() {\n"
+                   "\t\t} else {\n\t\t\tGameScene.show(new WndDivination(IDed));\n"
+                   "\t}\n}\n")
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "ScrollOfDivination.java"
+            path.write_text(fixture, encoding="utf-8")
+            patch_divination(path)
+            patched = path.read_text(encoding="utf-8")
+            self.assertIn("execute(hero, AC_READ);", patched)
+            self.assertIn("else if (!blastAutomaticRead)", patched)
+            self.assertIn("finally {", patched)
+            self.assertIn("blastAutomaticRead = false;", patched)
+            with self.assertRaises(SystemExit):
+                patch_divination(path)
 
     def test_recipe_and_inventory_integrity(self):
         source = ALCHEMY.read_text(encoding="utf-8")
