@@ -56,6 +56,20 @@ final class BlastAutoSentryRoom {
         return false;
     }
 
+    /** Red floors of a completed puzzle are not required exploration. */
+    static boolean[] explorationExemptions(Hero hero, Level level, boolean[] exempt) {
+        SentryRoom room = knownRoom(level, hero);
+        if (!BlastAutoSpecialRooms.knownEntrance(level, hero, room)
+                || room.inside(level.cellToPoint(hero.pos))
+                || !activeSentry(level, room)) return exempt;
+        for (Heap heap : level.heaps.valueList()) {
+            if (room.inside(level.cellToPoint(heap.pos))) return exempt;
+        }
+        if (exempt == null) exempt = new boolean[level.length()];
+        BlastAutoEnvironment.markSentryFloors(level.map, level.width(), room, exempt);
+        return exempt;
+    }
+
     private static Heap chest(Level level, SentryRoom room) {
         // The entrance is known; short vision can still hide the unopened chest.
         for (Heap heap : level.heaps.valueList())
