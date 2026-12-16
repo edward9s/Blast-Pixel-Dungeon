@@ -846,8 +846,16 @@ final class BlastAutoEquipment {
     }
 
     private static boolean equipBetterWeapon(Hero hero) {
-        // Battlemage staff melee effects require the player's chosen weapon to stay equipped.
-        if (hero.subClass == HeroSubClass.BATTLEMAGE) return false;
+        if (hero.subClass == HeroSubClass.BATTLEMAGE) {
+            // Ordinary auto-play preserves manual choices; auto-clear uses only the staff.
+            KindOfWeapon current = hero.belongings.weapon();
+            if (!BlastSettings.autoClear() || current instanceof MagesStaff
+                    || (current != null && isCursed(current))) return false;
+            for (MagesStaff staff : hero.belongings.getAllItems(MagesStaff.class)) {
+                if (canEquip(hero, staff)) return equipWeapon(hero, staff);
+            }
+            return false;
+        }
         RingOfForce force = equippedForce(hero);
         if (force != null && force.combinedBonus(hero) > 0) return equipForceWeapon(hero, force);
         KindOfWeapon current = hero.belongings.weapon();
