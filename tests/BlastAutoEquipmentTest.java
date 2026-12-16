@@ -252,6 +252,8 @@ public final class BlastAutoEquipmentTest {
         check(!BlastAutoEquipment.preferBrawlerStance(false, 100, 110)
                         && BlastAutoEquipment.preferBrawlerStance(true, 100, 110)
                         && BlastAutoEquipment.preferBrawlerStance(false, 100, 120)
+                        && BlastAutoEquipment.preferBrawlerStance(true, 104, 100)
+                        && !BlastAutoEquipment.preferBrawlerStance(true, 106, 100)
                         && !BlastAutoEquipment.preferBrawlerStance(true, 120, 100),
                 "Stance hysteresis avoids toggling for small score changes");
     }
