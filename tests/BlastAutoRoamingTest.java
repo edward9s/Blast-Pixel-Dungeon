@@ -141,6 +141,78 @@ public final class BlastAutoRoamingTest {
         equal(-1, pocket.step(start), "fully explored rock has no value as a roaming goal");
     }
 
+    private static void patrolRechecksReopenedRoute() {
+        Map map = new Map();
+        map.visited[33] = true;
+        map.safe[16] = false;
+        map.distances[16] = Integer.MAX_VALUE;
+        BlastAutoRoaming roaming = new BlastAutoRoaming();
+        equal(32, map.select(roaming, 24), "patrol when the only frontier is blocked");
+
+        // The trap or temporary obstacle clears without changing solid terrain.
+        map.safe[16] = true;
+        map.distances[16] = 2;
+        for (int i = 1; i < BlastAutoRoaming.PATROL_RECHECK_INTERVAL - 1; i++) {
+            equal(32, map.select(roaming, 24), "retain patrol until the scheduled recheck");
+        }
+        equal(16, map.select(roaming, 24), "a reopened route preempts the retained patrol");
+        for (int i = 0; i < BlastAutoRoaming.PATROL_RECHECK_INTERVAL * 2; i++) {
+            equal(16, map.select(roaming, 24), "periodic checks never interrupt active exploration");
+        }
+    }
+
+    private static void patrolRechecksExhaustedFrontier() {
+        Map map = new Map();
+        map.visited[33] = true;
+        BlastAutoRoaming roaming = new BlastAutoRoaming();
+        equal(16, map.select(roaming, 24), "initial frontier");
+        map.distances[16] = 0;
+        map.distances[24] = 1;
+        map.distances[32] = 3;
+        equal(32, map.select(roaming, 16), "failed observation falls back to patrol");
+
+        map.distances[16] = 2;
+        map.distances[24] = 0;
+        map.distances[32] = 4;
+        for (int i = 0; i < BlastAutoRoaming.PATROL_RECHECK_INTERVAL - 1; i++) {
+            // Other tasks may cancel the patrol; the retry budget must survive.
+            roaming.clearDestination();
+            equal(32, map.select(roaming, 24), "failed frontier remains temporarily excluded");
+        }
+        equal(16, map.select(roaming, 24), "retry a failed frontier without restarting the game");
+    }
+
+    private static void idleRechecksExhaustedFrontier() {
+        Map map = new Map();
+        map.visited[33] = true;
+        map.safe[32] = false;
+        map.distances[32] = Integer.MAX_VALUE;
+        BlastAutoRoaming roaming = new BlastAutoRoaming();
+        equal(16, map.select(roaming, 24), "initial frontier");
+        map.distances[16] = 0;
+        map.distances[24] = 1;
+        equal(-1, map.select(roaming, 16), "no idle destination after failed exploration");
+        map.distances[16] = 2;
+        map.distances[24] = 0;
+        for (int i = 0; i < BlastAutoRoaming.PATROL_RECHECK_INTERVAL - 1; i++) {
+            equal(-1, map.select(roaming, 24), "wait without repeatedly retrying the same frontier");
+        }
+        equal(16, map.select(roaming, 24), "stationary auto-play also retries exploration");
+    }
+
+    private static void patrolRechecksTerrainChange() {
+        Map map = new Map();
+        map.visited[33] = true;
+        map.safe[16] = false;
+        map.distances[16] = Integer.MAX_VALUE;
+        BlastAutoRoaming roaming = new BlastAutoRoaming();
+        equal(32, map.select(roaming, 24), "initial patrol");
+        map.safe[16] = true;
+        map.distances[16] = 2;
+        map.solid[17] = true;
+        equal(16, map.select(roaming, 24), "terrain change immediately reopens exploration");
+    }
+
     public static void main(String[] args) {
         Map exhausted = new Map();
         Arrays.fill(exhausted.visited, true);
@@ -257,6 +329,10 @@ public final class BlastAutoRoamingTest {
         equal(32, resumed.select(afterManual, 24),
                 "an approached frontier that reveals no ground is exhausted");
 
+        patrolRechecksReopenedRoute();
+        patrolRechecksExhaustedFrontier();
+        idleRechecksExhaustedFrontier();
+        patrolRechecksTerrainChange();
         mining();
         legalMiningDetour();
         knownRockIsNotAnIdleDestination();

@@ -9,12 +9,14 @@ import java.util.function.IntPredicate;
 final class BlastAutoRoaming {
     private static final int MIN_DISTANT_STEPS = 3;
     private static final int MAX_ROCK_STEPS = 3;
+    static final int PATROL_RECHECK_INTERVAL = 24;
 
     private final IntPredicate deferred;
     private int destination = -1;
     private boolean frontierDestination;
     private boolean[] exhaustedFrontiers;
     private boolean[] solidSnapshot;
+    private int patrolDecisions;
     private final PathFinder.Path crossing = new PathFinder.Path();
     private int crossingPosition = -1;
 
@@ -30,6 +32,7 @@ final class BlastAutoRoaming {
         clearDestination();
         exhaustedFrontiers = null;
         solidSnapshot = null;
+        patrolDecisions = 0;
         crossing.clear();
         crossingPosition = -1;
     }
@@ -50,6 +53,13 @@ final class BlastAutoRoaming {
     int chooseDestination(int position, int width, boolean[] safe, int[] distances,
                           boolean[] visited, boolean[] mapped, boolean[] visible,
                           boolean[] solid) {
+        // Retry exploration at low frequency while patrolling or unable to move.
+        // Keep active frontier routes and reuse the caller's distance map.
+        if (!frontierDestination && ++patrolDecisions >= PATROL_RECHECK_INTERVAL) {
+            if (exhaustedFrontiers != null) Arrays.fill(exhaustedFrontiers, false);
+            clearDestination();
+            patrolDecisions = 0;
+        }
         return chooseDestination(position, width, safe, distances, visited, mapped, visible,
                 solid, safe, true, deferred);
     }
@@ -79,8 +89,8 @@ final class BlastAutoRoaming {
             throw new IllegalArgumentException("Invalid auto-roaming map");
         }
 
-        // Only a topology change reopens frontiers that failed to reveal new ground.
-        // Temporary movement failures are owned by BlastAutoProgressGuard.
+        // Topology changes reopen failed frontiers immediately; ordinary patrols
+        // also retry periodically. Temporary movement failures use the progress guard.
         refreshFrontiers(solid);
 
         arrive(position, width, visited, mapped, visible);
@@ -88,7 +98,10 @@ final class BlastAutoRoaming {
         // Keep a reachable goal. The common navigation guard handles stalled moves.
         if (destination >= 0 && (allowPatrol || frontierDestination) && safe[destination]
                 && distances[destination] != Integer.MAX_VALUE
-                && !excluded.test(destination)) return destination;
+                && !excluded.test(destination)) {
+            if (frontierDestination) patrolDecisions = 0;
+            return destination;
+        }
         clearDestination();
 
         int shortest = Integer.MAX_VALUE;
@@ -110,6 +123,7 @@ final class BlastAutoRoaming {
         }
         if (destination >= 0) {
             frontierDestination = true;
+            patrolDecisions = 0;
             return destination;
         }
 
@@ -279,8 +293,10 @@ final class BlastAutoRoaming {
         } else if (!Arrays.equals(solidSnapshot, solid)) {
             Arrays.fill(exhaustedFrontiers, false);
             System.arraycopy(solid, 0, solidSnapshot, 0, solid.length);
+            // Do not let a retained patrol delay exploration after a terrain change.
+            if (!frontierDestination) clearDestination();
+            patrolDecisions = 0;
         }
-
     }
 
     private void arrive(int position, int width, boolean[] visited, boolean[] mapped, boolean[] visible) {
