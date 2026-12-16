@@ -3,6 +3,8 @@ package com.spd.blast;
 import com.badlogic.gdx.Preferences;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
@@ -30,6 +32,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Glaive;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.HandAxe;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sickle;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Gloves;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Greatsword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword;
@@ -193,12 +196,46 @@ public final class BlastAutoEquipmentTest {
         check(BlastAutoEquipment.hasSellableSpares(hero), "Unused spares can be sold again");
     }
 
+    private static void testBattlemageWeaponLock() {
+        Hero hero = Dungeon.hero = new Hero();
+        hero.heroClass = HeroClass.MAGE;
+        hero.subClass = HeroSubClass.BATTLEMAGE;
+        hero.STR = 15;
+        MagesStaff staff = new MagesStaff();
+        hero.belongings.weapon = staff;
+        Dagger upgrade = new Dagger() {
+            @Override public boolean doEquip(Hero owner) {
+                owner.belongings.weapon = this;
+                return true;
+            }
+        };
+        upgrade.level(8);
+        hero.belongings.backpack.items.add(upgrade);
+        check(BlastAutoEquipment.weaponScore(upgrade, hero.STR())
+                        > BlastAutoEquipment.weaponScore(staff, hero.STR()),
+                "The alternative must outrank the staff under the normal comparison");
+        check(!BlastAutoEquipment.manage(hero)
+                        && hero.belongings.weapon() == staff,
+                "Battlemage never auto-equips a stronger weapon");
+
+        hero.subClass = HeroSubClass.WARLOCK;
+        check(BlastAutoEquipment.manage(hero)
+                        && hero.belongings.weapon() == upgrade,
+                "Warlock retains automatic weapon upgrades");
+
+        hero.subClass = HeroSubClass.BATTLEMAGE;
+        hero.belongings.weapon = null;
+        check(!BlastAutoEquipment.manage(hero) && hero.belongings.weapon() == null,
+                "Battlemage leaves even an empty weapon slot under manual control");
+    }
+
     public static void main(String[] args) {
         testEngagementScore();
         testReachUpgrade();
         testStarterSale();
         testPlainHandAxeSale();
         testGhostWeapon();
+        testBattlemageWeaponLock();
         Dagger plain = new Dagger();
         Dagger upgraded = new Dagger();
         upgraded.level(6);

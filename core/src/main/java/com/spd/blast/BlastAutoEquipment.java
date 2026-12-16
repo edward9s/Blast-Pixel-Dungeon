@@ -5,6 +5,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -701,6 +702,8 @@ final class BlastAutoEquipment {
     }
 
     private static boolean equipBetterWeapon(Hero hero) {
+        // Battlemage staff melee effects require the player's chosen weapon to stay equipped.
+        if (hero.subClass == HeroSubClass.BATTLEMAGE) return false;
         KindOfWeapon current = hero.belongings.weapon();
         MeleeWeapon best = null;
         for (MeleeWeapon candidate : hero.belongings.getAllItems(MeleeWeapon.class)) {
