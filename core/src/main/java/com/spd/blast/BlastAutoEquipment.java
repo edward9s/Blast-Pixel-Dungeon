@@ -5,6 +5,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
@@ -22,6 +24,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
+import com.shatteredpixel.shatteredpixeldungeon.ui.AttackIndicator;
+import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfMight;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
@@ -98,7 +103,21 @@ final class BlastAutoEquipment {
 
     private static boolean isUpgrade(Hero hero, Item item) {
         if (item instanceof MeleeWeapon) {
-            return betterWeapon(hero, (MeleeWeapon) item, hero.belongings.weapon());
+            MeleeWeapon candidate = (MeleeWeapon) item;
+            KindOfWeapon current = hero.belongings.weapon();
+            RingOfForce ring = equippedForce(hero);
+            if (ring != null && ring.combinedBonus(hero) > 0 && current instanceof MeleeWeapon
+                    && !isCursed(current) && canEquip(hero, candidate)) {
+                int strength = hero.STR();
+                int force = ring.combinedBonus(hero);
+                MeleeWeapon worn = (MeleeWeapon) current;
+                return forceWeaponScore(candidate, strength, force, false)
+                        > forceWeaponScore(worn, strength, force, false)
+                        || (hero.heroClass == HeroClass.DUELIST
+                        && forceWeaponScore(candidate, strength, force, true)
+                        > forceWeaponScore(worn, strength, force, true));
+            }
+            return betterWeapon(hero, candidate, current);
         }
         return item instanceof Armor && betterArmor(hero, (Armor) item, hero.belongings.armor());
     }
@@ -170,6 +189,8 @@ final class BlastAutoEquipment {
             return canSell ? Pickup.SELL : Pickup.SKIP;
         }
         if (roseSpare(hero, item)) return Pickup.KEEP;
+        if (item instanceof MeleeWeapon && equippedForce(hero) != null && isUpgrade(hero, item))
+            return Pickup.KEEP;
         if (canSell && isPlainDowngrade(hero, item)) return Pickup.SELL;
         if (worthPickingWithoutAlchemize(
                 item, hero.belongings, hero.belongings.armor(), hero.STR())) return Pickup.KEEP;
@@ -255,6 +276,7 @@ final class BlastAutoEquipment {
                     || hasStrongerArmorWithSameGlyph(hero, (Armor) item, worn);
         }
         return item instanceof MeleeWeapon
+                && !(equippedForce(hero) != null && isUpgrade(hero, item))
                 && (isRedundant(item, hero.belongings.weapon(), hero.STR())
                     || isPlainDowngrade(hero, item));
     }
@@ -435,6 +457,7 @@ final class BlastAutoEquipment {
 
     private static boolean canSellSpare(Hero hero, Item spare, Item upgrade) {
         return isEquipment(spare) && !spare.isEquipped(hero) && !keepForCleansing(hero, spare)
+                && !(spare instanceof MeleeWeapon && equippedForce(hero) != null && isUpgrade(hero, spare))
                 && !roseWeapon(hero, spare)
                 && (isSaleCandidate(hero, spare) || isRedundant(spare, upgrade, hero.STR()))
                 && Shopkeeper.canSell(spare);
@@ -701,9 +724,115 @@ final class BlastAutoEquipment {
         return weaponScore(candidate, strength) > weaponScore(worn, strength);
     }
 
+    /** Same scoring scale for a weapon, bare fists, and a weapon held in Brawler's Stance. */
+    static double forceWeaponScore(MeleeWeapon weapon, int strength, int force, boolean stance) {
+        if (weapon == null || stance) {
+            float damage = BlastAutoCombat.forceUnarmedAverageDamage(strength, force, stance);
+            float delay = 1f;
+            int reach = 1;
+            if (weapon != null) {
+                damage = weapon.augment.damageFactor(damage);
+                delay = weapon.augment.delayFactor(delay);
+                if (weapon.enchantment instanceof Projecting) reach++;
+            }
+            return engagementScore(damage, delay, 1, reach);
+        }
+        float bonus = BlastAutoCombat.forceAverageDamage(force, weapon.tier);
+        return engagementScore(weaponDamage(weapon, strength) + weapon.augment.damageFactor(bonus),
+                weaponDelay(weapon), weapon.ACC, weaponReach(weapon));
+    }
+
+    /** The stance has a 50-turn recharge penalty; require a meaningful advantage to switch. */
+    static boolean preferBrawlerStance(boolean active, double armed, double stance) {
+        return active ? armed <= stance * 1.05 : stance > armed * 1.15;
+    }
+
+    private static RingOfForce equippedForce(Hero hero) {
+        if (hero.belongings.ring() instanceof RingOfForce) return (RingOfForce) hero.belongings.ring();
+        if (hero.belongings.misc() instanceof RingOfForce) return (RingOfForce) hero.belongings.misc();
+        return null;
+    }
+
+    private static void setBrawlerStance(Hero hero, boolean enabled) {
+        RingOfForce.BrawlersStance stance = hero.buff(RingOfForce.BrawlersStance.class);
+        // Native ability is free: preserve its reset and minimum penalty, omit only the animation.
+        if (enabled) {
+            Buff.affect(hero, RingOfForce.BrawlersStance.class).reset();
+        } else {
+            if (stance == null || !stance.active) throw new IllegalStateException("Inactive brawler stance");
+            stance.active = false;
+        }
+        BuffIndicator.refreshHero();
+        AttackIndicator.updateState();
+        BlastLog.debug("auto-gear action=brawler-stance active=" + enabled);
+    }
+
+    private static boolean equipForceWeapon(Hero hero, RingOfForce ring) {
+        // Do not change a permanent loadout because of temporary magic suppression.
+        if (hero.buff(MagicImmune.class) != null) return false;
+        KindOfWeapon worn = hero.belongings.weapon();
+        if (worn != null && (!(worn instanceof MeleeWeapon) || isCursed(worn))) return false;
+        MeleeWeapon current = (MeleeWeapon) worn;
+        int strength = hero.STR();
+        int force = ring.combinedBonus(hero);
+        if (force <= 0) return false;
+
+        boolean duelist = hero.heroClass == HeroClass.DUELIST;
+        MeleeWeapon armed = current;
+        double armedScore = current == null ? 0 : forceWeaponScore(current, strength, force, false);
+        MeleeWeapon stanceWeapon = current;
+        double stanceScore = forceWeaponScore(current, strength, force, true);
+        for (MeleeWeapon candidate : hero.belongings.getAllItems(MeleeWeapon.class)) {
+            if (candidate.isEquipped(hero) || !canEquip(hero, candidate)) continue;
+            double score = forceWeaponScore(candidate, strength, force, false);
+            if (score > armedScore) {
+                armed = candidate;
+                armedScore = score;
+            }
+            if (duelist) {
+                score = forceWeaponScore(candidate, strength, force, true);
+                if (score > stanceScore) {
+                    stanceWeapon = candidate;
+                    stanceScore = score;
+                }
+            }
+        }
+
+        if (duelist) {
+            // Keep a weapon available for its ability and its stance enchantment/augment.
+            // When empty-handed, prefer the best ordinary weapon on equal stance scores.
+            if (stanceWeapon == null && armed != null
+                    && forceWeaponScore(armed, strength, force, true) >= stanceScore) {
+                stanceWeapon = armed;
+            }
+            RingOfForce.BrawlersStance stance = hero.buff(RingOfForce.BrawlersStance.class);
+            boolean active = stance != null && stance.active;
+            boolean useStance = preferBrawlerStance(active, armedScore, stanceScore);
+            MeleeWeapon best = useStance ? stanceWeapon : armed;
+            if (best != null && best != current) return equipWeapon(hero, best);
+            if (useStance != active) setBrawlerStance(hero, useStance);
+            // No actor time was spent by the toggle; continue normal idle processing.
+            return false;
+        }
+
+        double unarmed = forceWeaponScore(null, strength, force, false);
+        if (current == null && unarmed >= armedScore) return false;
+        if (current != null && unarmed > armedScore
+                && hero.belongings.backpack.canHold(current)) {
+            if (!current.doUnequip(hero, true)) {
+                throw new IllegalStateException("Eligible force-ring weapon failed to unequip");
+            }
+            BlastLog.debug("auto-gear action=unequip-for-force item=" + current.getClass().getSimpleName());
+            return true;
+        }
+        return armed != null && armed != current && equipWeapon(hero, armed);
+    }
+
     private static boolean equipBetterWeapon(Hero hero) {
         // Battlemage staff melee effects require the player's chosen weapon to stay equipped.
         if (hero.subClass == HeroSubClass.BATTLEMAGE) return false;
+        RingOfForce force = equippedForce(hero);
+        if (force != null && force.combinedBonus(hero) > 0) return equipForceWeapon(hero, force);
         KindOfWeapon current = hero.belongings.weapon();
         MeleeWeapon best = null;
         for (MeleeWeapon candidate : hero.belongings.getAllItems(MeleeWeapon.class)) {
@@ -711,7 +840,10 @@ final class BlastAutoEquipment {
                     || !betterWeapon(hero, candidate, best != null ? best : current)) continue;
             best = candidate;
         }
-        if (best == null) return false;
+        return best != null && equipWeapon(hero, best);
+    }
+
+    private static boolean equipWeapon(Hero hero, MeleeWeapon best) {
         if (!best.doEquip(hero)) {
             throw new IllegalStateException("Eligible weapon upgrade failed to equip");
         }

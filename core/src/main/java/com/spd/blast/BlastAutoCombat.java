@@ -679,15 +679,10 @@ final class BlastAutoCombat {
             if (hero.buff(RingOfForce.Force.class) == null) {
                 damage = (1f + Math.max(1, hero.STR() - 8)) / 2f;
             } else {
-                float tier = Math.max(1f, (hero.STR() - 8) / 2f);
-                if (tier > 6f) tier = 6f + (tier - 6f) / 2f;
-                float damageTier = force <= 0 ? 1f : tier;
-                damage = (Math.max(0, Math.round(damageTier + force))
-                        + Math.max(0, Math.round(5f * (damageTier + 1f)
-                                + force * (damageTier + 1f)))) / 2f;
                 RingOfForce.BrawlersStance stance = hero.buff(RingOfForce.BrawlersStance.class);
-                if (stance != null && stance.active) {
-                    damage += Math.round(3f + tier + force * (4f + 2f * tier) / 8f);
+                damage = forceUnarmedAverageDamage(hero.STR(), force, stance != null && stance.active);
+                if (weapon instanceof Weapon && RingOfForce.unarmedGetsWeaponAugment(hero)) {
+                    damage = ((Weapon) weapon).augment.damageFactor(damage);
                 }
             }
         } else if (weapon != null) {
@@ -709,6 +704,18 @@ final class BlastAutoCombat {
         if (empower != null) damage += empower.dmgBoost;
         return Math.max(0f, boostedDamage(hero, damage)
                 * hitChance(hero, target, weapon, true));
+    }
+
+    /** Midpoint of SPD's unarmed Force damage, including the Duelist's stance. */
+    static float forceUnarmedAverageDamage(int strength, int force, boolean stance) {
+        float tier = Math.max(1f, (strength - 8) / 2f);
+        if (tier > 6f) tier = 6f + (tier - 6f) / 2f;
+        float damageTier = force <= 0 ? 1f : tier;
+        float damage = (Math.max(0, Math.round(damageTier + force))
+                + Math.max(0, Math.round(5f * (damageTier + 1f)
+                        + force * (damageTier + 1f)))) / 2f;
+        if (stance) damage += Math.round(3f + tier + force * (4f + 2f * tier) / 8f);
+        return damage;
     }
 
     /** Midpoint of SPD's weapon-tier Force damage range, without consuming RNG. */
