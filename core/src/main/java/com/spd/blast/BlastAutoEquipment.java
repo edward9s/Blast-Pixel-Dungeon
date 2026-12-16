@@ -744,7 +744,7 @@ final class BlastAutoEquipment {
 
     /** The stance has a 50-turn recharge penalty; require a meaningful advantage to switch. */
     static boolean preferBrawlerStance(boolean active, double armed, double stance) {
-        return active ? armed <= stance * 1.15 : stance > armed * 1.15;
+        return active ? armed <= stance * 1.05 : stance > armed * 1.15;
     }
 
     private static RingOfForce equippedForce(Hero hero) {
