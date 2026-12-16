@@ -231,6 +231,62 @@ public final class BlastAutoEquipmentTest {
                 "Battlemage leaves even an empty weapon slot under manual control");
     }
 
+    private static void testBattlemageAutoClearStaff() {
+        java.util.HashMap<String, Object> settings = new java.util.HashMap<>();
+        GameSettings.set((Preferences) Proxy.newProxyInstance(Preferences.class.getClassLoader(),
+                new Class<?>[]{Preferences.class}, (proxy, method, args) -> {
+                    if (method.getName().startsWith("put")) {
+                        settings.put((String) args[0], args[1]);
+                        return proxy;
+                    }
+                    if (method.getName().equals("flush")) return null;
+                    return settings.getOrDefault(args[0], args[1]);
+                }));
+        Hero hero = Dungeon.hero = new Hero();
+        hero.heroClass = HeroClass.MAGE;
+        hero.subClass = HeroSubClass.BATTLEMAGE;
+        hero.STR = 15;
+        Dagger sword = new Dagger();
+        sword.level(8);
+        MagesStaff staff = new MagesStaff() {
+            @Override public boolean doEquip(Hero owner) {
+                if (owner.belongings.weapon != null)
+                    owner.belongings.backpack.items.add(owner.belongings.weapon);
+                owner.belongings.backpack.items.remove(this);
+                owner.belongings.weapon = this;
+                return true;
+            }
+        };
+        hero.belongings.backpack.items.add(staff);
+        hero.belongings.weapon = sword;
+        check(!BlastAutoEquipment.manage(hero) && hero.belongings.weapon() == sword,
+                "Ordinary auto-play keeps the manually selected weapon");
+        BlastSettings.setAutoClear(true);
+        sword.cursed = true;
+        check(!BlastAutoEquipment.manage(hero) && hero.belongings.weapon() == sword,
+                "Do not attempt to replace a cursed equipped weapon");
+        sword.cursed = false;
+        staff.cursed = true;
+        check(!BlastAutoEquipment.manage(hero) && hero.belongings.weapon() == sword,
+                "Do not equip a cursed staff");
+        staff.cursed = false;
+        check(BlastAutoEquipment.manage(hero) && hero.belongings.weapon() == staff,
+                "Auto-clear equips the staff even when the current weapon deals more damage");
+        check(BlastAutoEquipment.isSaleCandidate(hero, sword)
+                        && BlastAutoEquipment.hasSellableSpares(hero),
+                "The replaced weapon enters the existing sale batch");
+        check(!BlastAutoEquipment.manage(hero) && hero.belongings.weapon() == staff,
+                "Keep the equipped staff");
+        hero.belongings.weapon = null;
+        hero.belongings.backpack.items.add(staff);
+        check(BlastAutoEquipment.manage(hero) && hero.belongings.weapon() == staff,
+                "An unarmed Battlemage automatically equips the staff");
+        hero.belongings.weapon = null;
+        check(!BlastAutoEquipment.manage(hero) && hero.belongings.weapon() == null,
+                "Never equip another melee weapon when the staff is absent");
+        BlastSettings.setAutoClear(false);
+    }
+
     private static void testBattlemageResale() {
         Hero hero = Dungeon.hero = new Hero();
         hero.heroClass = HeroClass.MAGE;
@@ -314,6 +370,7 @@ public final class BlastAutoEquipmentTest {
         testPlainHandAxeSale();
         testGhostWeapon();
         testBattlemageWeaponLock();
+        testBattlemageAutoClearStaff();
         testBattlemageResale();
         testForceRingScores();
         Dagger plain = new Dagger();
