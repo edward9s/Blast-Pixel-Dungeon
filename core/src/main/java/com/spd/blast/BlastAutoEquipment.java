@@ -103,7 +103,21 @@ final class BlastAutoEquipment {
 
     private static boolean isUpgrade(Hero hero, Item item) {
         if (item instanceof MeleeWeapon) {
-            return betterWeapon(hero, (MeleeWeapon) item, hero.belongings.weapon());
+            MeleeWeapon candidate = (MeleeWeapon) item;
+            KindOfWeapon current = hero.belongings.weapon();
+            RingOfForce ring = equippedForce(hero);
+            if (ring != null && ring.combinedBonus(hero) > 0 && current instanceof MeleeWeapon
+                    && !isCursed(current) && canEquip(hero, candidate)) {
+                int strength = hero.STR();
+                int force = ring.combinedBonus(hero);
+                MeleeWeapon worn = (MeleeWeapon) current;
+                return forceWeaponScore(candidate, strength, force, false)
+                        > forceWeaponScore(worn, strength, force, false)
+                        || (hero.heroClass == HeroClass.DUELIST
+                        && forceWeaponScore(candidate, strength, force, true)
+                        > forceWeaponScore(worn, strength, force, true));
+            }
+            return betterWeapon(hero, candidate, current);
         }
         return item instanceof Armor && betterArmor(hero, (Armor) item, hero.belongings.armor());
     }
@@ -175,6 +189,8 @@ final class BlastAutoEquipment {
             return canSell ? Pickup.SELL : Pickup.SKIP;
         }
         if (roseSpare(hero, item)) return Pickup.KEEP;
+        if (item instanceof MeleeWeapon && equippedForce(hero) != null && isUpgrade(hero, item))
+            return Pickup.KEEP;
         if (canSell && isPlainDowngrade(hero, item)) return Pickup.SELL;
         if (worthPickingWithoutAlchemize(
                 item, hero.belongings, hero.belongings.armor(), hero.STR())) return Pickup.KEEP;
@@ -260,6 +276,7 @@ final class BlastAutoEquipment {
                     || hasStrongerArmorWithSameGlyph(hero, (Armor) item, worn);
         }
         return item instanceof MeleeWeapon
+                && !(equippedForce(hero) != null && isUpgrade(hero, item))
                 && (isRedundant(item, hero.belongings.weapon(), hero.STR())
                     || isPlainDowngrade(hero, item));
     }
@@ -440,6 +457,7 @@ final class BlastAutoEquipment {
 
     private static boolean canSellSpare(Hero hero, Item spare, Item upgrade) {
         return isEquipment(spare) && !spare.isEquipped(hero) && !keepForCleansing(hero, spare)
+                && !(spare instanceof MeleeWeapon && equippedForce(hero) != null && isUpgrade(hero, spare))
                 && !roseWeapon(hero, spare)
                 && (isSaleCandidate(hero, spare) || isRedundant(spare, upgrade, hero.STR()))
                 && Shopkeeper.canSell(spare);
@@ -814,7 +832,7 @@ final class BlastAutoEquipment {
         // Battlemage staff melee effects require the player's chosen weapon to stay equipped.
         if (hero.subClass == HeroSubClass.BATTLEMAGE) return false;
         RingOfForce force = equippedForce(hero);
-        if (force != null) return equipForceWeapon(hero, force);
+        if (force != null && force.combinedBonus(hero) > 0) return equipForceWeapon(hero, force);
         KindOfWeapon current = hero.belongings.weapon();
         MeleeWeapon best = null;
         for (MeleeWeapon candidate : hero.belongings.getAllItems(MeleeWeapon.class)) {
