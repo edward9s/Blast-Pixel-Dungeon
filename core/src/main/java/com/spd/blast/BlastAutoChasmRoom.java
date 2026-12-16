@@ -18,8 +18,6 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretChestChasmRoom;
 import com.watabou.utils.PathFinder;
 
-import java.util.ArrayList;
-
 /** Cross the four-key, four-locked-chest secret room without ending a float over chasm. */
 final class BlastAutoChasmRoom {
     private static int activeEntrance = -1;
@@ -30,11 +28,14 @@ final class BlastAutoChasmRoom {
         activeEntrance = -1;
     }
 
-    static boolean flightTile(Level level, SecretChestChasmRoom room, int cell) {
-        if (room == null || !level.insideMap(cell) || level.map[cell] != Terrain.CHASM)
-            return false;
+    static boolean interior(Level level, SecretChestChasmRoom room, int cell) {
+        if (room == null || !level.insideMap(cell)) return false;
         int x = cell % level.width(), y = cell / level.width();
         return x > room.left && x < room.right && y > room.top && y < room.bottom;
+    }
+
+    static boolean flightTile(Level level, SecretChestChasmRoom room, int cell) {
+        return interior(level, room, cell) && level.map[cell] == Terrain.CHASM;
     }
 
     static SecretChestChasmRoom flightRoom(Level level, Hero hero) {
@@ -145,29 +146,38 @@ final class BlastAutoChasmRoom {
         if (!BlastAutoFlight.available(hero)) return BlastAutoSpecialRooms.Action.NONE;
         Level level = Dungeon.level;
         boolean hasKey = Notes.keyCount(new GoldenKey(Dungeon.depth)) > 0;
-        ArrayList<Integer> targets = new ArrayList<>();
-        for (Heap heap : level.heaps.valueList()) {
-            int cell = heap.pos;
-            if (!heap.seen || !room.inside(level.cellToPoint(cell))
-                    || !(isKey(heap) || hasKey && heap.type == Heap.Type.LOCKED_CHEST)
-                    || !BlastAutoFlight.landing(level, safe, cell)) continue;
-            if (cell == hero.pos) return actAt(hero);
-            if (walking[cell] == Integer.MAX_VALUE) targets.add(cell);
-        }
-        boolean exit = stranded && BlastAutoFlight.landing(level, safe, entrance);
-        if (targets.isEmpty() && !exit) return BlastAutoSpecialRooms.Action.NONE;
-
         boolean[] flight = BlastAutoFlight.flightMap(hero, safe, hazards, barriers, room);
         int[] reach = distancesFrom(origin, flight);
         int goal = -1;
         int nearest = Integer.MAX_VALUE;
-        for (int cell : targets) {
-            if (reach[cell] < nearest) {
+        for (Heap heap : level.heaps.valueList()) {
+            int cell = heap.pos;
+            if (!heap.seen || !interior(level, room, cell)
+                    || !(isKey(heap) || hasKey && heap.type == Heap.Type.LOCKED_CHEST)
+                    || !BlastAutoFlight.landing(level, flight, cell)) continue;
+            if (cell == hero.pos) return actAt(hero);
+            if (walking[cell] == Integer.MAX_VALUE && reach[cell] < nearest) {
                 goal = cell;
                 nearest = reach[cell];
             }
         }
-        if (goal < 0 && exit && reach[entrance] != Integer.MAX_VALUE) goal = entrance;
+        // Discover the remaining islands without relying on hidden heap contents.
+        // A visited island is not an exploration objective again.
+        if (goal < 0) {
+            for (int y = room.top + 1; y < room.bottom; y++) {
+                for (int x = room.left + 1; x < room.right; x++) {
+                    int cell = x + y * level.width();
+                    if (level.visited[cell] || cell == hero.pos
+                            || walking[cell] != Integer.MAX_VALUE
+                            || !BlastAutoFlight.landing(level, flight, cell)
+                            || reach[cell] >= nearest) continue;
+                    goal = cell;
+                    nearest = reach[cell];
+                }
+            }
+        }
+        if (goal < 0 && stranded && BlastAutoFlight.landing(level, flight, entrance)
+                && reach[entrance] != Integer.MAX_VALUE) goal = entrance;
         if (goal < 0) return BlastAutoSpecialRooms.Action.NONE;
         if (hero.pos != origin)
             return BlastAutoSpecialRooms.approachEntrance(hero, goal, origin, safe, walking);
