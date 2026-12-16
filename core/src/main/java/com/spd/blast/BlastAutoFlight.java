@@ -61,7 +61,8 @@ public final class BlastAutoFlight {
             if (!level.insideMap(cell) || level.solid[cell]
                     || !(crossingTerrain && (BlastAutoSpecialRooms.knownCell(level, hero, cell)
                         || BlastAutoChasmRoom.flightTile(level, room, cell) || trapInterior)
-                        || trapInterior && ground(level, cell))
+                        || trapInterior && !BlastAutoSpecialRooms.knownCell(level, hero, cell)
+                            && ground(level, cell))
                     || barriers[cell] || (electricity != null && electricity[cell])
                     || BlastAutoEnvironment.hazardousAt(cell, hazards)
                     || BlastAutoPlay.attackWarningAt(cell)
