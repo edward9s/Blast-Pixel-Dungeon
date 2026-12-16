@@ -39,6 +39,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe;
+import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.MailArmor;
 import com.shatteredpixel.shatteredpixeldungeon.levels.HallsLevel;
 import com.watabou.utils.Bundle;
@@ -229,6 +231,52 @@ public final class BlastAutoEquipmentTest {
                 "Battlemage leaves even an empty weapon slot under manual control");
     }
 
+    private static void testBattlemageResale() {
+        Hero hero = Dungeon.hero = new Hero();
+        hero.heroClass = HeroClass.MAGE;
+        hero.subClass = HeroSubClass.BATTLEMAGE;
+        hero.STR = 15;
+        MagesStaff staff = new MagesStaff();
+        hero.belongings.weapon = staff;
+        Dagger plain = new Dagger();
+        Dagger enchanted = new Dagger();
+        enchanted.level(8);
+        enchanted.enchant(new Grim());
+        enchanted.augment = Weapon.Augment.SPEED;
+        Dagger cursed = new Dagger();
+        cursed.enchant(new Chilling());
+        cursed.cursed = true;
+        cursed.level(8);
+        check(BlastAutoEquipment.isSaleCandidate(hero, plain)
+                        && BlastAutoEquipment.isSaleCandidate(hero, enchanted)
+                        && BlastAutoEquipment.isSaleCandidate(hero, cursed),
+                "Battlemage sells all ordinary spare melee weapons regardless of upgrades or enchantments");
+        check(!BlastAutoEquipment.isSaleCandidate(hero, staff)
+                        && !BlastAutoEquipment.isSaleCandidate(hero, new MagesStaff())
+                        && !BlastAutoEquipment.isSaleCandidate(hero, new Pickaxe()),
+                "Staff and quest weapon must never be automatic sale candidates");
+        check(!BlastAutoEquipment.canCleanseUpgrade(hero, cursed),
+                "Do not waste a remove-curse scroll on a weapon intended for sale");
+        check(!BlastAutoEquipment.canPickup(hero, enchanted),
+                "Do not accumulate melee resale loot without a usable Alchemize");
+        hero.belongings.backpack.items.add(new Alchemize());
+        check(BlastAutoEquipment.canPickup(hero, plain)
+                        && BlastAutoEquipment.canPickup(hero, enchanted)
+                        && BlastAutoEquipment.canPickup(hero, cursed)
+                        && BlastAutoEquipment.useLastSlot(hero, plain),
+                "Saleable melee loot can be picked up for Alchemize even in the last slot");
+        hero.belongings.backpack.items.add(enchanted);
+        check(BlastAutoEquipment.hasSellableSpares(hero),
+                "Already carried protected-effect weapons enter the normal sale batch");
+        hero.belongings.weapon = plain;
+        check(!BlastAutoEquipment.isSaleCandidate(hero, plain),
+                "Never sell a manually equipped weapon");
+        hero.belongings.weapon = staff;
+        hero.subClass = HeroSubClass.WARLOCK;
+        check(!BlastAutoEquipment.isSaleCandidate(hero, enchanted),
+                "Warlock retains normal protection for upgraded and enchanted weapons");
+    }
+
     private static void testForceRingScores() {
         Dagger weapon = new Dagger();
         int strength = 14;
@@ -266,6 +314,7 @@ public final class BlastAutoEquipmentTest {
         testPlainHandAxeSale();
         testGhostWeapon();
         testBattlemageWeaponLock();
+        testBattlemageResale();
         testForceRingScores();
         Dagger plain = new Dagger();
         Dagger upgraded = new Dagger();
