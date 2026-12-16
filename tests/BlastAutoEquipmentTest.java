@@ -229,6 +229,33 @@ public final class BlastAutoEquipmentTest {
                 "Battlemage leaves even an empty weapon slot under manual control");
     }
 
+    private static void testForceRingScores() {
+        Dagger weapon = new Dagger();
+        int strength = 14;
+        check(BlastAutoEquipment.forceWeaponScore(weapon, strength, 0, false)
+                        == BlastAutoEquipment.weaponScore(weapon, strength),
+                "No force bonus preserves ordinary weapon score");
+        check(BlastAutoEquipment.forceWeaponScore(weapon, strength, 4, false)
+                        > BlastAutoEquipment.weaponScore(weapon, strength),
+                "Every profession gets the armed Force bonus");
+        double unarmed = BlastAutoEquipment.forceWeaponScore(null, strength, 6, false);
+        check(unarmed > BlastAutoEquipment.forceWeaponScore(weapon, strength, 6, false),
+                "High Force can beat a weak weapon even after its armed bonus");
+        weapon.level(20);
+        check(BlastAutoEquipment.forceWeaponScore(weapon, strength, 6, false) > unarmed,
+                "A sufficiently upgraded weapon can beat bare fists again");
+        double stance = BlastAutoEquipment.forceWeaponScore(weapon, strength, 6, true);
+        check(stance > unarmed, "Duelist stance adds native bonus damage");
+        weapon.augment = Weapon.Augment.SPEED;
+        check(BlastAutoEquipment.forceWeaponScore(weapon, strength, 6, true) > stance,
+                "Stance retains the held weapon's speed augment");
+        check(!BlastAutoEquipment.preferBrawlerStance(false, 100, 110)
+                        && BlastAutoEquipment.preferBrawlerStance(true, 100, 110)
+                        && BlastAutoEquipment.preferBrawlerStance(false, 100, 120)
+                        && !BlastAutoEquipment.preferBrawlerStance(true, 120, 100),
+                "Stance hysteresis avoids toggling for small score changes");
+    }
+
     public static void main(String[] args) {
         testEngagementScore();
         testReachUpgrade();
@@ -236,6 +263,7 @@ public final class BlastAutoEquipmentTest {
         testPlainHandAxeSale();
         testGhostWeapon();
         testBattlemageWeaponLock();
+        testForceRingScores();
         Dagger plain = new Dagger();
         Dagger upgraded = new Dagger();
         upgraded.level(6);
