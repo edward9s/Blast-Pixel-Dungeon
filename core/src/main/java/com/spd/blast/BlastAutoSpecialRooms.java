@@ -290,8 +290,33 @@ final class BlastAutoSpecialRooms {
         TrapsRoom room = (TrapsRoom) ((RegularLevel) level).room(TrapsRoom.class);
         if (!knownEntrance(level, hero, room)) return Action.NONE;
         Heap chest = unopenedChest(level, room);
-        if (chest == null) return Action.NONE;
         int exit = level.pointToCell(room.entrance());
+        if (BlastAutoFlight.available(hero)) {
+            boolean inside = room.inside(level.cellToPoint(hero.pos));
+            if (inside && hero.pos != exit) {
+                Heap heap = level.heaps.get(hero.pos);
+                if (heap != null && heap.type == Heap.Type.CHEST) {
+                    hero.curAction = new HeroAction.OpenChest(hero.pos);
+                    return Action.MOVE;
+                }
+                if (heap != null && heap.type == Heap.Type.HEAP) {
+                    Item loot = BlastAutoPickup.firstEligibleItem(heap,
+                            item -> BlastAutoPickup.canCollectFromHeap(hero, item,
+                                    BlastAutoPickupPolicy::isInstantPickup));
+                    if (loot != null) {
+                        BlastAutoPickup.preparePickup(hero, heap, loot);
+                        return Action.MOVE;
+                    }
+                }
+            }
+            if (chest != null && BlastAutoFlight.startTrapRoom(hero, room, chest.pos,
+                    safe, distances, hazards, specialBarriers)) return Action.MOVE;
+            // After landing and collecting the treasure, the entrance may still be
+            // isolated by chasm or active traps. Use the same free crossing to leave.
+            if (inside && BlastAutoFlight.startTrapRoom(hero, room, exit,
+                    safe, distances, hazards, specialBarriers)) return Action.MOVE;
+        }
+        if (chest == null) return Action.NONE;
         if (!safe[exit] || distances[exit] == Integer.MAX_VALUE) return Action.NONE;
         if (safe[chest.pos] && distances[chest.pos] != Integer.MAX_VALUE) return Action.NONE;
 
