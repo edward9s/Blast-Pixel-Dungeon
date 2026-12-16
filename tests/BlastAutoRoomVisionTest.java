@@ -302,6 +302,71 @@ public final class BlastAutoRoomVisionTest {
                 "finish the crossing grounded at its destination");
     }
 
+    private static void freeTrapRoomCrossing() {
+        Hall level = new Hall(new TrapsRoom());
+        Hero hero = hero(level, START);
+        BlastAutoPlay.restorePause(hero, false);
+        Arrays.fill(level.map, DOOR + 1, TREASURE, Terrain.CHASM);
+        Heap chest = treasure(level, Heap.Type.CHEST);
+        GoldenKey loot = new GoldenKey(Dungeon.depth);
+        chest.items.add(loot);
+        level.buildFlagMaps();
+
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.NONE,
+                "ordinary auto-play still requires a potion");
+        BlastSettings.setAutoClear(true);
+        level.visited[DOOR] = false;
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.NONE,
+                "free flight cannot discover a hidden room");
+        level.visited[DOOR] = true;
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.MOVE
+                        && hero.curAction.dst == DOOR && !hero.flying,
+                "approach the known trap room on foot");
+        hero.pos = DOOR;
+        check(!hero.fieldOfView[TREASURE] && !level.visited[TREASURE],
+                "the treasure landing starts unexplored");
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.MOVE && hero.flying,
+                "auto-clear starts free flight without a levitation potion");
+        hero.pos = hero.curAction.dst;
+        check(level.pit[hero.pos], "cross the chasm");
+        BlastAutoFlight.Crossing crossing = hero.buff(BlastAutoFlight.Crossing.class);
+        Bundle saved = new Bundle();
+        saved.put("crossing", crossing);
+        crossing.detach();
+        ((BlastAutoFlight.Crossing) saved.get("crossing")).attachTo(hero);
+        finishTrapRoomCrossing(level, hero, TREASURE);
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.MOVE
+                        && hero.curAction instanceof HeroAction.OpenChest,
+                "open the chest on the isolated landing");
+        chest.type = Heap.Type.HEAP;
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.MOVE
+                        && hero.curAction instanceof HeroAction.PickUp,
+                "collect the opened chest's treasure");
+        level.heaps.remove(TREASURE);
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.MOVE && hero.flying,
+                "fly back to the doorway without a potion");
+        finishTrapRoomCrossing(level, hero, DOOR);
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.NONE,
+                "release the completed room");
+        BlastSettings.setAutoClear(false);
+    }
+
+    private static void finishTrapRoomCrossing(Level level, Hero hero, int goal) {
+        boolean[] barriers = new boolean[level.length()];
+        for (int step = 0; step < WIDTH && hero.pos != goal; step++) {
+            check(BlastAutoFlight.continueCrossing(hero, safe(hero), NO_HAZARDS, barriers)
+                            == BlastAutoSpecialRooms.Action.MOVE,
+                    "continue the saved trap room crossing");
+            check(level.adjacent(hero.pos, hero.curAction.dst), "move one tile at a time");
+            hero.pos = hero.curAction.dst;
+        }
+        check(hero.pos == goal, "reach the intended landing");
+        hero.fieldOfView[goal] = true;
+        level.visited[goal] = true;
+        hero.buff(BlastAutoFlight.Crossing.class).act();
+        check(!hero.flying, "finish grounded on safe terrain");
+    }
+
     private static void trapRoomStillNeedsLevitation() {
         Hall level = new Hall(new TrapsRoom());
         Hero hero = hero(level, DOOR);
@@ -1152,6 +1217,7 @@ public final class BlastAutoRoomVisionTest {
         permanentPurification();
         trappedChest();
         trapRoomStillNeedsLevitation();
+        freeTrapRoomCrossing();
         flight(new TrapsRoom(), false);
         flight(new SecretChestChasmRoom(), true);
         eternalFire();
