@@ -24,10 +24,12 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfLullaby;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfIntuition;
+import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfDeepSleep;
 import com.shatteredpixel.shatteredpixeldungeon.levels.SewerLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -120,7 +122,7 @@ public final class BlastAutoBackpackSpaceTest {
         Floor floor = new Floor(true);
         Hero hero = floor.hero;
         VelvetPouch pouch = new VelvetPouch();
-        ScrollOfIdentify scroll = new ScrollOfIdentify();
+        ScrollOfLullaby scroll = new ScrollOfLullaby();
         scroll.quantity(2);
         ScrollOfUpgrade upgrade = new ScrollOfUpgrade();
         ScrollOfRemoveCurse cleanse = new ScrollOfRemoveCurse();
@@ -128,7 +130,7 @@ public final class BlastAutoBackpackSpaceTest {
         Dungeon.energy = 6;
         check(BlastAutoAlchemy.brewIfPossible(hero, true, false)
                         && !hero.belongings.contains(scroll)
-                        && hero.belongings.getItem(StoneOfIntuition.class).quantity() == 4
+                        && hero.belongings.getItem(StoneOfDeepSleep.class).quantity() == 4
                         && hero.belongings.contains(upgrade) && hero.belongings.contains(cleanse)
                         && hero.belongings.backpack.items.size() == hero.belongings.backpack.capacity() - 1,
                 "Ordinary auto-play compresses a stack without a scroll holder");
@@ -136,18 +138,18 @@ public final class BlastAutoBackpackSpaceTest {
                 "Reverse alchemy remains disabled without a scroll holder");
 
         floor = new Floor(true);
-        scroll = new ScrollOfIdentify();
+        scroll = new ScrollOfLullaby();
         floor.fill(scroll);
         check(BlastAutoAlchemy.brewIfPossible(floor.hero, true, false)
                         && !floor.hero.belongings.contains(scroll)
-                        && floor.hero.belongings.getItem(StoneOfIntuition.class).quantity() == 2,
+                        && floor.hero.belongings.getItem(StoneOfDeepSleep.class).quantity() == 2,
                 "Before the scroll holder, convert even when stones replace the same slot");
 
         floor = new Floor(true);
         hero = floor.hero;
         ScrollHolder holder = new ScrollHolder();
         for (int i = 0; i < holder.capacity(); i++) holder.items.add(new Item());
-        scroll = new ScrollOfIdentify();
+        scroll = new ScrollOfLullaby();
         floor.fill(holder, new VelvetPouch(), scroll);
         check(!BlastAutoAlchemy.brewIfPossible(hero, true, false)
                         && hero.belongings.contains(scroll),
@@ -218,7 +220,7 @@ public final class BlastAutoBackpackSpaceTest {
         Hero hero = floor.hero;
         VelvetPouch pouch = new VelvetPouch();
         PotionOfHealing potion = new PotionOfHealing();
-        ScrollOfIdentify scroll = new ScrollOfIdentify();
+        ScrollOfLullaby scroll = new ScrollOfLullaby();
         ScrollOfUpgrade upgrade = new ScrollOfUpgrade();
         Food food = new Food();
         floor.fill(pouch, potion, scroll, upgrade, food);
@@ -238,7 +240,7 @@ public final class BlastAutoBackpackSpaceTest {
                 "Potion conversion freed space");
         check(BlastAutoAlchemy.brewIfPossible(hero, true, true)
                         && !hero.belongings.contains(scroll)
-                        && hero.belongings.getItem(StoneOfIntuition.class).quantity() == 2,
+                        && hero.belongings.getItem(StoneOfDeepSleep.class).quantity() == 2,
                 "Scroll conversion continues after potion energizing frees space");
 
         floor = new Floor(false);
