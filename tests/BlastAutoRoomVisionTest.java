@@ -247,10 +247,10 @@ public final class BlastAutoRoomVisionTest {
         check(plan(level, hero) == BlastAutoSpecialRooms.Action.NONE,
                 "ordinary auto-play cannot fly without a potion");
         BlastSettings.setAutoClear(true);
-        key.seen = false;
+        level.visited[DOOR] = false;
         check(plan(level, hero) == BlastAutoSpecialRooms.Action.NONE,
-                "unseen keys must not claim the room entrance");
-        key.seen = true;
+                "an undiscovered room must not claim the entrance");
+        level.visited[DOOR] = true;
         check(plan(level, hero) == BlastAutoSpecialRooms.Action.MOVE && hero.curAction.dst == DOOR
                         && !hero.flying,
                 "approach the known key's room on foot without a levitation potion");
@@ -297,9 +297,77 @@ public final class BlastAutoRoomVisionTest {
             check(level.adjacent(hero.pos, hero.curAction.dst), "crossing queues one step at a time");
             hero.pos = hero.curAction.dst;
         }
+        hero.fieldOfView[goal] = true;
+        level.visited[goal] = true;
         check(hero.pos == goal && BlastAutoFlight.continueCrossing(hero, safe(hero), NO_HAZARDS, barriers)
                         == BlastAutoSpecialRooms.Action.NONE && !hero.flying,
                 "finish the crossing grounded at its destination");
+    }
+
+    private static void unseenChasmKey() {
+        Hall level = new Hall(new SecretChestChasmRoom());
+        Hero hero = hero(level, START);
+        BlastAutoPlay.restorePause(hero, false);
+        Arrays.fill(level.map, DOOR + 1, TREASURE, Terrain.CHASM);
+        Heap key = new Heap();
+        key.pos = DOOR + 3;
+        GoldenKey goldenKey = new GoldenKey(Dungeon.depth);
+        key.items.add(goldenKey);
+        level.map[key.pos] = Terrain.EMPTY_SP;
+        level.heaps.put(key.pos, key);
+        Heap chest = treasure(level, Heap.Type.LOCKED_CHEST);
+        chest.seen = true;
+        level.buildFlagMaps();
+        hero.fieldOfView[chest.pos] = true;
+        level.visited[chest.pos] = true;
+        check(!key.seen && !hero.fieldOfView[key.pos] && !level.visited[key.pos],
+                "The last golden key starts on an unrevealed island");
+        check(BlastAutoKeys.pending(level), "The hidden key still prevents descent");
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.NONE,
+                "ordinary auto-play still requires a potion");
+
+        BlastSettings.setAutoClear(true);
+        boolean[] barriers = new boolean[level.length()];
+        barriers[key.pos] = true;
+        boolean[] walk = safe(hero);
+        PathFinder.buildDistanceMap(hero.pos, walk);
+        check(BlastAutoChasmRoom.chooseAction(hero, walk, PathFinder.distance.clone(),
+                        NO_HAZARDS, barriers) == BlastAutoSpecialRooms.Action.NONE,
+                "An unsafe unrevealed island is not a free-flight objective");
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.MOVE
+                        && hero.curAction.dst == DOOR && !hero.flying,
+                "Approach the discovered room for its unrevealed island");
+        hero.pos = DOOR;
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.MOVE && hero.flying,
+                "Fly to an unseen landing without a levitation potion");
+        hero.pos = hero.curAction.dst;
+        check(level.pit[hero.pos], "Cross unseen chasm on the way to the island");
+        BlastAutoFlight.Crossing crossing = hero.buff(BlastAutoFlight.Crossing.class);
+        Bundle saved = new Bundle();
+        saved.put("crossing", crossing);
+        crossing.detach();
+        ((BlastAutoFlight.Crossing) saved.get("crossing")).attachTo(hero);
+        finishChasmCrossing(level, hero, key.pos);
+        key.seen = true;
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.MOVE
+                        && hero.curAction instanceof HeroAction.PickUp,
+                "Pick up the discovered key");
+        level.heaps.remove(key.pos);
+        Notes.add(goldenKey);
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.MOVE && hero.flying,
+                "Fly directly to the locked chest with the key");
+        finishChasmCrossing(level, hero, chest.pos);
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.MOVE
+                        && hero.curAction instanceof HeroAction.OpenChest,
+                "Use the last key");
+        Notes.remove(goldenKey);
+        level.heaps.remove(chest.pos);
+        check(plan(level, hero) == BlastAutoSpecialRooms.Action.MOVE && hero.flying,
+                "Return to the entrance once the islands are explored");
+        finishChasmCrossing(level, hero, DOOR);
+        check(!BlastAutoKeys.pending(level) && plan(level, hero) == BlastAutoSpecialRooms.Action.NONE,
+                "Release the room without revisiting explored islands");
+        BlastSettings.setAutoClear(false);
     }
 
     private static void freeTrapRoomCrossing() {
@@ -1209,6 +1277,7 @@ public final class BlastAutoRoomVisionTest {
         Dungeon.depth = 24;
         Notes.reset();
         requiredChasmKey();
+        unseenChasmKey();
         vaultForecastRays();
         vaultRewardOrder();
         vaultRewardBeforeExit();
