@@ -291,33 +291,31 @@ final class BlastAutoSpecialRooms {
         if (!knownEntrance(level, hero, room)) return Action.NONE;
         Heap chest = unopenedChest(level, room);
         int exit = level.pointToCell(room.entrance());
-        if (BlastAutoFlight.available(hero)) {
-            boolean inside = room.inside(level.cellToPoint(hero.pos));
-            if (inside && hero.pos != exit) {
-                Heap heap = level.heaps.get(hero.pos);
-                if (heap != null && heap.type == Heap.Type.CHEST) {
-                    hero.curAction = new HeroAction.OpenChest(hero.pos);
+        boolean freeFlight = BlastAutoFlight.available(hero);
+        boolean inside = room.inside(level.cellToPoint(hero.pos));
+        boolean stranded = freeFlight && inside && distances[exit] == Integer.MAX_VALUE;
+        if (stranded) {
+            // A free crossing ends on the treasure's solid platform. Complete
+            // the native interaction there before planning the crossing back.
+            Heap heap = level.heaps.get(hero.pos);
+            if (heap != null && heap.type == Heap.Type.CHEST) {
+                hero.curAction = new HeroAction.OpenChest(hero.pos);
+                return Action.MOVE;
+            }
+            if (heap != null && heap.type == Heap.Type.HEAP) {
+                Item loot = BlastAutoPickup.firstEligibleItem(heap,
+                        item -> BlastAutoPickup.canCollectFromHeap(hero, item,
+                                BlastAutoPickupPolicy::isInstantPickup));
+                if (loot != null) {
+                    BlastAutoPickup.preparePickup(hero, heap, loot);
                     return Action.MOVE;
                 }
-                if (heap != null && heap.type == Heap.Type.HEAP) {
-                    Item loot = BlastAutoPickup.firstEligibleItem(heap,
-                            item -> BlastAutoPickup.canCollectFromHeap(hero, item,
-                                    BlastAutoPickupPolicy::isInstantPickup));
-                    if (loot != null) {
-                        BlastAutoPickup.preparePickup(hero, heap, loot);
-                        return Action.MOVE;
-                    }
-                }
             }
-            if (chest != null && BlastAutoFlight.startTrapRoom(hero, room, chest.pos,
-                    safe, distances, hazards, specialBarriers)) return Action.MOVE;
-            // After landing and collecting the treasure, the entrance may still be
-            // isolated by chasm or active traps. Use the same free crossing to leave.
-            if (inside && BlastAutoFlight.startTrapRoom(hero, room, exit,
+            if (chest == null && BlastAutoFlight.startTrapRoom(hero, room, exit,
                     safe, distances, hazards, specialBarriers)) return Action.MOVE;
         }
         if (chest == null) return Action.NONE;
-        if (!safe[exit] || distances[exit] == Integer.MAX_VALUE) return Action.NONE;
+        if (!stranded && (!safe[exit] || distances[exit] == Integer.MAX_VALUE)) return Action.NONE;
         if (safe[chest.pos] && distances[chest.pos] != Integer.MAX_VALUE) return Action.NONE;
 
         boolean[] walk = roomPath(hero, room, safe, hazards, specialBarriers, cell -> false);
@@ -328,6 +326,15 @@ final class BlastAutoSpecialRooms {
             hero.curAction = new HeroAction.Move(
                     BlastAutoPlay.firstStep(chest.pos, walk, walkingDistances));
             return Action.MOVE;
+        }
+
+        // Normal walking takes priority. Auto-clear can cross without a potion,
+        // using the same saved crossing and hazard checks as other free flights.
+        if (freeFlight && BlastAutoFlight.startTrapRoom(hero, room, chest.pos,
+                safe, distances, hazards, specialBarriers)) return Action.MOVE;
+        if (stranded) {
+            return BlastAutoFlight.startTrapRoom(hero, room, exit,
+                    safe, distances, hazards, specialBarriers) ? Action.MOVE : Action.NONE;
         }
 
         PotionOfLevitation potion = hero.belongings.getItem(PotionOfLevitation.class);
