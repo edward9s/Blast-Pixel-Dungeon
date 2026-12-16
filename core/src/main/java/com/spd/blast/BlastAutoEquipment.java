@@ -31,6 +31,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfMight;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Grim;
@@ -102,6 +104,7 @@ final class BlastAutoEquipment {
     }
 
     private static boolean isUpgrade(Hero hero, Item item) {
+        if (battlemageResale(hero, item)) return false;
         if (item instanceof MeleeWeapon) {
             MeleeWeapon candidate = (MeleeWeapon) item;
             KindOfWeapon current = hero.belongings.weapon();
@@ -130,6 +133,15 @@ final class BlastAutoEquipment {
 
     private static boolean isEquipment(Item item) {
         return item instanceof MeleeWeapon || item instanceof Armor;
+    }
+
+    /** Battlemages keep the chosen weapon, but other saleable melee weapons are loot. */
+    private static boolean battlemageResale(Hero hero, Item item) {
+        return hero.subClass == HeroSubClass.BATTLEMAGE
+                && item instanceof MeleeWeapon
+                && !(item instanceof MagesStaff) && !(item instanceof Pickaxe)
+                && !item.unique && !item.isEquipped(hero)
+                && Shopkeeper.canSell(item);
     }
 
     /** Find a spare to remove from the main backpack before pickup. */
@@ -184,6 +196,7 @@ final class BlastAutoEquipment {
         if (!(item instanceof MeleeWeapon || item instanceof Armor)) return Pickup.SKIP;
         boolean canSell = !hero.belongings.lostInventory() && availableAlchemize(hero) != null
                 && Shopkeeper.canSell(item);
+        if (battlemageResale(hero, item)) return canSell ? Pickup.SELL : Pickup.SKIP;
         if (isCursed(item)) {
             if (keepForCleansing(hero, item)) return Pickup.KEEP;
             return canSell ? Pickup.SELL : Pickup.SKIP;
@@ -207,7 +220,7 @@ final class BlastAutoEquipment {
     }
 
     static boolean canCleanseUpgrade(Hero hero, Item item) {
-        if (!item.cursed || item.isEquipped(hero)) return false;
+        if (!item.cursed || item.isEquipped(hero) || battlemageResale(hero, item)) return false;
         if (item instanceof MeleeWeapon) {
             MeleeWeapon weapon = (MeleeWeapon) item;
             return weapon.enchantment != null && !weapon.hasCurseEnchant()
@@ -270,6 +283,8 @@ final class BlastAutoEquipment {
     }
 
     static boolean isSaleCandidate(Hero hero, Item item) {
+        if (hero.subClass == HeroSubClass.BATTLEMAGE && item instanceof MeleeWeapon)
+            return battlemageResale(hero, item);
         if (item instanceof Armor) {
             Armor worn = hero.belongings.armor();
             return isRedundant(item, worn, hero.STR())
@@ -456,6 +471,8 @@ final class BlastAutoEquipment {
     }
 
     private static boolean canSellSpare(Hero hero, Item spare, Item upgrade) {
+        if (hero.subClass == HeroSubClass.BATTLEMAGE && spare instanceof MeleeWeapon)
+            return battlemageResale(hero, spare);
         return isEquipment(spare) && !spare.isEquipped(hero) && !keepForCleansing(hero, spare)
                 && !(spare instanceof MeleeWeapon && equippedForce(hero) != null && isUpgrade(hero, spare))
                 && !roseWeapon(hero, spare)
@@ -970,6 +987,7 @@ final class BlastAutoEquipment {
 
     /** Keep the hero's upgrades and fill only empty ghost slots. */
     private static boolean roseSpare(Hero hero, Item item) {
+        if (battlemageResale(hero, item)) return false;
         DriedRose rose = hero.belongings.getItem(DriedRose.class);
         if (rose == null || !rose.blastCanOutfit(hero, item)) return false;
         if (hero.belongings.lostInventory() || isCursed(item) || isProtectedEquipment(item)
