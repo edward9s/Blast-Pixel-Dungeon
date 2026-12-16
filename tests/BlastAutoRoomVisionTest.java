@@ -61,6 +61,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretSummon
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.CrystalChoiceRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SacrificeRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.TrapsRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.EmptyRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisintegrationTrap;
@@ -502,6 +503,53 @@ public final class BlastAutoRoomVisionTest {
         level.heaps.remove(TREASURE);
         check(plan(level, hero) == BlastAutoSpecialRooms.Action.NONE,
                 "leave remaining summoning traps when the loot has been collected");
+    }
+
+    private static void lootedSentryExploration() {
+        Level level = new Hall(new SentryRoom());
+        Hero hero = hero(level, START);
+        int red = DOOR + 3;
+        int ordinary = DOOR + 4;
+        level.map[red] = Terrain.EMPTY_SP;
+        level.buildFlagMaps();
+        SentryRoom.Sentry sentry = new SentryRoom.Sentry();
+        sentry.pos = DOOR + 2;
+        sentry.HP = sentry.HT = 1;
+        level.mobs.add(sentry);
+        Arrays.fill(level.visited, true);
+        level.visited[red] = false;
+        Heap chest = treasure(level, Heap.Type.CHEST);
+
+        check(BlastAutoSentryRoom.explorationExemptions(hero, level, null) == null,
+                "An unopened chest prevents skipping red floors");
+        chest.type = Heap.Type.HEAP;
+        chest.items.add(new Gold());
+        check(BlastAutoSentryRoom.explorationExemptions(hero, level, null) == null,
+                "Uncollected treasure prevents skipping red floors");
+        level.heaps.remove(TREASURE);
+
+        check(!BlastAutoClear.explored(level, hero.fieldOfView, null),
+                "The remaining unvisited red floor blocks descent without the exemption");
+        boolean[] exempt = BlastAutoSentryRoom.explorationExemptions(hero, level, null);
+        check(exempt != null && exempt[red] && !exempt[ordinary] && !exempt[DOOR],
+                "Only the looted room's red floors are exempt");
+        check(BlastAutoClear.explored(level, hero.fieldOfView, exempt),
+                "Allow descent once only the looted red floor remains");
+        level.visited[ordinary] = false;
+        check(!BlastAutoClear.explored(level, hero.fieldOfView, exempt),
+                "Ordinary unexplored ground still prevents descent");
+
+        hero.pos = ordinary;
+        check(BlastAutoSentryRoom.explorationExemptions(hero, level, null) == null,
+                "Do not skip the room while the hero is inside");
+        hero.pos = START;
+        level.visited[DOOR] = false;
+        check(BlastAutoSentryRoom.explorationExemptions(hero, level, null) == null,
+                "Do not skip an undiscovered room");
+        level.visited[DOOR] = true;
+        level.mobs.remove(sentry);
+        check(BlastAutoSentryRoom.explorationExemptions(hero, level, null) == null,
+                "Explore normally when the sentry no longer guards the red floors");
     }
 
     private static void lootedRoomTrapClearing() {
@@ -1292,6 +1340,7 @@ public final class BlastAutoRoomVisionTest {
         eternalFire();
         summoning();
         lootedRoomTrapClearing();
+        lootedSentryExploration();
         vault();
         pausedVaultInteraction();
         retainedGoalWaitsForLaser();

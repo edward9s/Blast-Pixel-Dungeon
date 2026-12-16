@@ -70,6 +70,7 @@ final class BlastAutoClear {
         boolean[] exempt = BlastAutoToxicRoom.explorationExemptions(hero, level);
         if (!(level instanceof RegularLevel)) return exempt;
         exempt = lootedTrapExemptions(hero, level, exempt);
+        exempt = BlastAutoSentryRoom.explorationExemptions(hero, level, exempt);
         SecretHoardRoom room = (SecretHoardRoom) ((RegularLevel) level).room(SecretHoardRoom.class);
         if (!BlastAutoSpecialRooms.knownEntrance(level, hero, room)
                 || room.inside(level.cellToPoint(hero.pos))) return exempt;
