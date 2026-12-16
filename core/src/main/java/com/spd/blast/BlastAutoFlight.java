@@ -52,8 +52,8 @@ public final class BlastAutoFlight {
                     && !level.pit[cell]
                     && (level.passable[cell] || level.avoid[cell])) continue;
             flight[cell] = false;
-            // A discovered trap puzzle may contain unseen chasm and its isolated landing.
-            // Only its strict interior is eligible; ordinary unknown terrain stays excluded.
+            // Discovered chasm and trap puzzles may contain unseen isolated landings.
+            // Only their strict interiors are eligible; ordinary unknown terrain stays excluded.
             int x = cell % level.width(), y = cell / level.width();
             boolean trapInterior = trapsRoom != null && x > trapsRoom.left && x < trapsRoom.right
                     && y > trapsRoom.top && y < trapsRoom.bottom;
@@ -61,7 +61,8 @@ public final class BlastAutoFlight {
             if (!level.insideMap(cell) || level.solid[cell]
                     || !(crossingTerrain && (BlastAutoSpecialRooms.knownCell(level, hero, cell)
                         || BlastAutoChasmRoom.flightTile(level, room, cell) || trapInterior)
-                        || trapInterior && !BlastAutoSpecialRooms.knownCell(level, hero, cell)
+                        || (trapInterior || BlastAutoChasmRoom.interior(level, room, cell))
+                            && !BlastAutoSpecialRooms.knownCell(level, hero, cell)
                             && ground(level, cell))
                     || barriers[cell] || (electricity != null && electricity[cell])
                     || BlastAutoEnvironment.hazardousAt(cell, hazards)
@@ -224,7 +225,7 @@ public final class BlastAutoFlight {
                 ? (TrapsRoom) ((RegularLevel) level).room(TrapsRoom.class) : null;
         if (!BlastAutoSpecialRooms.knownEntrance(level, hero, trapsRoom)) trapsRoom = null;
         boolean[] flight = flightMap(hero, safe, hazards, barriers, room, trapsRoom);
-        boolean[] landings = trapsRoom == null ? safe : flight;
+        boolean[] landings = room == null && trapsRoom == null ? safe : flight;
         int[] distances = reach(hero, flight);
         int goal = crossing.goal;
         if (!crossing.sameLevel() || goal < 0 || goal >= safe.length
