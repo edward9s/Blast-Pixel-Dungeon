@@ -5,6 +5,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.EnergyCrystal;
@@ -17,6 +18,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.UnstableSpellbook;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.MeatPie;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Pasty;
@@ -30,10 +32,14 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfHo
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.ExoticPotion;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfShielding;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfStormClouds;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTransmutation;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ExoticScroll;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfDivination;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.Alchemize;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone;
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfAugmentation;
@@ -62,6 +68,7 @@ final class BlastAutoAlchemy {
     private static final int LOW_STOCK = 2;
     private static final int POT_ALCHEMIZE_STOCK = 32;
     private static final int POT_AQUA_STOCK = 16;
+    private static final Recipe DIVINATION = new ExoticScroll.ScrollToExotic();
     private static final Recipe PIE = new MeatPie.Recipe();
     private static final Recipe SELL = new Alchemize.Recipe();
     private static final Recipe AQUA = new AquaBrew.Recipe();
@@ -151,6 +158,41 @@ final class BlastAutoAlchemy {
                                     int toolkitEnergy, int cost) {
         return (!potKnown || globalEnergy < cost)
                 && globalEnergy + toolkitEnergy >= cost;
+    }
+
+    /** Divination reveals item types, including types absent from the backpack. */
+    static boolean hasUnknownTypes() {
+        return !Potion.allKnown() || !Scroll.allKnown() || !Ring.allKnown();
+    }
+
+    static boolean reserveForDivination(Hero hero, Scroll scroll) {
+        if (!(scroll instanceof ScrollOfIdentify || scroll instanceof ScrollOfDivination)
+                || !hasUnknownTypes()) return false;
+        return scroll instanceof ScrollOfDivination || knownPot(Dungeon.level)
+                || availableToolkit(hero, BlastSettings.autoClear()) != null;
+    }
+
+    static boolean divineIfPossible(Hero hero, boolean allowToolkitSwap) {
+        if (hero.belongings.lostInventory()) return false;
+        ScrollOfDivination divination = hero.belongings.getItem(ScrollOfDivination.class);
+        ScrollOfIdentify identify = hero.belongings.getItem(ScrollOfIdentify.class);
+        if (divination == null && identify == null) return false;
+        if (!hasUnknownTypes() || hero.buff(Blindness.class) != null
+                || hero.buff(MagicImmune.class) != null) return false;
+        UnstableSpellbook.bookRecharge book = hero.buff(UnstableSpellbook.bookRecharge.class);
+        if (book != null && book.isCursed()) return false;
+
+        if (divination != null && divination.quantity() > 0) {
+            return BlastAutoEquipment.useAutomatically(() -> divination.blastRead(hero));
+        }
+        if (identify == null || identify.quantity() <= 0) return false;
+
+        boolean potKnown = knownPot(Dungeon.level);
+        AlchemistsToolkit toolkit = availableToolkit(hero, allowToolkitSwap);
+        if (!potKnown && toolkit == null) return false;
+        if (waitingForSpace(hero, new ScrollOfDivination())) return false;
+        return brew(hero, potKnown, toolkit, hero.belongings.getAllItems(Seed.class),
+                DIVINATION, ingredients(identify), 0);
     }
 
     /** Perform at most one alchemy action per actor turn. */
@@ -341,7 +383,8 @@ final class BlastAutoAlchemy {
         Scroll scroll = null;
         for (Item item : backpack.items) {
             if (!(item instanceof Scroll) || item instanceof ScrollOfUpgrade
-                    || item instanceof ScrollOfRemoveCurse || item.quantity() <= 0 || Dungeon.quickslot.contains(item)) continue;
+                    || item instanceof ScrollOfRemoveCurse || item.quantity() <= 0 || Dungeon.quickslot.contains(item)
+                    || (item instanceof ScrollOfIdentify && hasUnknownTypes())) continue;
             Runestone output = STONE.outputFor((Scroll) item);
             if (output != null && (backpack.items.size() <= backpack.capacity()
                     || fitsWithoutMainSlot(backpack, output))
