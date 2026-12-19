@@ -16,7 +16,7 @@ def patch(path: Path) -> None:
 \t\t\t\t\t\t: new ItemSprite(item.image, seen ? item.glowing() : null);""",
         1,
     )
-    icon_anchor = "\t\t\t\t\t\tsecondIcon.frame(ItemSpriteSheet.Icons.film.get(item.icon));"
+    icon_anchor = "\t\t\t\t\t\tsecondIcon.frame(ItemSpriteSheet.Icons.getFrame(item.icon));"
     if source.count(icon_anchor) != 1:
         raise SystemExit(f"{path}: expected exactly one journal icon anchor")
     source = source.replace(icon_anchor, icon_anchor +

@@ -6,7 +6,7 @@ import sys
 
 def patch(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
-    old = "\t\t\titemIcon.frame(ItemSpriteSheet.Icons.film.get(item.icon));\n"
+    old = "\t\t\titemIcon.frame(ItemSpriteSheet.Icons.getFrame(item.icon));\n"
     if source.count(old) != 1:
         raise SystemExit(f"{path}: expected one item icon rendering anchor")
     source = source.replace(
