@@ -27,10 +27,14 @@ reduces hunger below the Starving threshold, that meal will use regular foods
 rather than waste a pie. The normal no-overflow rule never selects a pie mid-meal,
 including under On Diet. Reserves protect ingredients only from automatic eating;
 manual use and alchemy are unchanged. `BlastAutoFood` scopes native eating
-with a `ThreadLocal`, and the native `MysteryMeat.satisfy` patch skips only
-the meat's random harmful effect inside that scope. Hunger recovery, eating
-time, food talents, and manual eating remain native. The scope is cleared in
-`finally`, including when eating throws. Uncooked Blandfruit remains excluded.
+with a `ThreadLocal` to avoid interrupting auto-play. Before automatically
+eating Mystery Meat it applies the native five-turn Cleansing immunity buff,
+without drinking a potion, removing existing debuffs, or granting extra
+satiety. The native meat effect and eating action remain unmodified; the
+buff blocks new negative statuses, but any existing status may still be
+refreshed by the native effect. The immunity can remain active after the
+meal. The automatic action scope is cleared in `finally`, including when
+eating throws. Uncooked Blandfruit remains excluded.
 
 ### Automatic meat-pie alchemy
 

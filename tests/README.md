@@ -143,8 +143,9 @@ Meat eligibility, native Pasty/Ration/meat reserves across the four meat forms,
 finished Meat Pie eligibility, ties, and exclusion of uncooked Blandfruit.
 The Python tests also guard equipped/charged Horn of Plenty priority, the native
 Horn EAT action, and eligibility checks.
-`test_auto_mystery_meat.py` checks the native meat patch, manual-effect
-preservation, patch drift rejection, and integration registration:
+`test_auto_mystery_meat.py` checks that the native meat patch is absent,
+that native Cleansing immunity is applied before automatic raw-meat eating,
+and that the automatic item-action scope and food priorities are preserved:
 
 ```sh
 python -m unittest discover -s tests -p test_auto_mystery_meat.py

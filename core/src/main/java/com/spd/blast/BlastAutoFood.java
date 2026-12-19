@@ -2,6 +2,7 @@ package com.spd.blast;
 
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.WellFed;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
@@ -34,7 +35,7 @@ public final class BlastAutoFood {
         feedingHero = null;
     }
 
-    /** Mark native item use as automatic, including raw meat's effect suppression. */
+    /** Mark native item use as automatic so it does not interrupt auto-play. */
     public static boolean isEatingAutomatically() {
         return Boolean.TRUE.equals(automaticConsumption.get());
     }
@@ -143,6 +144,12 @@ public final class BlastAutoFood {
     private static void eatAutomatically(Hero hero, Item item, String action) {
         automaticConsumption.set(true);
         try {
+            if (item instanceof MysteryMeat && Food.AC_EAT.equals(action)) {
+                Buff.prolong(hero, PotionOfCleansing.Cleanse.class, PotionOfCleansing.Cleanse.DURATION);
+                if (hero.buff(PotionOfCleansing.Cleanse.class) == null) {
+                    throw new IllegalStateException("Cannot protect automatic raw meat consumption");
+                }
+            }
             item.execute(hero, action);
         } finally {
             automaticConsumption.remove();

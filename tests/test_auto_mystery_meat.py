@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
-"""Regression checks for automatic MysteryMeat eating and native effect isolation."""
+"""Regression checks for automatic MysteryMeat eating with native immunity."""
 from pathlib import Path
-import subprocess
-import sys
-import tempfile
 import unittest
 
 
@@ -12,56 +9,30 @@ PATCH = ROOT / "integration/shattered/patches/patch_auto_mystery_meat.py"
 APPLY = ROOT / "integration/shattered/apply.sh"
 FOOD = ROOT / "core/src/main/java/com/spd/blast/BlastAutoFood.java"
 
-NATIVE_SATISFY = (
-    "\t@Override\n"
-    "\tprotected void satisfy(Hero hero) {\n"
-    "\t\tsuper.satisfy(hero);\n"
-    "\t\teffect(hero);\n"
-    "\t}"
-)
-
-
 class AutomaticMysteryMeatTests(unittest.TestCase):
 
-    def patch_source(self, contents):
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "MysteryMeat.java"
-            path.write_text(contents, encoding="utf-8")
-            result = subprocess.run(
-                [sys.executable, str(PATCH), str(path)],
-                capture_output=True, text=True,
-            )
-            return result, path.read_text(encoding="utf-8")
+    def test_native_meat_is_not_patched(self):
+        self.assertFalse(PATCH.exists())
+        apply = APPLY.read_text(encoding="utf-8")
+        self.assertNotIn("patch_auto_mystery_meat", apply)
+        self.assertNotIn("MysteryMeat.java", apply)
 
-    def test_native_meat_keeps_hunger_and_manual_effect(self):
-        original = (
-            "public class MysteryMeat extends Food {\n"
-            + NATIVE_SATISFY
-            + "\n\tpublic static void effect(Hero hero) { applyRandomDebuff(hero); }\n}\n"
-        )
-        result, patched = self.patch_source(original)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(
-            "\t\tsuper.satisfy(hero);\n"
-            "\t\tif (!com.spd.blast.BlastAutoFood.isEatingAutomatically()) {\n"
-            "\t\t\teffect(hero);\n\t\t}",
-            patched,
-        )
-        self.assertIn("public static void effect(Hero hero) { applyRandomDebuff(hero); }", patched)
-        self.assertEqual(patched.count("effect(hero);"), 1)
-
-    def test_changed_anchor_fails_without_writing(self):
-        original = NATIVE_SATISFY.replace("effect(hero);", "effect(otherHero);")
-        result, patched = self.patch_source(original)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(patched, original)
-
-    def test_already_patched_source_fails(self):
-        first, patched = self.patch_source(NATIVE_SATISFY)
-        self.assertEqual(first.returncode, 0)
-        second, unchanged = self.patch_source(patched)
-        self.assertNotEqual(second.returncode, 0)
-        self.assertEqual(unchanged, patched)
+    def test_raw_meat_gets_native_immunity_before_eating(self):
+        food = FOOD.read_text(encoding="utf-8")
+        method = food.split("private static void eatAutomatically(", 1)[1]
+        method = method.split("static boolean eatIfNeeded(", 1)[0]
+        condition = "if (item instanceof MysteryMeat && Food.AC_EAT.equals(action)) {"
+        immunity = ("Buff.prolong(hero, PotionOfCleansing.Cleanse.class, "
+                    "PotionOfCleansing.Cleanse.DURATION);")
+        self.assertIn(condition, method)
+        self.assertIn(immunity, method)
+        self.assertLess(method.index(condition), method.index(immunity))
+        self.assertLess(method.index(immunity), method.index("item.execute(hero, action);"))
+        self.assertIn("hero.buff(PotionOfCleansing.Cleanse.class) == null", method)
+        self.assertLess(method.index("throw new IllegalStateException("),
+                        method.index("item.execute(hero, action);"))
+        self.assertNotIn("PotionOfCleansing.cleanse(", method)
+        self.assertNotIn("Potion.AC_DRINK", method)
 
     def test_auto_food_scope_and_selection(self):
         food = FOOD.read_text(encoding="utf-8")
@@ -109,12 +80,6 @@ class AutomaticMysteryMeatTests(unittest.TestCase):
         self.assertIn("rations - pasties", food)
         self.assertIn("meats - pasties", food)
         self.assertIn("available > mostAvailable", food)
-
-    def test_patch_used_by_both_builds(self):
-        apply = APPLY.read_text(encoding="utf-8")
-        self.assertEqual(apply.count('python "$patches/patch_auto_mystery_meat.py"'), 1)
-        self.assertIn('"$root/items/food/MysteryMeat.java"', apply)
-
 
 if __name__ == "__main__":
     unittest.main()
