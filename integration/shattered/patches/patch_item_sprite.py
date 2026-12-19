@@ -26,15 +26,16 @@ def patch(path: Path) -> None:
     )
     source = replace_once(
         source,
-        "\tpublic void frame( int image ){\n\t\tframe( ItemSpriteSheet.film.get( image ));",
+        "\tpublic void frame( int image ){\n\t\tframe( ItemSpriteSheet.getFrame(image));",
         """\tpublic void frame( int image ){
 \t\t// Blast pickup icons use the buff atlas. Recycled sprites must return
-\t\t// to the ordinary item atlas and reset their previous tint.
-\t\tif (texture != TextureCache.get(Assets.Sprites.ITEMS)) {
-\t\t\ttexture(Assets.Sprites.ITEMS);
+\t\t// to the appropriate item atlas and reset their previous tint.
+\t\tSmartTexture itemTexture = TextureCache.get(ItemSpriteSheet.getTex(image));
+\t\tif (texture != itemTexture) {
+\t\t\ttexture = itemTexture;
 \t\t\tresetColor();
 \t\t}
-\t\tframe( ItemSpriteSheet.film.get( image ));""",
+\t\tframe( ItemSpriteSheet.getFrame(image));""",
         "item sprite atlas reset",
     )
     path.write_text(source, encoding="utf-8")
