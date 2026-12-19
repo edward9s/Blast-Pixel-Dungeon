@@ -33,8 +33,8 @@ def patch(path: Path) -> None:
     )
     source = replace_once(
         source,
-        "\t\t} else {\n\t\t\tGameScene.show(new WndDivination(IDed));",
-        "\t\t} else if (!blastAutomaticRead) {\n\t\t\tGameScene.show(new WndDivination(IDed));",
+        "\t\t\tGameScene.show(new WndDivination(IDed));",
+        "\t\t\tif (!blastAutomaticRead) {\n\t\t\t\tGameScene.show(new WndDivination(IDed));\n\t\t\t}",
     )
     path.write_text(source, encoding="utf-8")
 
